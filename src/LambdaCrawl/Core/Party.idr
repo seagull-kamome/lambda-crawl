@@ -139,7 +139,7 @@ gainXp amount c g = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
          then (ch, ns, g)
          else let (gain, g') = roll (hpDie ch.cls) g
                   ch' = { level $= S, maxHp $= (+ gain), hp $= (+ gain) } ch
-                  ch'' = { sp := maxSp ch' } ch'
+                  ch'' = { sp $= (+ (maxSp ch' `minus` maxSp ch)) } ch'
               in levelUps fuel ch'' (ns ++ [LevelUp ch''.name ch''.level]) g'
 
 ||| Rest: living members recover all HP and SP; the dead stay dead.

@@ -79,6 +79,13 @@ status g =
   , "所持金 " ++ show g.gold ++ " G"
   ]
 
+||| The notes of the current battle: everything up to and including the
+||| encounter, newest first.
+sinceEncounter : List Note -> List Note
+sinceEncounter [] = []
+sinceEncounter (n@(Encounter _ _) :: _) = [n]
+sinceEncounter (n :: rest) = n :: sinceEncounter rest
+
 topPanel : Model -> Node Msg
 topPanel m =
   case inBattle m.game of
@@ -88,7 +95,7 @@ topPanel m =
         (styled (withAttr Bold plain)
            (monsterName b.kind ++ " ×" ++ show (length (livingFoes b.foes))
             ++ "  第" ++ show b.round ++ "ラウンド")
-         :: map line (logLines (cast mapRows `minus` 1) m.game.notes))
+         :: map line (logLines (cast mapRows `minus` 1) (sinceEncounter m.game.notes)))
 
 chooserOf : Game -> Maybe Nat
 chooserOf g = inBattle g >>= chooser g.party

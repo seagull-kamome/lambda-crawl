@@ -192,6 +192,18 @@ seeds = [1 .. 30]
 weakParty : List Character
 weakParty = MkCharacter "z" Fighter 1 1 1 0 0 :: map ({ hp := 0 }) (drop 1 startingParty)
 
+||| Run the battle for every seed; among those that end in a victory (not
+||| in flight or a wipe), check the property.  Returns (some battle was won,
+||| every won battle passed).
+wonAll : (Bits64 -> Game) -> (Game -> Bool) -> (Bool, Bool)
+wonAll run prop =
+  let won = filter (\g => not (isFighting g) && not (isDefeated g) && any isVictory g.notes) (map run seeds)
+  in (not (null won), all prop won)
+  where
+    isVictory : Note -> Bool
+    isVictory (Victory _ _) = True
+    isVictory _ = False
+
 battleTests : List Result
 battleTests =
   [ check "no encounter at rate 0" False (isFighting (run [Forward] start))
@@ -211,17 +223,23 @@ battleTests =
       (ordersOf (step (Give Cast) (fighting (MkBattle Slime [5] [Fight, Fight] 1) start)))
   , check "undo takes back an order" [Fight]
       (ordersOf (step Undo (fighting (MkBattle Slime [5] [Fight, Fight] 1) start)))
-  , check "a front row member who falls lets the next one fight" [0, 2, 3]
-      (frontRow (updateAt 1 ({ hp := 0 }) startingParty))
+  , check "with member 2 down, member 4 joins the front and may fight" ([Fight, Fight, Fight], Just 4)
+      (let g = foldl (flip step) (fighting (MkBattle Skeleton [99] [] 1) ({ party $= kill 1 } start))
+                     (replicate 4 (Give Fight))
+       in (ordersOf g, inBattle g >>= chooser g.party))
   , check "six orders resolve a round" True
       (let g = foldl (flip step) (fighting (MkBattle Skeleton [99] [] 1) start) (replicate 6 (Give Parry))
        in maybe False (\b => b.round == 2 && null b.orders) (inBattle g))
-  , check "a one-HP slime is beaten in some seed" True
-      (any (\s => let g = untilWon 5 (fighting (MkBattle Slime [1] [] 1) ({ rng := fromSeed s } start))
-                  in not (isFighting g) && g.gold == 3) seeds)
-  , check "victory shares experience" True
-      (any (\s => let g = untilWon 5 (fighting (MkBattle Skeleton [1] [] 1) ({ rng := fromSeed s } start))
-                  in not (isFighting g) && map (.xp) g.party == replicate 6 4) seeds)
+  , check "every won battle against one slime pays 3 gold" (True, True)
+      (wonAll (\s => untilWon 5 (fighting (MkBattle Slime [1] [] 1) ({ rng := fromSeed s } start))) (\g => g.gold == 3))
+  , check "victory shares experience among the survivors only" (True, True)
+      (wonAll (\s => untilWon 5 (fighting (MkBattle Skeleton [1, 1] [] 1)
+                                  ({ rng := fromSeed s, party $= kill 1 . kill 3 } start)))
+              (\g => let living = filter alive g.party
+                         share = cast {to = Nat} (50 `div` cast {to = Integer} (length living))
+                     in all (\c => c.xp == share) living
+                        && all (\c => c.xp == 0) (filter (not . alive) g.party)
+                        && length living <= 4))
   , check "a lone weak fighter is wiped out" True
       (any (\s => isDefeated (untilOver 50 (Give Parry)
                      (fighting (MkBattle Skeleton [99, 99] [] 1) ({ rng := fromSeed s, party := weakParty } start)))) seeds)
@@ -235,13 +253,21 @@ battleTests =
   , check "running away works in some seed" True
       (any (\s => let g = step Run (fighting (MkBattle Skeleton [99] [] 1) ({ rng := fromSeed s } start))
                   in not (isFighting g) && take 1 g.notes == [Escaped]) seeds)
-  , check "a failed escape gives the monsters a round" True
-      (any (\s => let g = step Run (fighting (MkBattle Skeleton [99] [] 1) ({ rng := fromSeed s } start))
-                  in isFighting g && elem NoEscape g.notes && maybe False (\b => b.round == 2) (inBattle g)) seeds)
+  , check "a failed escape cancels the orders and gives the monsters a round" True
+      (let gs = map (\s => step Run (fighting (MkBattle Skeleton [99] [Fight, Fight] 1) ({ rng := fromSeed s } start))) seeds
+           failed = filter isFighting gs
+       in not (null failed)
+          && all (\g => elem NoEscape g.notes
+                        && maybe False (\b => b.round == 2 && null b.orders && b.foes == [99]) (inBattle g)
+                        && all (\n => case n of { Hit _ _ _ => False; _ => True }) g.notes) failed)
   , check "same seed, same battle"
       (map show (untilWon 30 (fighting (MkBattle Kobold [9, 9] [] 1) ({ rng := fromSeed 5 } start))).notes)
       (map show (untilWon 30 (fighting (MkBattle Kobold [9, 9] [] 1) ({ rng := fromSeed 5 } start))).notes)
   , check "rest only at the entrance" [NoRestHere] (step Rest ({ pos := MkPos 0 7 } start)).notes
+  , check "rest at the entrance heals the living" (map (.maxHp) startingParty)
+      (map (.hp) (step Rest ({ party $= updateAt 0 ({ hp := 1 }) } start)).party)
+  , check "a level adds SP without refilling it" (2, 1)
+      (let (c, _, _) = gainXp 60 (MkCharacter "a" Priest 1 8 8 0 0) (fromSeed 1) in (c.level, c.sp))
   , check "every sprite is 16 x 16" True
       (all (\k => length (sprite k) == 16 && all (\r => length r == 16) (sprite k)) [Slime, GiantRat, Kobold, Skeleton])
   ]
