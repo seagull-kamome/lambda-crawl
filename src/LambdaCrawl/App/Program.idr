@@ -64,8 +64,9 @@ act c m =
 ||| Change the language and write the settings.
 toggleLang : Model -> (Model, Cmd Msg)
 toggleLang m =
-  let s = setLang (nextLang m.settings.lang) m.settings
-      m' = { settings := s, text := catalog s.lang } m
+  let l = nextLang m.lang
+      s = setLang l m.settings
+      m' : Model = { settings := s, text := catalog l, lang := l } m
   in (m', Perform (map (either Failed (const Redrawn)) (writeSettings m.configPath s)))
 
 ||| Switch between TrueColor and 256 colours, redraw, and write the settings.

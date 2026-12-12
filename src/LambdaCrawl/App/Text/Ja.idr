@@ -243,7 +243,7 @@ langName = "日本語"
 
 export
 saveUnreadable : String
-saveUnreadable = "セーブを読めなかったので、最初から始めます。"
+saveUnreadable = "セーブを読めなかったので save.bak に残し、最初から始めます。"
 
 export
 colorLabel : String

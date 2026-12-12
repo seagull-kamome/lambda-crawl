@@ -113,13 +113,18 @@ parseArgs = go (MkOptions Nothing Nothing Nothing False)
     go o [] = Right o
     go o ("--seed" :: s :: rest) =
       case parsePositive {a = Integer} s of
-        Just n => go ({ seed := Just (cast n), fresh := True } o) rest
+        Just n => if n < 18446744073709551616
+                     then go ({ seed := Just (cast n), fresh := True } o) rest
+                     else Left (BadSeed s)
         Nothing => Left (BadSeed s)
     go o ("--lang" :: l :: rest) =
       maybe (Left (BadLang l)) (\l' => go ({ lang := Just l' } o) rest) (parseLang l)
     go o ("--color" :: c :: rest) =
       maybe (Left (BadColor c)) (\c' => go ({ color := Just c' } o) rest) (parseColor c)
     go o ("--new" :: rest) = go ({ fresh := True } o) rest
+    go o ["--seed"] = Left (BadSeed "")
+    go o ["--lang"] = Left (BadLang "")
+    go o ["--color"] = Left (BadColor "")
     go o (a :: _) = Left (UnknownArg a)
 
 -------------------------------------------------------------------------------
@@ -159,13 +164,6 @@ readSettings path = do
     | Left _ => pure defaults
   pure (parseConfig text defaults)
 
-export
-writeSettings : String -> Settings -> IO (Either String ())
-writeSettings path s = do
-  makeParents path
-  Right () <- writeFile path (renderConfig s)
-    | Left e => pure (Left (path ++ ": " ++ show e))
-  pure (Right ())
 
 export
 saveFile : IO String
@@ -173,21 +171,42 @@ saveFile = appFile "XDG_DATA_HOME" ".local/share" "save"
 
 ||| Write through a temporary file, so an interrupted write leaves the old
 ||| file whole.
-export
+export covering
 writeAtomic : (path, contents : String) -> IO (Either String ())
 writeAtomic path contents = do
   makeParents path
   let tmp = path ++ ".tmp"
   Right () <- writeFile tmp contents
     | Left e => pure (Left (tmp ++ ": " ++ show e))
-  Right () <- rename tmp path
-    | Left e => pure (Left (path ++ ": " ++ show e))
-  pure (Right ())
+  -- writeFile does not report a failed close, so read the file back.
+  Right back <- readFile tmp
+    | Left e => pure (Left (tmp ++ ": " ++ show e))
+  if back /= contents
+     then pure (Left (tmp ++ ": short write"))
+     else either (\e => Left (path ++ ": " ++ show e)) Right <$> rename tmp path
 
-||| The text of a file, or Nothing if there is none to read.
+||| Rewrites the whole file: comments and unknown keys are not kept.
 export covering
-readText : String -> IO (Maybe String)
-readText path = either (const Nothing) Just <$> readFile path
+writeSettings : String -> Settings -> IO (Either String ())
+writeSettings path s = writeAtomic path (renderConfig s)
+
+public export
+data SaveFile = NoSave | Saved String | Unreadable
+
+||| Only a missing file means there is no save.
+export covering
+readSave : String -> IO SaveFile
+readSave path = do
+  r <- readFile path
+  pure (case r of
+          Right text => Saved text
+          Left FileNotFound => NoSave
+          Left _ => Unreadable)
+
+||| Keep a save that could not be used as `save.bak`, so it is not lost.
+export
+moveAside : String -> IO ()
+moveAside path = ignore (rename path (path ++ ".bak"))
 
 ||| TrueColor when `COLORTERM` says so, else the 256-colour palette.
 export

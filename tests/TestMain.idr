@@ -545,6 +545,9 @@ configTests =
   , check "language and new" (Right (MkOptions Nothing (Just Japanese) Nothing True)) (parseArgs ["--lang", "ja", "--new"])
   , check "a bad seed" (Left (BadSeed "x")) (parseArgs ["--seed", "x"])
   , check "a bad language" (Left (BadLang "fr")) (parseArgs ["--lang", "fr"])
+  , check "a seed without a value" (Left (BadSeed "")) (parseArgs ["--seed"])
+  , check "a language without a value" (Left (BadLang "")) (parseArgs ["--lang"])
+  , check "a seed past 64 bits" (Left (BadSeed "18446744073709551616")) (parseArgs ["--seed", "18446744073709551616"])
   , check "an unknown argument" (Left (UnknownArg "-v")) (parseArgs ["-v"])
   , check "English by default" English defaults.lang
   , check "the config sets the language" Japanese (parseConfig "# comment\n lang =  ja \n" defaults).lang
@@ -573,7 +576,8 @@ rich =
   , known := [(0, MkPos 7 7), (2, MkPos 4 6)]
   , visited := [(0, MkPos 0 8), (1, MkPos 9 0), (1, MkPos 2 3)]
   , inventory := [Potion, Gear Sword, Potion, IronKey]
-  , party $= updateAt 0 ({ wielded := Just Mace, worn := Just Leather, xp := 30, level := 2 }) . kill 3
+  , party $= updateAt 0 ({ wielded := Just Mace, worn := Just Leather, xp := 30, level := 2, hp := 5 })
+             . updateAt 2 ({ sp := 1 }) . kill 3
   , gold := 77, rng := fromSeed 99, encounterRate := 7, steps := 42
   , facing := East, floor := 1, pos := MkPos 2 3 } start
 
@@ -588,6 +592,11 @@ saveTests =
       (map (\g => ( edgeAt (maybe emptyLevel id (memberAt 1 g.floors)) (MkPos 0 7) South
                    , featureAt (maybe emptyLevel id (memberAt 0 g.floors)) (MkPos 3 2) )) (loadText dun (saveText rich)))
   , check "the loaded game keeps the generator" (Just True) (map (\g => g.rng == fromSeed 99) (loadText dun (saveText rich)))
+  , check "a new game round-trips" (Just (saveText start)) (map saveText (loadText dun (saveText start)))
+  , check "the loaded game keeps wounds and spent SP" (Just (5, 1))
+      (loadText dun (saveText rich) >>= \g => [| MkPair (map (.hp) (memberAt 0 g.party)) (map (.sp) (memberAt 2 g.party)) |])
+  , check "a triumph is saved as a triumph" (Just True)
+      (map (\g => case g.mode of { Triumph => True; _ => False }) (loadText dun (saveText ({ mode := Triumph } rich))))
   , check "a wipe is saved as a wipe" (Just True) (map isDefeated (loadText dun (saveText ({ mode := Defeated } rich))))
   , check "an empty save is refused" True (isNothing (loadText dun ""))
   , check "another version is refused" True (isNothing (loadText dun (edited (\ls => "lambda-crawl save 2" :: drop 1 ls))))

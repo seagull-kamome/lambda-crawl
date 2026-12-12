@@ -121,6 +121,11 @@ expect "$clog" ';5;' "256 colours without COLORTERM"
 if grep -aq -e '38;2;' -e '48;2;' "$clog"; then echo "FAIL: no TrueColor without COLORTERM" >&2; fail=1
 else echo "ok: no TrueColor without COLORTERM"; fi
 expect "$log" '48;2;' "TrueColor with COLORTERM=truecolor"
+# --lang is for this run only: switching the colours must not write it.
+glog=build/smoke-lang-once.typescript
+SMOKE_ARGS="--lang ja" smoke "$glog" 1 o 2
+if grep -q '^lang = en$' build/xdg/config/lambda-crawl/config 2>/dev/null; then echo "ok: --lang is not written to the config"
+else echo "FAIL: --lang is not written to the config" >&2; fail=1; fi
 # A step is saved; the next run without a seed resumes there.  A broken
 # save is reported and a new game begins.
 rlog=build/smoke-resume.typescript
@@ -130,5 +135,7 @@ expect "$rlog" '0,7' "the next run resumes from the save"
 echo broken > build/xdg/data/lambda-crawl/save
 KEEP_XDG=1 SMOKE_ARGS="--lang ja" smoke "$rlog" -
 expect "$rlog" 'セーブを読めなかった' "a broken save is reported"
+if [ "$(cat build/xdg/data/lambda-crawl/save.bak 2>/dev/null)" = broken ]; then echo "ok: the broken save is kept as save.bak"
+else echo "FAIL: the broken save is kept as save.bak" >&2; fail=1; fi
 expect "$rlog" '0,8' "and a new game begins"
 exit "$fail"

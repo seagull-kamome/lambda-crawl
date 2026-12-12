@@ -2,6 +2,7 @@
 module LambdaCrawl.App.Model
 
 import LambdaCrawl.App.Config
+import LambdaCrawl.App.Lang
 import LambdaCrawl.App.Menu
 import LambdaCrawl.App.Text
 import LambdaCrawl.Core.Game
@@ -32,6 +33,8 @@ record Model where
   ||| The open menu, if any; it lives here, not in the core.
   menu : Menu
   text : Catalog
+  ||| The language in use; `settings` holds only what the config file says.
+  lang : Lang
   settings : Settings
   colorMode : ColorMode
   configPath : String

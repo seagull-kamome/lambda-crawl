@@ -1,5 +1,6 @@
 module Main
 
+import Data.Maybe
 import Data.String
 import LambdaCrawl.App.Config
 import LambdaCrawl.App.Lang
@@ -31,11 +32,12 @@ pickSeed Nothing = do
   now <- clockTime UTC
   pure (cast (seconds now * 1000000000 + nanoseconds now))
 
-||| The saved game if there is one that reads, else `fresh`; and an alert
-||| when a save was there but broken.
-resume : Catalog -> Dungeon -> (fresh : Game) -> Maybe String -> (Game, Maybe String)
-resume t d fresh Nothing = (fresh, Nothing)
-resume t d fresh (Just text) = maybe (fresh, Just t.saveUnreadable) (\g => (g, Nothing)) (loadText d text)
+||| The saved game, `fresh` if there is none, or Nothing if the save is
+||| there but cannot be used.
+resume : Dungeon -> (fresh : Game) -> SaveFile -> Maybe Game
+resume d fresh NoSave = Just fresh
+resume d fresh (Saved text) = loadText d text
+resume d fresh Unreadable = Nothing
 
 main : IO ()
 main = do
@@ -44,21 +46,23 @@ main = do
   settings <- readSettings cfg
   Right opts <- pure (parseArgs (drop 1 args))
     | Left err => putStrLn ((catalog settings.lang).argError err)
-  let settings = maybe settings (\l => setLang l settings) opts.lang
-      t = catalog settings.lang
+  let lang = fromMaybe settings.lang opts.lang
+      t = catalog lang
   seed <- pickSeed opts.seed
   case dungeon of
     Left err => putStrLn err
     Right d => do
       sp <- saveFile
-      saved <- if opts.fresh then pure Nothing else readText sp
+      saved <- if opts.fresh then pure NoSave else readSave sp
       let fresh = newGame d t.partyNames seed
-          (g, alert) = resume t d fresh saved
+      (g, alert) <- case resume d fresh saved of
+                      Just g => pure (g, Nothing)
+                      Nothing => moveAside sp >> pure (fresh, Just t.saveUnreadable)
       v <- newCanvas (cast viewW) (cast (viewH `div` 2))
       m <- newCanvas (cast mapCols) (cast mapRows)
       cm <- maybe detectColor pure (opts.color <|> settings.color)
       drawAll cm v m g
-      r <- runProgram (program (MkModel g v m NoMenu t settings cm cfg sp alert))
+      r <- runProgram (program (MkModel g v m NoMenu t lang settings cm cfg sp alert))
       case r of
         Left e => putStrLn (t.noTerminal (show e))
         Right _ => putStrLn t.farewell

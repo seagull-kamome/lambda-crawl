@@ -243,7 +243,7 @@ langName = "English"
 
 export
 saveUnreadable : String
-saveUnreadable = "The save could not be read; a new game begins."
+saveUnreadable = "The save could not be read; it is kept as save.bak and a new game begins."
 
 export
 colorLabel : String
