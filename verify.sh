@@ -2,7 +2,10 @@
 # Build the game and the tests with the rc2 backend, run the tests, and
 # smoke-test the executable on a PTY.
 set -euo pipefail
-cd "$(dirname "$0")"
+# Resolve before the cd: the memory-capped re-exec below needs a path that
+# still works from the project directory.
+self="$(readlink -f "$0")"
+cd "$(dirname "$self")"
 
 # The rc2 compiler can grow large; keep it in a cgroup with a hard memory
 # cap so a runaway build is killed instead of the desktop.  Override the
@@ -15,15 +18,16 @@ if [ -z "${LAMBDA_CRAWL_VERIFY_SCOPED:-}" ]; then
           -p MemoryMax="$memory_max" -p MemorySwapMax=0 true >/dev/null 2>&1; then
     echo "== memory limit: $memory_max =="
     exec systemd-run --user --scope --quiet \
-      -p MemoryMax="$memory_max" -p MemorySwapMax=0 "$0" "$@"
+      -p MemoryMax="$memory_max" -p MemorySwapMax=0 "$self" "$@"
   fi
   echo "warning: systemd-run --user is unavailable; using a 4 GiB ulimit" >&2
   ulimit -v 4194304
 fi
 
 # The toolchain comes from the idris2-rc-cg checkout next to this one
-# unless IDRIS2 names a compiler or idris2-rc2 is already on PATH.
-if [ -z "${IDRIS2:-}" ] && ! command -v idris2-rc2 >/dev/null 2>&1; then
+# unless IDRIS2 names a compiler.  Sourcing env.sh even when some
+# idris2-rc2 is already on PATH keeps a stale copy from winning.
+if [ -z "${IDRIS2:-}" ]; then
   # shellcheck disable=SC1091
   source "${RC2_ENV:-../idris2-rc-cg/env.sh}"
 fi

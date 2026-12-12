@@ -99,6 +99,26 @@ viewTests =
           (map (\(x, y, c, _) => (x, y, c)) (filter isPlayer (automap start)))
   ]
 
+||| Cells reachable from `p` through edges that are not walls.
+reachable : Level -> Pos -> List Pos
+reachable lv p = go (lv.width * lv.height) [p] [p]
+  where
+    next : Pos -> List Pos
+    next q = [ offset d q | d <- [North, East, South, West]
+                          , edgeAt lv q d /= Wall, inside lv (offset d q) ]
+
+    go : Nat -> (seen, frontier : List Pos) -> List Pos
+    go Z seen _ = seen
+    go _ seen [] = seen
+    go (S k) seen frontier =
+      let new = nub (filter (\q => not (elem q seen)) (concatMap next frontier))
+      in go k (seen ++ new) new
+
+layoutTests : List Result
+layoutTests =
+  [ check "every cell of floor1 is reachable" (level.width * level.height)
+          (length (reachable level (fst floor1Start))) ]
+
 golden : String -> Pos -> Dir -> IO Result
 golden file p d = do
   let path = "tests/golden/" ++ file ++ ".txt"
@@ -115,8 +135,9 @@ main = do
   goldens <- sequence
     [ golden "start-north" (MkPos 0 8) North
     , golden "start-east" (MkPos 0 8) East
-    , golden "door-east" (MkPos 2 2) East ]
-  let results = levelTests ++ moveTests ++ viewTests ++ goldens
+    , golden "door-east" (MkPos 2 2) East 
+    , golden "door-through-left-opening" (MkPos 2 3) East ]
+  let results = levelTests ++ layoutTests ++ moveTests ++ viewTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

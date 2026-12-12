@@ -8,7 +8,7 @@
 ||| to it, and the characters at even columns of even rows are corners.
 |||
 |||     +-+-+
-|||     |. D.|     '|' and '-' are walls, 'D' a door, ' ' an opening.
+|||     |.D.|      '|' and '-' are walls, 'D' a door, ' ' an opening.
 |||     + +-+
 |||     |. .|
 |||     +-+-+

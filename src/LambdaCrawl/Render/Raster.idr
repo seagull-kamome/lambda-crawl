@@ -91,7 +91,7 @@ sidePixel d side far mx y =
   in case side of
        Open =>
          if far /= Open && y >= y1 && y <= viewH - 1 - y1
-            then Front d (facingPart far (x0 - (x1 - x0)) y1 (x1 - 1) (viewH - 1 - y1) mx y)
+            then Front d (facingPart far (x1 - (viewW - 2 * x1)) y1 (x1 - 1) (viewH - 1 - y1) mx y)
             else ceilOrFloor d y
        _ =>
          let top = y0 + ((mx - x0) * (y1 - y0)) `div` (x1 - x0)
