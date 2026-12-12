@@ -67,160 +67,160 @@ update (Pick n) m =
       m' = { menu := menu } m
   in maybe (m', NoCmd) (\c => act c m') cmd
 
-||| The newest `n` notes, oldest first, padded with blank lines so the
-||| layout does not jump.
-logLines : Nat -> List Note -> List String
-logLines n notes =
-  let shown = reverse (List.take n notes)
-  in replicate (n `minus` length shown) "" ++ map noteText shown
+parameters (t : Catalog)
+  ||| The newest `n` notes, oldest first, padded with blank lines so the
+  ||| layout does not jump.
+  logLines : Nat -> List Note -> List String
+  logLines n notes =
+    let shown = reverse (List.take n notes)
+    in replicate (n `minus` length shown) "" ++ map t.noteText shown
 
-padTo : Int -> String -> String
-padTo w s = s ++ replicate (cast (max 0 (w - cast (stringWidth s)))) ' '
+  padTo : Int -> String -> String
+  padTo w s = s ++ replicate (cast (max 0 (w - cast (stringWidth s)))) ' '
 
-dim : Style
-dim = fgColor (RGB 120 120 120) plain
+  dim : Style
+  dim = fgColor (RGB 120 120 120) plain
 
-line : String -> Node Msg
-line = truncated plain
+  line : String -> Node Msg
+  line = truncated plain
 
-memberLine : Maybe Nat -> (Nat, Character) -> Node Msg
-memberLine current (i, c) =
-  let hp = if alive c then "HP" ++ show c.hp ++ "/" ++ show c.maxHp else "死亡"
-      sp = if casts c.cls then " SP" ++ show c.sp else ""
-      txt = show (S i) ++ " " ++ padTo 7 c.name ++ className c.cls ++ " L"
-            ++ show c.level ++ " " ++ hp ++ sp
-      st = if current == Just i then withAttr Bold (fgColor (RGB 255 220 90) plain)
-           else if alive c then plain else dim
-  in truncated st txt
+  memberLine : Maybe Nat -> (Nat, Character) -> Node Msg
+  memberLine current (i, c) =
+    let hp = if alive c then "HP" ++ show c.hp ++ "/" ++ show c.maxHp else t.dead
+        sp = if casts c.cls then " SP" ++ show c.sp else ""
+        txt = show (S i) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " L"
+              ++ show c.level ++ " " ++ hp ++ sp
+        st = if current == Just i then withAttr Bold (fgColor (RGB 255 220 90) plain)
+             else if alive c then plain else dim
+    in truncated st txt
 
-numbered : List a -> List (Nat, a)
-numbered = go 0
-  where
-    go : Nat -> List a -> List (Nat, a)
-    go _ [] = []
-    go i (x :: xs) = (i, x) :: go (S i) xs
+  numbered : List a -> List (Nat, a)
+  numbered = go 0
+    where
+      go : Nat -> List a -> List (Nat, a)
+      go _ [] = []
+      go i (x :: xs) = (i, x) :: go (S i) xs
 
-status : Game -> List String
-status g =
-  [ floorName g.floor ++ "  位置 " ++ show g.pos.x ++ "," ++ show g.pos.y
-  , dirName g.facing ++ "向き  歩数 " ++ show g.steps
-  , show g.gold ++ " G" ++ inventoryText g.inventory
-  ]
-
-||| The notes of the current battle: everything up to and including the
-||| encounter, newest first.
-sinceEncounter : List Note -> List Note
-sinceEncounter [] = []
-sinceEncounter (n@(Encounter _ _) :: _) = [n]
-sinceEncounter (n :: rest) = n :: sinceEncounter rest
-
-topPanel : Model -> Node Msg
-topPanel m =
-  case inBattle m.game of
-    Nothing => box [width (Cells (cast mapCols)), height (Cells (cast mapRows))] [canvas m.automap]
-    Just b =>
-      column [height (Cells (cast mapRows))]
-        (styled (withAttr Bold plain)
-           (monsterName b.kind ++ " ×" ++ show (length (livingFoes b.foes))
-            ++ "  第" ++ show b.round ++ "ラウンド")
-         :: map line (logLines (cast mapRows `minus` 1) (sinceEncounter m.game.notes)))
-
-||| Whether member `i` may cast anything now.
-canCast : Game -> Nat -> Bool
-canCast g i = any (\s => canOrder g.party i (Cast s (Just i))) (spellsFor g i)
-
-chooserOf : Game -> Maybe Nat
-chooserOf g = inBattle g >>= chooser g.party
-
-orderLine : Game -> Battle -> String
-orderLine g b =
-  unwords (zipWith (\i, o => maybe "?" (.name) (memberAt i g.party) ++ ":" ++ orderName o)
-                   (livingIndices g.party) b.orders)
-
-battleGuide : Game -> Nat -> List (Node Msg)
-battleGuide g i =
-  let who = maybe "?" (.name) (memberAt i g.party)
-      key : Order -> String -> String -> Node Msg
-      key o k label = styled (if canOrder g.party i o then plain else dim) (k ++ " " ++ label ++ "  ")
-  in [ text (who ++ " の行動は？")
-     , row [] [ key Fight "f" "戦う", key Parry "p" "防御", styled (if canCast g i then plain else dim) "c 呪文  "
-              , styled plain "r 逃げる  ", styled dim "BS 取消  Esc 終了" ]
-     ]
-
-bottom : Model -> List (Node Msg)
-bottom m =
-  let g = m.game in
-  case g.mode of
-    Fighting b =>
-      [ line (orderLine g b), text "" ]
-      ++ maybe [text "", text ""] (battleGuide g) (chooser g.party b)
-    Defeated => map line (logLines 3 g.notes) ++ [styled dim defeatGuide]
-    Triumph => map line (logLines 3 g.notes) ++ [styled dim defeatGuide]
-    Exploring => map line (logLines 3 g.notes) ++ [styled dim exploreGuide]
-
-||| A numbered entry of a menu, dim when it cannot be chosen.
-entry : Nat -> Bool -> String -> Node Msg
-entry n ok s = truncated (if ok then plain else dim) (show (S n) ++ " " ++ s)
-
-memberEntries : (Character -> Bool) -> (Character -> String) -> Game -> List (Node Msg)
-memberEntries ok detail g =
-  map (\(i, c) => entry i (ok c) (padTo 7 c.name ++ className c.cls ++ " " ++ detail c)) (numbered g.party)
-
-hpText : Character -> String
-hpText c = if alive c then "HP" ++ show c.hp ++ "/" ++ show c.maxHp else "死亡"
-
-gearText : Character -> String
-gearText c = maybe "-" gearName c.wielded ++ " / " ++ maybe "-" gearName c.worn
-
-||| The title and entries of the open menu.
-menuLines : Game -> Menu -> (String, List (Node Msg))
-menuLines g NoMenu = ("", [])
-menuLines g ShopMenu =
-  ( shopTitle g.gold
-  , map (\(n, i) => entry n (g.gold >= itemPrice i) (padTo 12 (itemName i) ++ show (itemPrice i) ++ " G"))
-        (numbered shopStock) )
-menuLines g ItemMenu =
-  ( itemsTitle
-  , case stacks g.inventory of
-      [] => [styled dim noItems]
-      st => map (\(n, (i, k)) => entry n (usable i) (itemName i ++ " ×" ++ show k)) (numbered st) )
-  where
-    usable : Item -> Bool
-    usable Potion = True
-    usable (Gear _) = True
-    usable _ = False
-menuLines g (ItemTarget (Gear k)) =
-  (giveTitle (Gear k), memberEntries (\c => alive c && canUse c.cls k) gearText g)
-menuLines g (ItemTarget i) = (giveTitle i, memberEntries alive hpText g)
-menuLines g CasterMenu =
-  (casterTitle, memberEntries (\c => alive c && c.sp > 0) (\c => hpText c ++ " SP" ++ show c.sp) g)
-menuLines g (SpellMenu i) =
-  ( spellsTitle (maybe "?" (.name) (memberAt i g.party))
-  , case spellsFor g i of
-      [] => [styled dim noSpells]
-      ss => map (\(n, s) => entry n (maybe False (\c => c.sp >= spellCost s) (memberAt i g.party))
-                                   (padTo 14 (spellName s) ++ "SP" ++ show (spellCost s)))
-                (numbered ss) )
-menuLines g (SpellTarget _ s) = (targetTitle s, memberEntries alive hpText g)
-
-menuBox : Game -> Menu -> Node Msg
-menuBox g menu =
-  let (title, entries) = menuLines g menu
-  in column [] ([styled (withAttr Bold plain) title, text ""] ++ entries ++ [text "", styled dim menuGuide])
-
-export
-view : Model -> Node Msg
-view m =
-  column []
-    [ row [gap 1]
-        [ box [width (Cells (cast viewW)), height (Cells (cast (viewH `div` 2)))]
-              [if m.menu == NoMenu then canvas m.view else menuBox m.game m.menu]
-        , column [width (Cells (cast panelW))]
-            ([topPanel m] ++ map line (status m.game)
-             ++ map (memberLine (chooserOf m.game)) (numbered m.game.party))
-        ]
-    , column [] (bottom m)
+  status : Game -> List String
+  status g =
+    [ t.place g.floor g.pos.x g.pos.y
+    , t.heading g.facing g.steps
+    , show g.gold ++ " G" ++ t.inventoryText g.inventory
     ]
+
+  ||| The notes of the current battle: everything up to and including the
+  ||| encounter, newest first.
+  sinceEncounter : List Note -> List Note
+  sinceEncounter [] = []
+  sinceEncounter (n@(Encounter _ _) :: _) = [n]
+  sinceEncounter (n :: rest) = n :: sinceEncounter rest
+
+  topPanel : Model -> Node Msg
+  topPanel m =
+    case inBattle m.game of
+      Nothing => box [width (Cells (cast mapCols)), height (Cells (cast mapRows))] [canvas m.automap]
+      Just b =>
+        column [height (Cells (cast mapRows))]
+          (styled (withAttr Bold plain)
+             (t.battleTitle b.kind (length (livingFoes b.foes)) b.round)
+           :: map line (logLines (cast mapRows `minus` 1) (sinceEncounter m.game.notes)))
+
+  ||| Whether member `i` may cast anything now.
+  canCast : Game -> Nat -> Bool
+  canCast g i = any (\s => canOrder g.party i (Cast s (Just i))) (spellsFor g i)
+
+  chooserOf : Game -> Maybe Nat
+  chooserOf g = inBattle g >>= chooser g.party
+
+  orderLine : Game -> Battle -> String
+  orderLine g b =
+    unwords (zipWith (\i, o => maybe "?" (.name) (memberAt i g.party) ++ ":" ++ t.orderName o)
+                     (livingIndices g.party) b.orders)
+
+  battleGuide : Game -> Nat -> List (Node Msg)
+  battleGuide g i =
+    let who = maybe "?" (.name) (memberAt i g.party)
+        key : Order -> String -> Node Msg
+        key o label = styled (if canOrder g.party i o then plain else dim) (label ++ "  ")
+    in [ text (t.asksOrder who)
+       , row [] [ key Fight t.fightKey, key Parry t.parryKey, styled (if canCast g i then plain else dim) (t.castKey ++ "  ")
+                , styled plain (t.runKey ++ "  "), styled dim t.battleHelp ]
+       ]
+
+  bottom : Model -> List (Node Msg)
+  bottom m =
+    let g = m.game in
+    case g.mode of
+      Fighting b =>
+        [ line (orderLine g b), text "" ]
+        ++ maybe [text "", text ""] (battleGuide g) (chooser g.party b)
+      Defeated => map line (logLines 3 g.notes) ++ [styled dim t.defeatGuide]
+      Triumph => map line (logLines 3 g.notes) ++ [styled dim t.defeatGuide]
+      Exploring => map line (logLines 3 g.notes) ++ [styled dim t.exploreGuide]
+
+  ||| A numbered entry of a menu, dim when it cannot be chosen.
+  entry : Nat -> Bool -> String -> Node Msg
+  entry n ok s = truncated (if ok then plain else dim) (show (S n) ++ " " ++ s)
+
+  memberEntries : (Character -> Bool) -> (Character -> String) -> Game -> List (Node Msg)
+  memberEntries ok detail g =
+    map (\(i, c) => entry i (ok c) (padTo 7 c.name ++ t.className c.cls ++ " " ++ detail c)) (numbered g.party)
+
+  hpText : Character -> String
+  hpText c = if alive c then "HP" ++ show c.hp ++ "/" ++ show c.maxHp else t.dead
+
+  gearText : Character -> String
+  gearText c = maybe "-" t.gearName c.wielded ++ " / " ++ maybe "-" t.gearName c.worn
+
+  ||| The title and entries of the open menu.
+  menuLines : Game -> Menu -> (String, List (Node Msg))
+  menuLines g NoMenu = ("", [])
+  menuLines g ShopMenu =
+    ( t.shopTitle g.gold
+    , map (\(n, i) => entry n (g.gold >= itemPrice i) (padTo 12 (t.itemName i) ++ show (itemPrice i) ++ " G"))
+          (numbered shopStock) )
+  menuLines g ItemMenu =
+    ( t.itemsTitle
+    , case stacks g.inventory of
+        [] => [styled dim t.noItems]
+        st => map (\(n, (i, k)) => entry n (usable i) (t.itemName i ++ " ×" ++ show k)) (numbered st) )
+    where
+      usable : Item -> Bool
+      usable Potion = True
+      usable (Gear _) = True
+      usable _ = False
+  menuLines g (ItemTarget (Gear k)) =
+    (t.giveTitle (Gear k), memberEntries (\c => alive c && canUse c.cls k) gearText g)
+  menuLines g (ItemTarget i) = (t.giveTitle i, memberEntries alive hpText g)
+  menuLines g CasterMenu =
+    (t.casterTitle, memberEntries (\c => alive c && c.sp > 0) (\c => hpText c ++ " SP" ++ show c.sp) g)
+  menuLines g (SpellMenu i) =
+    ( t.spellsTitle (maybe "?" (.name) (memberAt i g.party))
+    , case spellsFor g i of
+        [] => [styled dim t.noSpells]
+        ss => map (\(n, s) => entry n (maybe False (\c => c.sp >= spellCost s) (memberAt i g.party))
+                                     (padTo 14 (t.spellName s) ++ "SP" ++ show (spellCost s)))
+                  (numbered ss) )
+  menuLines g (SpellTarget _ s) = (t.targetTitle s, memberEntries alive hpText g)
+
+  menuBox : Game -> Menu -> Node Msg
+  menuBox g menu =
+    let (title, entries) = menuLines g menu
+    in column [] ([styled (withAttr Bold plain) title, text ""] ++ entries ++ [text "", styled dim t.menuGuide])
+
+  export
+  view : Model -> Node Msg
+  view m =
+    column []
+      [ row [gap 1]
+          [ box [width (Cells (cast viewW)), height (Cells (cast (viewH `div` 2)))]
+                [if m.menu == NoMenu then canvas m.view else menuBox m.game m.menu]
+          , column [width (Cells (cast panelW))]
+              ([topPanel m] ++ map line (status m.game)
+               ++ map (memberLine (chooserOf m.game)) (numbered m.game.party))
+          ]
+      , column [] (bottom m)
+      ]
 
 isCtrlC : Input -> Bool
 isCtrlC (Press (KChar 'c') mods) = mods.ctrl
@@ -299,4 +299,4 @@ subs m = [OnInput (keyMsg m)]
 
 export
 program : Model -> Program Model Msg
-program m = MkProgram (m, NoCmd) update view subs
+program m = MkProgram (m, NoCmd) update (\m => view m.text m) subs

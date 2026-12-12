@@ -46,8 +46,12 @@ dun = case dungeon of
         Right d => d
         Left _ => MkDungeon [] [] startAt
 
+||| The Japanese names, so the notes in the tests do not depend on a catalogue.
+names : List String
+names = ["アルド", "ベルカ", "ゴウ", "シオン", "ミラ", "ネロ"]
+
 start : Game
-start = { encounterRate := 0 } (newGame dun 1)
+start = { encounterRate := 0 } (newGame dun names 1)
 
 run : List Command -> Game -> Game
 run cs g = foldl (flip step) g cs
@@ -163,9 +167,9 @@ kill i = updateAt i ({ hp := 0 })
 
 partyTests : List Result
 partyTests =
-  [ check "front row is the first three" [0, 1, 2] (frontRow startingParty)
-  , check "front row skips the dead" [0, 2, 3] (frontRow (kill 1 startingParty))
-  , check "casters start with SP" [0, 0, 2, 0, 2, 2] (map (.sp) startingParty)
+  [ check "front row is the first three" [0, 1, 2] (frontRow (startingParty names))
+  , check "front row skips the dead" [0, 2, 3] (frontRow (kill 1 (startingParty names)))
+  , check "casters start with SP" [0, 0, 2, 0, 2, 2] (map (.sp) (startingParty names))
   , check "no level below the threshold" 1
       (let (c, _, _) = gainXp 59 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in c.level)
   , check "several levels at once" (4, [LevelUp "a" 2, LevelUp "a" 3, LevelUp "a" 4])
@@ -206,7 +210,7 @@ seeds : List Bits64
 seeds = [1 .. 30]
 
 weakParty : List Character
-weakParty = plainCharacter "z" Fighter 1 1 1 0 0 :: map ({ hp := 0 }) (drop 1 startingParty)
+weakParty = plainCharacter "z" Fighter 1 1 1 0 0 :: map ({ hp := 0 }) (drop 1 (startingParty names))
 
 ||| Run the battle for every seed; among those that end in a victory (not
 ||| in flight or a wipe), check the property.  Returns (some battle was won,
@@ -269,7 +273,7 @@ battleTests =
                   in isDefeated g && take 1 g.notes == [Wiped]) seeds)
   , check "restart after a wipe" True
       (let g = step Restart ({ mode := Defeated, party := weakParty, pos := MkPos 3 3 } start)
-       in not (isDefeated g) && g.pos == MkPos 0 8 && map (.hp) g.party == map (.hp) startingParty)
+       in not (isDefeated g) && g.pos == MkPos 0 8 && map (.hp) g.party == map (.hp) (startingParty names))
   , check "running away works in some seed" True
       (any (\s => let g = step Run (fighting (MkBattle Skeleton [99] [] 1 []) ({ rng := fromSeed s } start))
                   in not (isFighting g) && take 1 g.notes == [Escaped]) seeds)
@@ -284,7 +288,7 @@ battleTests =
       (map show (untilWon 30 (fighting (MkBattle Kobold [9, 9] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
       (map show (untilWon 30 (fighting (MkBattle Kobold [9, 9] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
   , check "rest only at the entrance" [NoRestHere] (step Rest ({ pos := MkPos 0 7 } start)).notes
-  , check "rest at the entrance heals the living" (map (.maxHp) startingParty)
+  , check "rest at the entrance heals the living" (map (.maxHp) (startingParty names))
       (map (.hp) (step Rest ({ party $= updateAt 0 ({ hp := 1 }) } start)).party)
   , check "a level adds SP without refilling it" (2, 1)
       (let (c, _, _) = gainXp 60 (plainCharacter "a" Priest 1 8 8 0 0) (fromSeed 1) in (c.level, c.sp))

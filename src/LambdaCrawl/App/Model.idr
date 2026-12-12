@@ -2,6 +2,7 @@
 module LambdaCrawl.App.Model
 
 import LambdaCrawl.App.Menu
+import LambdaCrawl.App.Text
 import LambdaCrawl.Core.Game
 import TermUI.Canvas
 
@@ -27,3 +28,4 @@ record Model where
   automap : Canvas
   ||| The open menu, if any; it lives here, not in the core.
   menu : Menu
+  text : Catalog

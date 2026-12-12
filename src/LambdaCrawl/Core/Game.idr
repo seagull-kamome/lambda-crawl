@@ -107,10 +107,10 @@ updateLevel : (Level -> Level) -> Game -> Game
 updateLevel f g = { floors $= updateAt g.floor f } g
 
 export
-newGame : Dungeon -> Bits64 -> Game
-newGame d seed =
+newGame : Dungeon -> (names : List String) -> Bits64 -> Game
+newGame d names seed =
   let (p, dir) = d.start
-  in MkGame d d.floors 0 p dir 0 [(0, p)] [] [] startingParty 0 [] (fromSeed seed) Exploring 12
+  in MkGame d d.floors 0 p dir 0 [(0, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12
 
 export
 atEntrance : Game -> Bool
@@ -405,7 +405,7 @@ explore c g = maybe g (\d => move d g) (moveDir c g.facing)
 ||| Start again with a fresh party and fresh floors; only the generator and
 ||| the encounter rate carry over.
 restart : Game -> Game
-restart g = { rng := g.rng, encounterRate := g.encounterRate } (newGame g.dungeon 0)
+restart g = { rng := g.rng, encounterRate := g.encounterRate } (newGame g.dungeon (map (.name) g.party) 0)
 
 export
 step : Command -> Game -> Game

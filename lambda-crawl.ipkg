@@ -26,6 +26,7 @@ modules    = LambdaCrawl.Core.Geometry,
              LambdaCrawl.App.Menu,
              LambdaCrawl.App.Model,
              LambdaCrawl.App.Text,
+             LambdaCrawl.App.Text.Ja,
              LambdaCrawl.App.Draw,
              LambdaCrawl.App.Program
 main       = Main

@@ -112,15 +112,10 @@ mkCharacter n c hp = let ch = plainCharacter n c 1 hp hp 0 0 in { sp := maxSp ch
 
 ||| The fixed starting party; the first three stand in front.
 export
-startingParty : List Character
-startingParty =
-  [ mkCharacter "アルド" Fighter 12
-  , mkCharacter "ベルカ" Fighter 11
-  , mkCharacter "ゴウ" Priest 9
-  , mkCharacter "シオン" Thief 7
-  , mkCharacter "ミラ" Priest 8
-  , mkCharacter "ネロ" Mage 5
-  ]
+startingParty : (names : List String) -> List Character
+startingParty names =
+  zipWith (\n, (c, hp) => mkCharacter n c hp) (names ++ replicate 6 "?")
+    [(Fighter, 12), (Fighter, 11), (Priest, 9), (Thief, 7), (Priest, 8), (Mage, 5)]
 
 ||| Indices of the living members, in party order.
 export
