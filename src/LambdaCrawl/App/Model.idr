@@ -1,13 +1,21 @@
 ||| The application model: the game and the canvases it is drawn into.
 module LambdaCrawl.App.Model
 
+import LambdaCrawl.App.Menu
 import LambdaCrawl.Core.Game
 import TermUI.Canvas
 
 %default total
 
 public export
-data Msg = Act Command | Redrawn | Exit
+data Msg
+  = Act Command
+  | Redrawn
+  | Exit
+  | Open Menu
+  | Close        -- Esc in a menu
+  | Back         -- Backspace in a menu
+  | Pick Nat     -- a digit in a menu, 0-based
 
 public export
 record Model where
@@ -17,3 +25,5 @@ record Model where
   view : Canvas
   ||| The automap, `mapCols` x `mapRows` cells.
   automap : Canvas
+  ||| The open menu, if any; it lives here, not in the core.
+  menu : Menu

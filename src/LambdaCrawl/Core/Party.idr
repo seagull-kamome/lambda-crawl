@@ -2,22 +2,12 @@
 module LambdaCrawl.Core.Party
 
 import Data.List
+import public LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Rng
 
 %default total
-
-public export
-data Class = Fighter | Thief | Priest | Mage
-
-public export
-Eq Class where
-  Fighter == Fighter = True
-  Thief == Thief = True
-  Priest == Priest = True
-  Mage == Mage = True
-  _ == _ = False
 
 public export
 record Character where

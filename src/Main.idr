@@ -2,6 +2,7 @@ module Main
 
 import Data.String
 import LambdaCrawl.App.Draw
+import LambdaCrawl.App.Menu
 import LambdaCrawl.App.Model
 import LambdaCrawl.App.Program
 import LambdaCrawl.Core.Dungeon
@@ -41,7 +42,7 @@ main = do
       v <- newCanvas (cast viewW) (cast (viewH `div` 2))
       m <- newCanvas (cast mapCols) (cast mapRows)
       drawAll v m g
-      r <- runProgram (program (MkModel g v m))
+      r <- runProgram (program (MkModel g v m NoMenu))
       case r of
         Left e => putStrLn ("端末を開けませんでした: " ++ show e)
         Right _ => putStrLn "迷宮を後にした。"

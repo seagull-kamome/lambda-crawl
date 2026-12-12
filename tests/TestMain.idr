@@ -15,7 +15,9 @@ import LambdaCrawl.Core.Rng
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
+import LambdaCrawl.App.Menu
 import LambdaCrawl.Core.Gear
+import LambdaCrawl.Core.Spell
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Render.Sprite
 import LambdaCrawl.Render.Automap
@@ -229,25 +231,29 @@ battleTests =
   , check "no encounter on the entrance" False
       (isFighting (step Backward ({ encounterRate := 1, pos := MkPos 0 7 } start)))
   , check "moving is ignored in battle" (MkPos 0 8)
-      (step Forward (fighting (MkBattle Slime [5] [] 1) start)).pos
+      (step Forward (fighting (MkBattle Slime [5] [] 1 []) start)).pos
   , check "back row cannot fight" [Fight, Fight, Fight]
-      (ordersOf (step (Give Fight) (fighting (MkBattle Slime [5] [Fight, Fight, Fight] 1) start)))
-  , check "a fighter cannot cast" [] (ordersOf (step (Give Cast) (fighting (MkBattle Slime [5] [] 1) start)))
-  , check "a priest can cast" [Fight, Fight, Cast]
-      (ordersOf (step (Give Cast) (fighting (MkBattle Slime [5] [Fight, Fight] 1) start)))
+      (ordersOf (step (Give Fight) (fighting (MkBattle Slime [5] [Fight, Fight, Fight] 1 []) start)))
+  , check "a fighter cannot cast" [] (ordersOf (step (Give (Cast Heal (Just 0))) (fighting (MkBattle Slime [5] [] 1 []) start)))
+  , check "a priest can cast a heal" [Fight, Fight, Cast Heal (Just 0)]
+      (ordersOf (step (Give (Cast Heal (Just 0))) (fighting (MkBattle Slime [5] [Fight, Fight] 1 []) start)))
+  , check "a priest knows no fire bolt" [Fight, Fight]
+      (ordersOf (step (Give (Cast FireBolt Nothing)) (fighting (MkBattle Slime [5] [Fight, Fight] 1 []) start)))
+  , check "a heal needs a living target" [Fight, Fight]
+      (ordersOf (step (Give (Cast Heal (Just 0))) (fighting (MkBattle Slime [5] [Fight, Fight] 1 []) ({ party $= kill 0 } start))))
   , check "undo takes back an order" [Fight]
-      (ordersOf (step Undo (fighting (MkBattle Slime [5] [Fight, Fight] 1) start)))
+      (ordersOf (step Undo (fighting (MkBattle Slime [5] [Fight, Fight] 1 []) start)))
   , check "with member 2 down, member 4 joins the front and may fight" ([Fight, Fight, Fight], Just 4)
-      (let g = foldl (flip step) (fighting (MkBattle Skeleton [99] [] 1) ({ party $= kill 1 } start))
+      (let g = foldl (flip step) (fighting (MkBattle Skeleton [99] [] 1 []) ({ party $= kill 1 } start))
                      (replicate 4 (Give Fight))
        in (ordersOf g, inBattle g >>= chooser g.party))
   , check "six orders resolve a round" True
-      (let g = foldl (flip step) (fighting (MkBattle Skeleton [99] [] 1) start) (replicate 6 (Give Parry))
+      (let g = foldl (flip step) (fighting (MkBattle Skeleton [99] [] 1 []) start) (replicate 6 (Give Parry))
        in maybe False (\b => b.round == 2 && null b.orders) (inBattle g))
   , check "every won battle against one slime pays 3 gold" (True, True)
-      (wonAll (\s => untilWon 5 (fighting (MkBattle Slime [1] [] 1) ({ rng := fromSeed s } start))) (\g => g.gold == 3))
+      (wonAll (\s => untilWon 5 (fighting (MkBattle Slime [1] [] 1 []) ({ rng := fromSeed s } start))) (\g => g.gold == 3))
   , check "victory shares experience among the survivors only" (True, True)
-      (wonAll (\s => untilWon 5 (fighting (MkBattle Skeleton [1, 1] [] 1)
+      (wonAll (\s => untilWon 5 (fighting (MkBattle Skeleton [1, 1] [] 1 [])
                                   ({ rng := fromSeed s, party $= kill 1 . kill 3 } start)))
               (\g => let living = filter alive g.party
                          share = cast {to = Nat} (50 `div` cast {to = Integer} (length living))
@@ -256,27 +262,27 @@ battleTests =
                         && length living <= 4))
   , check "a lone weak fighter is wiped out" True
       (any (\s => isDefeated (untilOver 50 (Give Parry)
-                     (fighting (MkBattle Skeleton [99, 99] [] 1) ({ rng := fromSeed s, party := weakParty } start)))) seeds)
+                     (fighting (MkBattle Skeleton [99, 99] [] 1 []) ({ rng := fromSeed s, party := weakParty } start)))) seeds)
   , check "a wipe is noted" True
       (any (\s => let g = untilOver 50 (Give Parry)
-                         (fighting (MkBattle Skeleton [99, 99] [] 1) ({ rng := fromSeed s, party := weakParty } start))
+                         (fighting (MkBattle Skeleton [99, 99] [] 1 []) ({ rng := fromSeed s, party := weakParty } start))
                   in isDefeated g && take 1 g.notes == [Wiped]) seeds)
   , check "restart after a wipe" True
       (let g = step Restart ({ mode := Defeated, party := weakParty, pos := MkPos 3 3 } start)
        in not (isDefeated g) && g.pos == MkPos 0 8 && map (.hp) g.party == map (.hp) startingParty)
   , check "running away works in some seed" True
-      (any (\s => let g = step Run (fighting (MkBattle Skeleton [99] [] 1) ({ rng := fromSeed s } start))
+      (any (\s => let g = step Run (fighting (MkBattle Skeleton [99] [] 1 []) ({ rng := fromSeed s } start))
                   in not (isFighting g) && take 1 g.notes == [Escaped]) seeds)
   , check "a failed escape cancels the orders and gives the monsters a round" True
-      (let gs = map (\s => step Run (fighting (MkBattle Skeleton [99] [Fight, Fight] 1) ({ rng := fromSeed s } start))) seeds
+      (let gs = map (\s => step Run (fighting (MkBattle Skeleton [99] [Fight, Fight] 1 []) ({ rng := fromSeed s } start))) seeds
            failed = filter isFighting gs
        in not (null failed)
           && all (\g => elem NoEscape g.notes
                         && maybe False (\b => b.round == 2 && null b.orders && b.foes == [99]) (inBattle g)
                         && all (\n => case n of { Hit _ _ _ => False; _ => True }) g.notes) failed)
   , check "same seed, same battle"
-      (map show (untilWon 30 (fighting (MkBattle Kobold [9, 9] [] 1) ({ rng := fromSeed 5 } start))).notes)
-      (map show (untilWon 30 (fighting (MkBattle Kobold [9, 9] [] 1) ({ rng := fromSeed 5 } start))).notes)
+      (map show (untilWon 30 (fighting (MkBattle Kobold [9, 9] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
+      (map show (untilWon 30 (fighting (MkBattle Kobold [9, 9] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
   , check "rest only at the entrance" [NoRestHere] (step Rest ({ pos := MkPos 0 7 } start)).notes
   , check "rest at the entrance heals the living" (map (.maxHp) startingParty)
       (map (.hp) (step Rest ({ party $= updateAt 0 ({ hp := 1 }) } start)).party)
@@ -429,6 +435,70 @@ gearTests =
       (step (PotionOn 0) ({ inventory := [Potion], party $= kill 0 } start)).notes
   ]
 
+||| Member `i` at level `l` with `sp` spell points.
+trained : Nat -> Nat -> Nat -> Game -> Game
+trained i l sp = { party $= updateAt i ({ level := l, sp := sp }) }
+
+||| One round against two tough skeletons with these orders.
+spellRound : List Order -> Game -> Game
+spellRound os g = foldl (\acc, o => step (Give o) acc) (fighting (MkBattle Skeleton [99, 99] [] 1 []) g) os
+
+wardsOf : Game -> List (Nat, Int)
+wardsOf g = maybe [] (.wards) (inBattle g)
+
+spellTests : List Result
+spellTests =
+  [ check "a level 1 mage knows the fire bolt" [FireBolt] (knownSpells Mage 1)
+  , check "a level 4 priest knows three prayers" [Heal, Prayer, GreatHeal] (knownSpells Priest 4)
+  , check "thunder hurts every foe and costs 2 SP" (True, Just 2)
+      (let g = spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) (trained 5 3 4 start)
+       in (maybe False (\b => all (< 99) b.foes) (inBattle g), map (.sp) (memberAt 5 g.party)))
+  , check "a level 1 mage cannot call thunder" (replicate 5 Parry)
+      (ordersOf (spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) start))
+  , check "iron skin wards one member" [(0, 4)]
+      (wardsOf (spellRound (replicate 5 Parry ++ [Cast IronSkin (Just 0)]) (trained 5 2 3 start)))
+  , check "wards do not stack; the larger wins" (4, 2)
+      (let g = spellRound [Parry, Parry, Cast Prayer Nothing, Parry, Parry, Cast IronSkin (Just 0)]
+                          (trained 2 2 3 (trained 5 2 3 start))
+       in (wardOf (wardsOf g) 0, wardOf (wardsOf g) 1))
+  , check "wards last into the next round" (Just 4)
+      (let g = spellRound (replicate 5 Parry ++ [Cast IronSkin (Just 0)]) (trained 5 2 3 start)
+       in map (\_ => wardOf (wardsOf (foldl (\acc, o => step (Give o) acc) g (replicate 6 Parry))) 0) (inBattle g))
+  , check "a heal outside battle spends SP and heals" (True, Just 1)
+      (let g = step (CastOutside 2 Heal (Just 0)) ({ party $= updateAt 0 ({ hp := 1 }) } start)
+       in (maybe False (\c => c.hp > 1) (memberAt 0 g.party), map (.sp) (memberAt 2 g.party)))
+  , check "a heal on the dead fizzles but spends SP" ([Fizzled "ゴウ", SpellCast "ゴウ" Heal], Just 1)
+      (let g = step (CastOutside 2 Heal (Just 0)) ({ party $= kill 0 } start)
+       in (g.notes, map (.sp) (memberAt 2 g.party)))
+  , check "no fire bolt outside battle" [CannotCast "ネロ" FireBolt]
+      (step (CastOutside 5 FireBolt Nothing) start).notes
+  , check "the great heal reaches every living member" True
+      (let g0 = { party $= map ({ hp := 1 }) } (trained 2 4 5 start)
+           g = step (CastOutside 2 GreatHeal Nothing) g0
+       in all (\c => c.hp > 1) g.party)
+  ]
+
+menuTests : List Result
+menuTests =
+  [ check "stacks count each kind" [(Potion, 2), (IronKey, 1)] (stacks [Potion, IronKey, Potion])
+  , check "the shop buys by number" (Just (Buy 2), ShopMenu) (pick start ShopMenu 2)
+  , check "a potion asks whom" (Nothing, ItemTarget Potion) (pick ({ inventory := [Potion] } start) ItemMenu 0)
+  , check "then the member gets it" (Just (PotionOn 3), ItemMenu) (pick start (ItemTarget Potion) 3)
+  , check "gear asks whom to equip" (Just (Equip Sword 1), ItemMenu) (pick start (ItemTarget (Gear Sword)) 1)
+  , check "the key is not usable from the menu" (Nothing, ItemMenu) (pick ({ inventory := [IronKey] } start) ItemMenu 0)
+  , check "a mage has nothing to cast while exploring" (Nothing, CasterMenu) (pick start CasterMenu 5)
+  , check "a priest opens the spell list" (Nothing, SpellMenu 2) (pick start CasterMenu 2)
+  , check "a heal asks for a target" (Nothing, SpellTarget 2 Heal) (pick start (SpellMenu 2) 0)
+  , check "the target completes the cast" (Just (CastOutside 2 Heal (Just 0)), NoMenu) (pick start (SpellTarget 2 Heal) 0)
+  , check "in battle a fire bolt becomes an order" (Just (Give (Cast FireBolt Nothing)), NoMenu)
+      (pick (fighting (MkBattle Slime [5] [] 1 []) start) (SpellMenu 5) 0)
+  , check "a spell without the SP stays in the list" (Nothing, SpellMenu 5)
+      (pick (fighting (MkBattle Slime [5] [] 1 []) (trained 5 1 0 start)) (SpellMenu 5) 0)
+  , check "backspace from a target goes back to the spells" (SpellMenu 2) (back start (SpellTarget 2 Heal))
+  , check "backspace from the spells in battle closes" NoMenu
+      (back (fighting (MkBattle Slime [5] [] 1 []) start) (SpellMenu 5))
+  ]
+
 goldenOn : Level -> String -> Pos -> Dir -> Maybe (List (List Char)) -> IO Result
 goldenOn lv file p d pic = do
   let path = "tests/golden/" ++ file ++ ".txt"
@@ -452,7 +522,7 @@ main = do
     , goldenWith "door-through-left-opening" (MkPos 2 3) East Nothing 
     , goldenWith "battle-slime" (MkPos 0 8) North (Just (sprite Slime)) 
     , goldenOn (floorAt 1) "lock-b2" (MkPos 0 6) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

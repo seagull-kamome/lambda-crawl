@@ -11,6 +11,7 @@ import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Rng
+import LambdaCrawl.Core.Spell
 
 %default total
 
@@ -22,11 +23,39 @@ data Command
   | UsePotion          -- on the most wounded member
   | PotionOn Nat        -- on this member
   | Buy Nat             -- the n-th item of `shopStock`, at the entrance
+  | VisitShop           -- only says where the shop is when away from it
   | Equip GearKind Nat  -- give this gear to this member
+  | CastOutside Nat Spell (Maybe Nat)  -- caster, spell, ally target
   | Give Order   -- the order of the member whose turn it is to choose
   | Run          -- the whole party tries to flee
   | Undo         -- take back the last order
   | Restart      -- after a wipe or a win
+
+public export
+Show Command where
+  show Forward = "Forward"
+  show Backward = "Backward"
+  show StrafeLeft = "StrafeLeft"
+  show StrafeRight = "StrafeRight"
+  show TurnLeft = "TurnLeft"
+  show TurnRight = "TurnRight"
+  show Rest = "Rest"
+  show Interact = "Interact"
+  show UsePotion = "UsePotion"
+  show (PotionOn i) = "PotionOn " ++ show i
+  show (Buy n) = "Buy " ++ show n
+  show VisitShop = "VisitShop"
+  show (Equip k i) = "Equip " ++ show k ++ " " ++ show i
+  show (CastOutside i s t) = "CastOutside " ++ show i ++ " " ++ show s ++ " " ++ show t
+  show (Give o) = "Give (" ++ show o ++ ")"
+  show Run = "Run"
+  show Undo = "Undo"
+  show Restart = "Restart"
+
+||| Commands carry only names and numbers, so their text is their identity.
+public export
+Eq Command where
+  a == b = show a == show b
 
 public export
 data Mode = Exploring | Fighting Battle | Defeated | Triumph
@@ -330,6 +359,36 @@ equip k i g =
                    ({ party $= updateAt i (const c')
                     , inventory $= \inv => removeOne (Gear k) inv ++ maybe [] (\o => [Gear o]) old } g)
 
+||| Heal member `t` by a roll of `dice` while exploring.
+healOutside : Dice -> Game -> Nat -> Game
+healOutside dice g t =
+  case memberAt t g.party of
+    Just c => if not (alive c) then g else
+              let (amount, r) = roll dice g.rng
+                  healed = min amount (c.maxHp - c.hp)
+              in addNotes [Healed c.name healed]
+                   ({ party $= updateAt t ({ hp $= (+ healed) }), rng := r } g)
+    Nothing => g
+
+||| Cast a healing spell while exploring.
+castOutside : Nat -> Spell -> Maybe Nat -> Game -> Game
+castOutside i s t g =
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      if not (alive c) || not (outsideBattle s) || not (elem s (knownSpells c.cls c.level))
+         || c.sp < spellCost s
+         then addNotes [CannotCast c.name s] g
+         else let g0 = addNotes [SpellCast c.name s]
+                         ({ party $= updateAt i ({ sp $= (`minus` spellCost s) }) } g)
+                  dice = MkDice 1 8 (cast c.level)
+              in case s of
+                   GreatHeal => foldl (healOutside dice) g0 (livingIndices g0.party)
+                   _ => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
+                          Just (j, m) => if alive m then healOutside dice g0 j
+                                         else addNotes [Fizzled c.name] g0
+                          Nothing => addNotes [Fizzled c.name] g0
+
 explore : Command -> Game -> Game
 explore TurnLeft g = { facing $= turnLeft } g
 explore TurnRight g = { facing $= turnRight } g
@@ -338,7 +397,9 @@ explore Interact g = interact g
 explore UsePotion g = usePotion g
 explore (PotionOn i) g = potionOn i g
 explore (Buy n) g = buy n g
+explore VisitShop g = if atEntrance g then g else addNotes [ShopIsAtEntrance] g
 explore (Equip k i) g = equip k i g
+explore (CastOutside i s t) g = castOutside i s t g
 explore c g = maybe g (\d => move d g) (moveDir c g.facing)
 
 ||| Start again with a fresh party and fresh floors; only the generator and

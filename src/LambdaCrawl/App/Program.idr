@@ -8,14 +8,18 @@ module LambdaCrawl.App.Program
 import Data.List
 import Data.String
 import LambdaCrawl.App.Draw
+import LambdaCrawl.App.Menu
 import LambdaCrawl.App.Model
 import LambdaCrawl.App.Text
 import LambdaCrawl.Core.Combat
+import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Game
+import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
+import LambdaCrawl.Core.Spell
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
 import TermUI.Input
@@ -33,11 +37,35 @@ panelW = 31
 redraw : Model -> Cmd Msg
 redraw m = Perform (drawAll m.view m.automap m.game >> pure Redrawn)
 
+modeTag : Mode -> Nat
+modeTag Exploring = 0
+modeTag (Fighting _) = 1
+modeTag Defeated = 2
+modeTag Triumph = 3
+
+||| Run a command; a menu does not survive a change of mode, such as a
+||| battle being won.
+act : Command -> Model -> (Model, Cmd Msg)
+act c m =
+  let g = step c m.game
+      menu = if modeTag g.mode == modeTag m.game.mode then m.menu else NoMenu
+      m' = { game := g, menu := menu } m
+  in (m', redraw m')
+
 export
 update : Msg -> Model -> (Model, Cmd Msg)
-update (Act c) m = let m' = { game $= step c } m in (m', redraw m')
+update (Act c) m = act c m
 update Redrawn m = (m, NoCmd)
 update Exit m = (m, Quit)
+update (Open ShopMenu) m =
+  if atEntrance m.game then ({ menu := ShopMenu } m, NoCmd) else act VisitShop m
+update (Open menu) m = ({ menu := menu } m, NoCmd)
+update Close m = ({ menu := NoMenu } m, NoCmd)
+update Back m = ({ menu $= back m.game } m, NoCmd)
+update (Pick n) m =
+  let (cmd, menu) = pick m.game m.menu n
+      m' = { menu := menu } m
+  in maybe (m', NoCmd) (\c => act c m') cmd
 
 ||| The newest `n` notes, oldest first, padded with blank lines so the
 ||| layout does not jump.
@@ -97,6 +125,10 @@ topPanel m =
             ++ "  第" ++ show b.round ++ "ラウンド")
          :: map line (logLines (cast mapRows `minus` 1) (sinceEncounter m.game.notes)))
 
+||| Whether member `i` may cast anything now.
+canCast : Game -> Nat -> Bool
+canCast g i = any (\s => canOrder g.party i (Cast s (Just i))) (spellsFor g i)
+
 chooserOf : Game -> Maybe Nat
 chooserOf g = inBattle g >>= chooser g.party
 
@@ -111,7 +143,7 @@ battleGuide g i =
       key : Order -> String -> String -> Node Msg
       key o k label = styled (if canOrder g.party i o then plain else dim) (k ++ " " ++ label ++ "  ")
   in [ text (who ++ " の行動は？")
-     , row [] [ key Fight "f" "戦う", key Parry "p" "防御", key Cast "c" "呪文"
+     , row [] [ key Fight "f" "戦う", key Parry "p" "防御", styled (if canCast g i then plain else dim) "c 呪文  "
               , styled plain "r 逃げる  ", styled dim "BS 取消  Esc 終了" ]
      ]
 
@@ -126,12 +158,63 @@ bottom m =
     Triumph => map line (logLines 3 g.notes) ++ [styled dim defeatGuide]
     Exploring => map line (logLines 3 g.notes) ++ [styled dim exploreGuide]
 
+||| A numbered entry of a menu, dim when it cannot be chosen.
+entry : Nat -> Bool -> String -> Node Msg
+entry n ok s = truncated (if ok then plain else dim) (show (S n) ++ " " ++ s)
+
+memberEntries : (Character -> Bool) -> (Character -> String) -> Game -> List (Node Msg)
+memberEntries ok detail g =
+  map (\(i, c) => entry i (ok c) (padTo 7 c.name ++ className c.cls ++ " " ++ detail c)) (numbered g.party)
+
+hpText : Character -> String
+hpText c = if alive c then "HP" ++ show c.hp ++ "/" ++ show c.maxHp else "死亡"
+
+gearText : Character -> String
+gearText c = maybe "-" gearName c.wielded ++ " / " ++ maybe "-" gearName c.worn
+
+||| The title and entries of the open menu.
+menuLines : Game -> Menu -> (String, List (Node Msg))
+menuLines g NoMenu = ("", [])
+menuLines g ShopMenu =
+  ( shopTitle g.gold
+  , map (\(n, i) => entry n (g.gold >= itemPrice i) (padTo 12 (itemName i) ++ show (itemPrice i) ++ " G"))
+        (numbered shopStock) )
+menuLines g ItemMenu =
+  ( itemsTitle
+  , case stacks g.inventory of
+      [] => [styled dim noItems]
+      st => map (\(n, (i, k)) => entry n (usable i) (itemName i ++ " ×" ++ show k)) (numbered st) )
+  where
+    usable : Item -> Bool
+    usable Potion = True
+    usable (Gear _) = True
+    usable _ = False
+menuLines g (ItemTarget (Gear k)) =
+  (giveTitle (Gear k), memberEntries (\c => alive c && canUse c.cls k) gearText g)
+menuLines g (ItemTarget i) = (giveTitle i, memberEntries alive hpText g)
+menuLines g CasterMenu =
+  (casterTitle, memberEntries (\c => alive c && c.sp > 0) (\c => hpText c ++ " SP" ++ show c.sp) g)
+menuLines g (SpellMenu i) =
+  ( spellsTitle (maybe "?" (.name) (memberAt i g.party))
+  , case spellsFor g i of
+      [] => [styled dim noSpells]
+      ss => map (\(n, s) => entry n (maybe False (\c => c.sp >= spellCost s) (memberAt i g.party))
+                                   (padTo 14 (spellName s) ++ "SP" ++ show (spellCost s)))
+                (numbered ss) )
+menuLines g (SpellTarget _ s) = (targetTitle s, memberEntries alive hpText g)
+
+menuBox : Game -> Menu -> Node Msg
+menuBox g menu =
+  let (title, entries) = menuLines g menu
+  in column [] ([styled (withAttr Bold plain) title, text ""] ++ entries ++ [text "", styled dim menuGuide])
+
 export
 view : Model -> Node Msg
 view m =
   column []
     [ row [gap 1]
-        [ box [width (Cells (cast viewW)), height (Cells (cast (viewH `div` 2)))] [canvas m.view]
+        [ box [width (Cells (cast viewW)), height (Cells (cast (viewH `div` 2)))]
+              [if m.menu == NoMenu then canvas m.view else menuBox m.game m.menu]
         , column [width (Cells (cast panelW))]
             ([topPanel m] ++ map line (status m.game)
              ++ map (memberLine (chooserOf m.game)) (numbered m.game.party))
@@ -170,11 +253,25 @@ exploreKey (Press (KChar c) _) =
     _ => Nothing
 exploreKey _ = Nothing
 
+exploreMenu : Input -> Maybe Menu
+exploreMenu (Press (KChar 'b') _) = Just ShopMenu
+exploreMenu (Press (KChar 'i') _) = Just ItemMenu
+exploreMenu (Press (KChar 'c') _) = Just CasterMenu
+exploreMenu _ = Nothing
+
+||| Keys while a menu is open: digits choose, Esc closes, Backspace goes back.
+menuKey : Input -> Maybe Msg
+menuKey (Press KEscape _) = Just Close
+menuKey (Press KBackspace _) = Just Back
+menuKey (Press (KChar c) _) =
+  if c >= '1' && c <= '9' then Just (Pick (cast (ord c - ord '1'))) else Nothing
+menuKey _ = Nothing
+
 battleKey : Input -> Maybe Command
 battleKey (Press KBackspace _) = Just Undo
 battleKey (Press (KChar 'f') _) = Just (Give Fight)
 battleKey (Press (KChar 'p') _) = Just (Give Parry)
-battleKey (Press (KChar 'c') _) = Just (Give Cast)
+
 battleKey (Press (KChar 'r') _) = Just Run
 battleKey _ = Nothing
 
@@ -182,18 +279,23 @@ defeatKey : Input -> Maybe Command
 defeatKey (Press (KChar 'n') _) = Just Restart
 defeatKey _ = Nothing
 
-keyMsg : Mode -> Input -> Maybe Msg
-keyMsg _ (Press KEscape _) = Just Exit
-keyMsg mode i =
+keyMsg : Model -> Input -> Maybe Msg
+keyMsg m i =
   if isCtrlC i then Just Exit else
-  map Act (case mode of
-             Exploring => exploreKey i
-             Fighting _ => battleKey i
-             _ => defeatKey i)
+  if m.menu /= NoMenu then menuKey i else
+  case i of
+    Press KEscape _ => Just Exit
+    _ => case m.game.mode of
+           Exploring => maybe (map Act (exploreKey i)) (Just . Open) (exploreMenu i)
+           Fighting b =>
+             case (i, chooser m.game.party b) of
+               (Press (KChar 'c') _, Just who) => Just (Open (SpellMenu who))
+               _ => map Act (battleKey i)
+           _ => map Act (defeatKey i)
 
 export
 subs : Model -> List (Sub Msg)
-subs m = [OnInput (keyMsg m.game.mode)]
+subs m = [OnInput (keyMsg m)]
 
 export
 program : Model -> Program Model Msg

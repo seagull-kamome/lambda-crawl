@@ -8,6 +8,7 @@ import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
+import LambdaCrawl.Core.Spell
 
 %default total
 
@@ -50,10 +51,19 @@ className Priest = "僧"
 className Mage = "魔"
 
 export
+spellName : Spell -> String
+spellName FireBolt = "炎の矢"
+spellName IronSkin = "鋼の皮膚"
+spellName Thunder = "雷撃"
+spellName Heal = "癒し"
+spellName Prayer = "守りの祈り"
+spellName GreatHeal = "大いなる癒し"
+
+export
 orderName : Order -> String
 orderName Fight = "戦う"
 orderName Parry = "防御"
-orderName Cast = "呪文"
+orderName (Cast s _) = spellName s
 
 export
 noteText : Note -> String
@@ -62,8 +72,13 @@ noteText ThroughDoor = "扉をくぐった。"
 noteText (Encounter k n) = monsterName k ++ "が " ++ show n ++ " 体現れた！"
 noteText (Hit a k d) = a ++ "が" ++ monsterName k ++ "に " ++ show d
 noteText (Miss a k) = a ++ "の攻撃は外れた"
-noteText (Bolt a k d) = a ++ "の炎の矢 " ++ monsterName k ++ "に " ++ show d
-noteText (Heal a b d) = a ++ "の癒し " ++ b ++ "が " ++ show d ++ " 回復"
+noteText (SpellCast a s) = a ++ "は" ++ spellName s ++ "を唱えた"
+noteText (FoeHurt k d) = monsterName k ++ "に " ++ show d
+noteText (Healed a d) = a ++ "が " ++ show d ++ " 回復"
+noteText (Warded a w) = a ++ "の AC が " ++ show w ++ " 上がった"
+noteText (PartyWarded w) = "全員の AC が " ++ show w ++ " 上がった"
+noteText (Fizzled a) = a ++ "の呪文は空振りした"
+noteText (CannotCast a s) = a ++ "は" ++ spellName s ++ "を唱えられない。"
 noteText (Slain k) = monsterName k ++ "を倒した"
 noteText (FoeHit k a d) = monsterName k ++ "が" ++ a ++ "に " ++ show d
 noteText (FoeMiss k a) = monsterName k ++ "の攻撃は外れた"
@@ -109,7 +124,43 @@ dirName West = "西"
 
 export
 exploreGuide : String
-exploreGuide = "w/s 前後 a/d 旋回 q/e 横 Enter 調べる u 薬 r 休む Esc 終了"
+exploreGuide = "w/s前後 a/d旋回 q/e横 Enter調べる u薬 r休む b店 i持ち物 c呪文 Esc終了"
+
+export
+menuGuide : String
+menuGuide = "数字 選ぶ  BS 戻る  Esc 閉じる"
+
+export
+shopTitle : Nat -> String
+shopTitle gold = "入口の店  所持金 " ++ show gold ++ " G"
+
+export
+itemsTitle : String
+itemsTitle = "持ち物"
+
+export
+noItems : String
+noItems = "（何も持っていない）"
+
+export
+giveTitle : Item -> String
+giveTitle i = itemName i ++ "を誰に？"
+
+export
+casterTitle : String
+casterTitle = "誰が唱えますか？"
+
+export
+spellsTitle : String -> String
+spellsTitle who = who ++ "の呪文"
+
+export
+targetTitle : Spell -> String
+targetTitle s = spellName s ++ "を誰に？"
+
+export
+noSpells : String
+noSpells = "（いま唱えられる呪文はない）"
 
 export
 defeatGuide : String

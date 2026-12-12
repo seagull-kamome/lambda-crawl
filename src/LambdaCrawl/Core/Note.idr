@@ -6,6 +6,7 @@ module LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
+import LambdaCrawl.Core.Spell
 
 %default total
 
@@ -16,8 +17,13 @@ data Note
   | Encounter MonsterKind Nat         -- a group of this size appears
   | Hit String MonsterKind Int        -- member hits monster for damage
   | Miss String MonsterKind
-  | Bolt String MonsterKind Int       -- a mage's bolt
-  | Heal String String Int            -- priest heals member by amount
+  | SpellCast String Spell           -- a member casts a spell
+  | FoeHurt MonsterKind Int          -- a spell hurts a monster
+  | Healed String Int                -- a member regains HP
+  | Warded String Int                -- a member's AC rises for the battle
+  | PartyWarded Int
+  | Fizzled String                   -- the target had fallen
+  | CannotCast String Spell
   | Slain MonsterKind
   | FoeHit MonsterKind String Int     -- monster hits member for damage
   | FoeMiss MonsterKind String
@@ -62,8 +68,13 @@ Show Note where
   show (Encounter k n) = "Encounter " ++ show k ++ " " ++ show n
   show (Hit a k d) = "Hit " ++ a ++ " " ++ show k ++ " " ++ show d
   show (Miss a k) = "Miss " ++ a ++ " " ++ show k
-  show (Bolt a k d) = "Bolt " ++ a ++ " " ++ show k ++ " " ++ show d
-  show (Heal a b d) = "Heal " ++ a ++ " " ++ b ++ " " ++ show d
+  show (SpellCast a s) = "SpellCast " ++ a ++ " " ++ show s
+  show (FoeHurt k d) = "FoeHurt " ++ show k ++ " " ++ show d
+  show (Healed a d) = "Healed " ++ a ++ " " ++ show d
+  show (Warded a w) = "Warded " ++ a ++ " " ++ show w
+  show (PartyWarded w) = "PartyWarded " ++ show w
+  show (Fizzled a) = "Fizzled " ++ a
+  show (CannotCast a s) = "CannotCast " ++ a ++ " " ++ show s
   show (Slain k) = "Slain " ++ show k
   show (FoeHit k a d) = "FoeHit " ++ show k ++ " " ++ a ++ " " ++ show d
   show (FoeMiss k a) = "FoeMiss " ++ show k ++ " " ++ a
@@ -107,8 +118,6 @@ Eq Note where
   Encounter k n == Encounter k' n' = k == k' && n == n'
   Hit a k d == Hit a' k' d' = a == a' && k == k' && d == d'
   Miss a k == Miss a' k' = a == a' && k == k'
-  Bolt a k d == Bolt a' k' d' = a == a' && k == k' && d == d'
-  Heal a b d == Heal a' b' d' = a == a' && b == b' && d == d'
   Slain k == Slain k' = k == k'
   FoeHit k a d == FoeHit k' a' d' = k == k' && a == a' && d == d'
   FoeMiss k a == FoeMiss k' a' = k == k' && a == a'

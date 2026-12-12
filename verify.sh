@@ -87,4 +87,10 @@ expect "$blog" '体現れた' "encounter on the first step"
 expect "$blog" 'の行動は' "asks for orders"
 expect "$blog" '勝利' "the battle is won"
 expect "$blog" '迷宮を後にした' "clean exit after a battle"
+# Open the shop at the entrance, close it with Esc (which must not quit),
+# then walk into the wall.
+slog=build/smoke-shop.typescript
+smoke "$slog" 1 b $'\033' ww
+expect "$slog" '入口の店' "the shop opens at the entrance"
+expect "$slog" '壁にぶつかった' "Esc closed the shop without quitting"
 exit "$fail"

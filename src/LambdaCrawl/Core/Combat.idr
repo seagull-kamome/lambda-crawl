@@ -13,24 +13,27 @@ import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Rng
+import LambdaCrawl.Core.Spell
 
 %default total
 
+||| An order for one member.  `Cast` names the spell and, for a spell aimed
+||| at one ally, that ally's index in the party.
 public export
-data Order = Fight | Parry | Cast
+data Order = Fight | Parry | Cast Spell (Maybe Nat)
 
 public export
 Eq Order where
   Fight == Fight = True
   Parry == Parry = True
-  Cast == Cast = True
+  Cast s t == Cast s' t' = s == s' && t == t'
   _ == _ = False
 
 public export
 Show Order where
   show Fight = "Fight"
   show Parry = "Parry"
-  show Cast = "Cast"
+  show (Cast s t) = "Cast " ++ show s ++ " " ++ show t
 
 public export
 record Battle where
@@ -41,6 +44,8 @@ record Battle where
   ||| Orders so far, one per living member in party order.
   orders : List Order
   round : Nat
+  ||| AC bonuses that last until the battle ends, by member.
+  wards : List (Nat, Int)
 
 public export
 data Outcome = Ongoing | Won | Lost | Fled
@@ -75,7 +80,7 @@ startBattle k g =
   let st = stats k
       (extra, g1) = uniform (S (st.maxCount `minus` st.minCount)) g
       (hps, g2) = rollAll (st.minCount + extra) st.hitDice g1
-  in (MkBattle k hps [] 1, g2)
+  in (MkBattle k hps [] 1 [], g2)
   where
     rollAll : Nat -> Dice -> Rng -> (List Int, Rng)
     rollAll Z _ g = ([], g)
@@ -94,9 +99,10 @@ export
 canOrder : List Character -> Nat -> Order -> Bool
 canOrder party i Fight = elem i (frontRow party)
 canOrder party i Parry = True
-canOrder party i Cast =
+canOrder party i (Cast s t) =
   case memberAt i party of
-    Just c => casts c.cls && c.sp > 0
+    Just c => elem s (knownSpells c.cls c.level) && c.sp >= spellCost s
+              && (aim s /= OneAlly || maybe False (\j => maybe False alive (memberAt j party)) t)
     Nothing => False
 
 ||| Record the order of the current chooser if it is allowed.
@@ -124,6 +130,7 @@ record RoundState where
   ||| Oldest first.
   log : List Note
   parrying : List Nat
+  shields : List (Nat, Int)
 
 say : Note -> RoundState -> RoundState
 say n = { log $= (++ [n]) }
@@ -151,30 +158,56 @@ melee k c st =
                  in woundFoe k j dmg' (say (Hit c.name k dmg') ({ gen := g2 } st'))
             else say (Miss c.name k) ({ gen := g1 } st')
 
-spendSp : Nat -> RoundState -> RoundState
-spendSp i = { crew $= updateAt i ({ sp $= (`minus` 1) }) }
+spendSp : Nat -> Nat -> RoundState -> RoundState
+spendSp i cost = { crew $= updateAt i ({ sp $= (`minus` cost) }) }
 
-castSpell : MonsterKind -> Nat -> Character -> RoundState -> RoundState
-castSpell k i c st =
-  if c.sp == 0 then st else
-  case c.cls of
-    Mage =>
-      case pickFoe st of
-        (Nothing, st') => st'
-        (Just j, st') =>
-          let (dmg, g) = roll (MkDice 2 6 0) st'.gen
-          in woundFoe k j dmg (say (Bolt c.name k dmg) (spendSp i ({ gen := g } st')))
-    Priest =>
-      case mostWounded st.crew of
-        Nothing => st
-        Just t =>
-          let (amount, g) = roll (MkDice 1 8 (cast c.level)) st.gen
-              target = maybe c id (memberAt t st.crew)
-              healed = min amount (target.maxHp - target.hp)
-              st' = spendSp i ({ gen := g } st)
-          in say (Heal c.name target.name healed)
-               ({ crew $= updateAt t ({ hp $= (+ healed) }) } st')
-    _ => st
+||| The AC bonus a member has from spells this battle.
+export
+wardOf : List (Nat, Int) -> Nat -> Int
+wardOf ws i = foldl (\acc, (j, w) => if i == j then max acc w else acc) 0 ws
+
+||| Raise a member's ward to `w`; wards do not stack.
+setWard : Nat -> Int -> List (Nat, Int) -> List (Nat, Int)
+setWard i w ws = (i, max w (wardOf ws i)) :: filter (\(j, _) => j /= i) ws
+
+||| Heal member `t` by a roll of `dice`, at most up to full HP.
+healMember : Dice -> Nat -> RoundState -> RoundState
+healMember dice t st =
+  case memberAt t st.crew of
+    Nothing => st
+    Just target =>
+      if not (alive target) then st else
+      let (amount, g) = roll dice st.gen
+          healed = min amount (target.maxHp - target.hp)
+          st' : RoundState = { gen := g, crew $= updateAt t ({ hp $= (+ healed) }) } st
+      in say (Healed target.name healed) st'
+
+||| A spell goes off.  The SP is spent even if the target has fallen.
+castSpell : MonsterKind -> Nat -> Character -> Spell -> Maybe Nat -> RoundState -> RoundState
+castSpell k i c s t st =
+  if c.sp < spellCost s then st else
+  let st0 = say (SpellCast c.name s) (spendSp i (spellCost s) st)
+      heal = MkDice 1 8 (cast c.level)
+  in case s of
+       FireBolt =>
+         case pickFoe st0 of
+           (Nothing, st1) => st1
+           (Just j, st1) => let (dmg, g) = roll (MkDice 2 6 0) st1.gen
+                            in woundFoe k j dmg (say (FoeHurt k dmg) ({ gen := g } st1))
+       Thunder => foldl (\acc, j => let (dmg, g) = roll (MkDice 2 6 0) acc.gen
+                                    in woundFoe k j dmg (say (FoeHurt k dmg) ({ gen := g } acc)))
+                        st0 (livingFoes st0.foeHp)
+       IronSkin => onAlly (\j, who => say (Warded who 4) ({ shields $= setWard j 4 } st0))
+       Heal => onAlly (\j, _ => healMember heal j st0)
+       Prayer => say (PartyWarded 2)
+                   ({ shields $= \ws => foldl (\acc, j => setWard j 2 acc) ws (livingIndices st0.crew) } st0)
+       GreatHeal => foldl (\acc, j => healMember heal j acc) st0 (livingIndices st0.crew)
+  where
+    onAlly : (Nat -> String -> RoundState) -> RoundState
+    onAlly f =
+      case t >>= \j => map (\m => (j, m)) (memberAt j st.crew) of
+        Just (j, m) => if alive m then f j m.name else say (Fizzled c.name) (spendSp i (spellCost s) st)
+        Nothing => say (Fizzled c.name) (spendSp i (spellCost s) st)
 
 foeAttack : MonsterKind -> RoundState -> RoundState
 foeAttack k st =
@@ -183,7 +216,7 @@ foeAttack k st =
        Nothing => { gen := g0 } st
        Just (t, c) =>
          let st0 = { gen := g0 } st
-             ac = armourClass c + (if elem t st.parrying then 4 else 0)
+             ac = armourClass c + (if elem t st.parrying then 4 else 0) + wardOf st.shields t
              (d20, g1) = roll (MkDice 1 20 0) g0
          in if d20 + (stats k).toHit >= ac
                then let (dmg, g2) = roll (stats k).damage g1
@@ -203,7 +236,7 @@ act k st (Member i o) =
       case o of
         Fight => melee k c st
         Parry => st
-        Cast => castSpell k i c st
+        Cast s t => castSpell k i c s t st
 act k st (Foe j) =
   if maybe False (> 0) (memberAt j st.foeHp) && not (null (livingIndices st.crew))
      then foeAttack k st
@@ -245,10 +278,10 @@ runRound : List (Nat, Order) -> List Character -> Battle -> Rng -> List Note
 runRound members party b g pre =
   let (actors, g1) = initiative b.kind members (livingFoes b.foes) party g
       parrying = parryingOf members
-      st : RoundState = foldl (act b.kind) (MkRound party b.foes g1 pre parrying) actors
+      st : RoundState = foldl (act b.kind) (MkRound party b.foes g1 pre parrying b.wards) actors
       outcome = outcomeOf st.crew st.foeHp
       notes = if outcome == Lost then st.log ++ [Wiped] else st.log
-  in (st.crew, { foes := st.foeHp, orders := [], round $= S } b, st.gen, notes, outcome)
+  in (st.crew, { foes := st.foeHp, orders := [], round $= S, wards := st.shields } b, st.gen, notes, outcome)
 
 ||| Resolve a round once every living member has an order.
 export
