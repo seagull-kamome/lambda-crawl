@@ -107,6 +107,7 @@ noteText (NeedleHurt a d) = "毒針が" ++ a ++ "に " ++ show d
 noteText (FoundGold n) = show n ++ " G を見つけた。"
 noteText (FoundItem i) = itemName i ++ "を手に入れた！"
 noteText NothingHere = "何もない。"
+noteText (Entered Overworld) = "地上に出た。"
 noteText (Entered p) = placeName p ++ "に入った。"
 noteText InTown = "町だ。r で休み、b で店に入れる。"
 noteText (UsedPotion a d) = "回復薬で" ++ a ++ "が " ++ show d ++ " 回復"

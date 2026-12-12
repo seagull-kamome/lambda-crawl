@@ -107,6 +107,7 @@ noteText (NeedleHurt a d) = "A needle hits " ++ a ++ " for " ++ show d
 noteText (FoundGold n) = "Found " ++ show n ++ " G."
 noteText (FoundItem i) = "Found " ++ itemName i ++ "!"
 noteText NothingHere = "Nothing here."
+noteText (Entered Overworld) = "You step out into the open."
 noteText (Entered p) = "You enter " ++ placeName p ++ "."
 noteText InTown = "The town. r to rest, b for the shop."
 noteText (UsedPotion a d) = "A potion heals " ++ a ++ " " ++ show d
