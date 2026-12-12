@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Build the game and the tests with the rc2 backend, run the tests, and
+# smoke-test the executable on a PTY.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+# The rc2 compiler can grow large; keep it in a cgroup with a hard memory
+# cap so a runaway build is killed instead of the desktop.  Override the
+# size with VERIFY_MEMORY_MAX (systemd syntax, e.g. 4G).
+if [ -z "${LAMBDA_CRAWL_VERIFY_SCOPED:-}" ]; then
+  memory_max="${VERIFY_MEMORY_MAX:-4G}"
+  export LAMBDA_CRAWL_VERIFY_SCOPED=1
+  if command -v systemd-run >/dev/null 2>&1 \
+     && systemd-run --user --scope --quiet \
+          -p MemoryMax="$memory_max" -p MemorySwapMax=0 true >/dev/null 2>&1; then
+    echo "== memory limit: $memory_max =="
+    exec systemd-run --user --scope --quiet \
+      -p MemoryMax="$memory_max" -p MemorySwapMax=0 "$0" "$@"
+  fi
+  echo "warning: systemd-run --user is unavailable; using a 4 GiB ulimit" >&2
+  ulimit -v 4194304
+fi
+
+# The toolchain comes from the idris2-rc-cg checkout next to this one
+# unless IDRIS2 names a compiler or idris2-rc2 is already on PATH.
+if [ -z "${IDRIS2:-}" ] && ! command -v idris2-rc2 >/dev/null 2>&1; then
+  # shellcheck disable=SC1091
+  source "${RC2_ENV:-../idris2-rc-cg/env.sh}"
+fi
+IDRIS2="${IDRIS2:-idris2-rc2}"
+CG="${IDRIS2_CG:-rc2}"
+
+# The test package has one source root; this link exposes the library
+# modules to it without copying them.
+ln -sfn ../src/LambdaCrawl tests/LambdaCrawl
+
+echo "== clean =="
+rm -rf build/ttc build/exec
+
+echo "== build ($IDRIS2) =="
+"$IDRIS2" --codegen "$CG" --build lambda-crawl.ipkg
+test -x build/exec/lambda-crawl
+
+echo "== tests =="
+"$IDRIS2" --codegen "$CG" --build lambda-crawl-tests.ipkg
+./build/exec/lambda-crawl-tests
+
+echo "== PTY smoke =="
+# Walk north into the wall (a bump), turn, strafe, then quit with Ctrl-C.
+# rc2 programs need a UTF-8 locale.
+log=build/smoke.typescript
+rm -f "$log"
+( sleep 1; printf 'ww'; sleep 0.3; printf 'dqe'; sleep 0.3; printf '\003' ) \
+  | LC_ALL="${SMOKE_LOCALE:-C.UTF-8}" timeout 15 \
+      script -qfec "stty cols 80 rows 24; ./build/exec/lambda-crawl" "$log" >/dev/null
+fail=0
+expect() {
+  if grep -aq -- "$1" "$log"; then echo "ok: $2"
+  else echo "FAIL: $2" >&2; fail=1; fi
+}
+expect '▀' "first-person view drawn"
+expect '地下1階' "status shows the floor"
+expect '壁にぶつかった' "bump message after walking into a wall"
+# termui writes only the cells that changed, so after the turn just '東'
+# replaces '北' in the status line.
+expect '東' "facing east after turning right"
+expect '迷宮を後にした' "clean exit"
+exit "$fail"

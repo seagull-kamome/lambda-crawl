@@ -1,0 +1,21 @@
+package lambda-crawl
+
+version    = 0.1.0
+brief      = "A first-person dungeon crawler for the terminal"
+sourcedir  = "src"
+opts       = "--total"
+depends    = contrib, rc2base, termui
+modules    = LambdaCrawl.Core.Geometry,
+             LambdaCrawl.Core.Level,
+             LambdaCrawl.Core.Maps,
+             LambdaCrawl.Core.Game,
+             LambdaCrawl.Core.View,
+             LambdaCrawl.Render.Raster,
+             LambdaCrawl.Render.Theme,
+             LambdaCrawl.Render.Automap,
+             LambdaCrawl.App.Model,
+             LambdaCrawl.App.Text,
+             LambdaCrawl.App.Draw,
+             LambdaCrawl.App.Program
+main       = Main
+executable = "lambda-crawl"

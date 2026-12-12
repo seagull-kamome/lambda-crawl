@@ -1,0 +1,6 @@
+package lambda-crawl-tests
+
+sourcedir  = "tests"
+depends    = contrib, rc2base, termui
+main       = TestMain
+executable = "lambda-crawl-tests"
