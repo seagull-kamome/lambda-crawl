@@ -1,6 +1,7 @@
 ||| The application model: the game and the canvases it is drawn into.
 module LambdaCrawl.App.Model
 
+import LambdaCrawl.App.Config
 import LambdaCrawl.App.Menu
 import LambdaCrawl.App.Text
 import LambdaCrawl.Core.Game
@@ -17,6 +18,7 @@ data Msg
   | Close        -- Esc in a menu
   | Back         -- Backspace in a menu
   | Pick Nat     -- a digit in a menu, 0-based
+  | Failed String  -- writing a file failed
 
 public export
 record Model where
@@ -29,3 +31,7 @@ record Model where
   ||| The open menu, if any; it lives here, not in the core.
   menu : Menu
   text : Catalog
+  settings : Settings
+  configPath : String
+  ||| A problem to show until the next key.
+  alert : Maybe String

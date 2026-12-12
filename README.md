@@ -46,6 +46,13 @@ idris2-rc2 --codegen rc2 --build lambda-crawl.ipkg
 ./build/exec/lambda-crawl --seed 20  # seed を固定する（同じ seed と操作なら同じ展開）
 ```
 
+## 起動オプションと設定
+
+- メッセージの既定は英語です。`--lang ja` で日本語になり、ゲーム中に `o` で切り替えると
+  `$XDG_CONFIG_HOME/lambda-crawl/config`（既定は `~/.config/lambda-crawl/config`）に
+  保存されます。
+- `--seed N` で乱数の種を固定します。
+
 ## 操作
 
 探索中
@@ -62,6 +69,7 @@ idris2-rc2 --codegen rc2 --build lambda-crawl.ipkg
 | `b` | 店（入口のマスのみ） |
 | `i` | 持ち物（回復薬を使う、装備させる） |
 | `c` | 呪文（探索中は癒しの呪文だけ） |
+| `o` | 設定（言語の切り替え） |
 | `Esc` `Ctrl-C` | 終了 |
 
 メニューが開いている間は、数字で選び、`Backspace` で 1 段戻り、`Esc` で閉じます。

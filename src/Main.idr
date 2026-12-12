@@ -1,6 +1,8 @@
 module Main
 
 import Data.String
+import LambdaCrawl.App.Config
+import LambdaCrawl.App.Lang
 import LambdaCrawl.App.Draw
 import LambdaCrawl.App.Menu
 import LambdaCrawl.App.Model
@@ -20,23 +22,23 @@ import TermUI.Program
 
 %default covering
 
-||| `--seed N` fixes the run; otherwise the clock picks one.
-seedArg : Catalog -> List String -> IO (Either String Bits64)
-seedArg t ("--seed" :: s :: _) =
-  pure (maybe (Left (t.badSeed s))
-              (\n => Right (cast {to = Bits64} n))
-              (parsePositive {a = Integer} s))
-seedArg t (_ :: rest) = seedArg t rest
-seedArg _ [] = do
+||| The seed of `--seed N`, or one from the clock.
+pickSeed : Maybe Bits64 -> IO Bits64
+pickSeed (Just s) = pure s
+pickSeed Nothing = do
   now <- clockTime UTC
-  pure (Right (cast (seconds now * 1000000000 + nanoseconds now)))
+  pure (cast (seconds now * 1000000000 + nanoseconds now))
 
 main : IO ()
 main = do
   args <- getArgs
-  let t = ja
-  Right seed <- seedArg t args
-    | Left err => putStrLn err
+  cfg <- configFile
+  settings <- readSettings cfg
+  Right opts <- pure (parseArgs (drop 1 args))
+    | Left err => putStrLn ((catalog settings.lang).argError err)
+  let settings = maybe settings (\l => setLang l settings) opts.lang
+      t = catalog settings.lang
+  seed <- pickSeed opts.seed
   case dungeon of
     Left err => putStrLn err
     Right d => do
@@ -44,7 +46,7 @@ main = do
       v <- newCanvas (cast viewW) (cast (viewH `div` 2))
       m <- newCanvas (cast mapCols) (cast mapRows)
       drawAll v m g
-      r <- runProgram (program (MkModel g v m NoMenu t))
+      r <- runProgram (program (MkModel g v m NoMenu t settings cfg Nothing))
       case r of
         Left e => putStrLn (t.noTerminal (show e))
         Right _ => putStrLn t.farewell

@@ -2,6 +2,9 @@
 ||| words of its own; everything on screen comes from a `Catalog`.
 module LambdaCrawl.App.Text
 
+import LambdaCrawl.App.Config
+import LambdaCrawl.App.Lang
+import LambdaCrawl.App.Text.En as En
 import LambdaCrawl.App.Text.Ja as Ja
 import LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Combat
@@ -50,8 +53,55 @@ record Catalog where
   battleHelp : String
   partyNames : List String
   farewell : String
-  badSeed : String -> String
+  argError : ArgError -> String
+  optionsTitle : String
+  languageLabel : String
+  langName : String
+  writeFailed : String -> String
   noTerminal : String -> String
+
+export
+en : Catalog
+en = MkCatalog
+  En.monsterName
+  En.gearName
+  En.itemName
+  En.floorName
+  En.className
+  En.spellName
+  En.orderName
+  En.noteText
+  En.dirName
+  En.inventoryText
+  En.exploreGuide
+  En.menuGuide
+  En.shopTitle
+  En.itemsTitle
+  En.noItems
+  En.giveTitle
+  En.casterTitle
+  En.spellsTitle
+  En.targetTitle
+  En.noSpells
+  En.defeatGuide
+  En.place
+  En.heading
+  En.dead
+  En.battleTitle
+  En.asksOrder
+  En.fightKey
+  En.parryKey
+  En.castKey
+  En.runKey
+  En.battleHelp
+  En.partyNames
+  En.farewell
+  En.argError
+  En.optionsTitle
+  En.languageLabel
+  En.langName
+  En.writeFailed
+  En.noTerminal
 
 export
 ja : Catalog
@@ -89,5 +139,14 @@ ja = MkCatalog
   Ja.battleHelp
   Ja.partyNames
   Ja.farewell
-  Ja.badSeed
+  Ja.argError
+  Ja.optionsTitle
+  Ja.languageLabel
+  Ja.langName
+  Ja.writeFailed
   Ja.noTerminal
+
+export
+catalog : Lang -> Catalog
+catalog English = en
+catalog Japanese = ja

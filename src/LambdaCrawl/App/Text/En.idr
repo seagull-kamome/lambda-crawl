@@ -1,0 +1,240 @@
+||| The English catalogue.
+module LambdaCrawl.App.Text.En
+
+import LambdaCrawl.App.Config
+import LambdaCrawl.Core.Combat
+import LambdaCrawl.Core.Dungeon
+import LambdaCrawl.Core.Gear
+import LambdaCrawl.Core.Geometry
+import LambdaCrawl.Core.Monster
+import LambdaCrawl.Core.Note
+import LambdaCrawl.Core.Party
+import LambdaCrawl.Core.Spell
+
+%default total
+
+export
+monsterName : MonsterKind -> String
+monsterName Slime = "Slime"
+monsterName GiantRat = "Giant Rat"
+monsterName Kobold = "Kobold"
+monsterName Skeleton = "Skeleton"
+monsterName Bat = "Giant Bat"
+monsterName Zombie = "Zombie"
+monsterName Ogre = "Ogre"
+
+export
+gearName : GearKind -> String
+gearName Dagger = "Dagger"
+gearName Mace = "Mace"
+gearName Sword = "Steel Sword"
+gearName Leather = "Leather Armour"
+gearName ChainMail = "Chain Mail"
+gearName Cloak = "Ward Cloak"
+
+export
+itemName : Item -> String
+itemName Potion = "Potion"
+itemName IronKey = "Iron Key"
+itemName Orb = "Ancient Orb"
+itemName (Gear k) = gearName k
+
+||| Floor 0 is the first floor below ground.
+export
+floorName : Nat -> String
+floorName f = "B" ++ show (S f)
+
+export
+className : Class -> String
+className Fighter = "Ftr"
+className Thief = "Thf"
+className Priest = "Prs"
+className Mage = "Mag"
+
+export
+spellName : Spell -> String
+spellName FireBolt = "Fire Bolt"
+spellName IronSkin = "Iron Skin"
+spellName Thunder = "Thunder"
+spellName Heal = "Heal"
+spellName Prayer = "Prayer"
+spellName GreatHeal = "Great Heal"
+
+export
+orderName : Order -> String
+orderName Fight = "Fight"
+orderName Parry = "Parry"
+orderName (Cast s _) = spellName s
+
+export
+noteText : Note -> String
+noteText Bumped = "You bump into a wall."
+noteText ThroughDoor = "Through the door."
+noteText (Encounter k n) = monsterName k ++ " ×" ++ show n ++ " appear!"
+noteText (Hit a k d) = a ++ " hits " ++ monsterName k ++ " for " ++ show d
+noteText (Miss a k) = a ++ " misses"
+noteText (SpellCast a s) = a ++ " casts " ++ spellName s
+noteText (FoeHurt k d) = monsterName k ++ " takes " ++ show d
+noteText (Healed a d) = a ++ " heals " ++ show d
+noteText (Warded a w) = a ++ "'s AC +" ++ show w
+noteText (PartyWarded w) = "Party AC +" ++ show w
+noteText (Fizzled a) = a ++ "'s spell fizzles"
+noteText (CannotCast a s) = a ++ " cannot cast " ++ spellName s ++ "."
+noteText (Slain k) = monsterName k ++ " is slain"
+noteText (FoeHit k a d) = monsterName k ++ " hits " ++ a ++ " for " ++ show d
+noteText (FoeMiss k a) = monsterName k ++ " misses " ++ a
+noteText (Fallen a) = a ++ " falls..."
+noteText Escaped = "You got away."
+noteText NoEscape = "No escape!"
+noteText (Victory x g) = "Victory! XP " ++ show x ++ " Gold " ++ show g
+noteText (LevelUp a l) = a ++ " reaches Lv" ++ show l ++ "!"
+noteText Wiped = "The party is wiped out..."
+noteText Rested = "You rest at the entrance."
+noteText NoRestHere = "No rest here. Go back to the entrance."
+noteText Unlocked = "The iron key opens the door."
+noteText LockedDoor = "The door is locked."
+noteText (TrapAvoided a) = a ++ " spots a trap and avoids it."
+noteText TrapSprung = "A trap!"
+noteText (TrapHurt a d) = a ++ " takes " ++ show d
+noteText (Disarmed a) = a ++ " disarms the chest."
+noteText (NeedleHurt a d) = "A needle hits " ++ a ++ " for " ++ show d
+noteText (FoundGold n) = "Found " ++ show n ++ " G."
+noteText (FoundItem i) = "Found " ++ itemName i ++ "!"
+noteText NothingHere = "Nothing here."
+noteText (Descended f) = "Down to " ++ floorName f ++ "."
+noteText (Climbed f) = "Up to " ++ floorName f ++ "."
+noteText AtEntrance = "The way out. Press r to rest."
+noteText (UsedPotion a d) = "A potion heals " ++ a ++ " " ++ show d
+noteText NoPotion = "No potions."
+noteText NoNeed = "Nobody is hurt."
+noteText (Revived a) = a ++ " lives again!"
+noteText (CannotAfford a n) = "Reviving " ++ a ++ " costs " ++ show n ++ " G."
+noteText Triumphed = "You brought back the Ancient Orb! Victory!"
+noteText (Bought i) = "Bought " ++ itemName i ++ "."
+noteText (TooPoor n) = "Not enough gold (" ++ show n ++ " G)."
+noteText ShopIsAtEntrance = "The shop is at the entrance."
+noteText (Equipped a k) = a ++ " equips " ++ gearName k ++ "."
+noteText (CannotEquip a k) = a ++ " cannot use " ++ gearName k ++ "."
+
+export
+dirName : Dir -> String
+dirName North = "North"
+dirName East = "East"
+dirName South = "South"
+dirName West = "West"
+
+export
+exploreGuide : String
+exploreGuide = "wasdqe move Enter look u potion r rest b shop i items c cast o opts Esc quit"
+
+export
+menuGuide : String
+menuGuide = "1-9 choose  BS back  Esc close"
+
+export
+shopTitle : Nat -> String
+shopTitle gold = "Shop  Gold " ++ show gold ++ " G"
+
+export
+itemsTitle : String
+itemsTitle = "Items"
+
+export
+noItems : String
+noItems = "(nothing)"
+
+export
+giveTitle : Item -> String
+giveTitle i = itemName i ++ ": to whom?"
+
+export
+casterTitle : String
+casterTitle = "Who casts?"
+
+export
+spellsTitle : String -> String
+spellsTitle who = who ++ "'s spells"
+
+export
+targetTitle : Spell -> String
+targetTitle s = spellName s ++ ": on whom?"
+
+export
+noSpells : String
+noSpells = "(no spell to cast now)"
+
+export
+defeatGuide : String
+defeatGuide = "n new game  Esc quit"
+
+||| The inventory in a few cells: counts of potions and keys, and the orb.
+export
+inventoryText : List Item -> String
+inventoryText items =
+  let potions = length (filter (== Potion) items)
+      keys = length (filter (== IronKey) items)
+  in (if potions > 0 then " Pot" ++ show potions else "")
+     ++ (if keys > 0 then " Key" else "")
+     ++ (if elem Orb items then " Orb" else "")
+
+export
+place : Nat -> Int -> Int -> String
+place f x y = floorName f ++ "  Pos " ++ show x ++ "," ++ show y
+
+export
+heading : Dir -> Nat -> String
+heading d steps = dirName d ++ "  Steps " ++ show steps
+
+export
+dead : String
+dead = "dead"
+
+export
+battleTitle : MonsterKind -> Nat -> Nat -> String
+battleTitle k n r = monsterName k ++ " ×" ++ show n ++ "  Round " ++ show r
+
+export
+asksOrder : String -> String
+asksOrder who = who ++ ", your order?"
+
+export
+fightKey, parryKey, castKey, runKey, battleHelp : String
+fightKey = "f fight"
+parryKey = "p parry"
+castKey = "c cast"
+runKey = "r run"
+battleHelp = "BS undo  Esc quit"
+
+export
+partyNames : List String
+partyNames = ["Aldo", "Belka", "Gou", "Sion", "Mira", "Nero"]
+
+export
+farewell : String
+farewell = "You leave the labyrinth."
+
+export
+argError : ArgError -> String
+argError (BadSeed s) = "--seed needs a non-negative integer: " ++ s
+argError (BadLang s) = "--lang needs en or ja: " ++ s
+argError (UnknownArg s) = "Unknown option: " ++ s ++ " (use --seed N, --lang en|ja, --new)"
+
+export
+optionsTitle : String
+optionsTitle = "Options"
+
+export
+languageLabel : String
+languageLabel = "Language (言語)"
+
+export
+writeFailed : String -> String
+writeFailed e = "Could not write: " ++ e
+
+export
+noTerminal : String -> String
+noTerminal e = "Could not open the terminal: " ++ e
+
+export
+langName : String
+langName = "English"

@@ -6,6 +6,9 @@ set -euo pipefail
 # still works from the project directory.
 self="$(readlink -f "$0")"
 cd "$(dirname "$self")"
+# The game reads and writes its config and save under these; keep them
+# inside the build directory for every run below.
+export XDG_CONFIG_HOME="$PWD/build/xdg/config" XDG_DATA_HOME="$PWD/build/xdg/data"
 
 # The rc2 compiler can grow large; keep it in a cgroup with a hard memory
 # cap so a runaway build is killed instead of the desktop.  Override the
@@ -59,9 +62,10 @@ smoke() {
   local log=$1 seed=$2
   shift 2
   rm -f "$log"
+  [ -n "${KEEP_XDG:-}" ] || rm -rf build/xdg
   { sleep 1; for keys in "$@"; do printf '%s' "$keys"; sleep 0.3; done; printf '\003'; } \
     | LC_ALL="${SMOKE_LOCALE:-C.UTF-8}" timeout 15 \
-        script -qfec "stty cols 80 rows 24; ./build/exec/lambda-crawl --seed $seed" "$log" >/dev/null
+        script -qfec "stty cols 80 rows 24; ./build/exec/lambda-crawl --seed $seed ${SMOKE_ARGS:-}" "$log" >/dev/null
 }
 fail=0
 expect() {
@@ -71,7 +75,7 @@ expect() {
 
 # Walk north into the wall (a bump), turn, strafe.
 log=build/smoke.typescript
-smoke "$log" 1 ww dqe
+SMOKE_ARGS="--lang ja" smoke "$log" 1 ww dqe
 expect "$log" '▀' "first-person view drawn"
 expect "$log" '地下1階' "status shows the floor"
 expect "$log" '壁にぶつかった' "bump message after walking into a wall"
@@ -82,7 +86,7 @@ expect "$log" '迷宮を後にした' "clean exit"
 # Meet the slimes, then fight with the front row and parry with the back
 # row until they are beaten.
 blog=build/smoke-battle.typescript
-smoke "$blog" 20 w fffppp fffppp fffppp fffppp
+SMOKE_ARGS="--lang ja" smoke "$blog" 20 w fffppp fffppp fffppp fffppp
 expect "$blog" '体現れた' "encounter on the first step"
 expect "$blog" 'の行動は' "asks for orders"
 expect "$blog" '勝利' "the battle is won"
@@ -90,7 +94,22 @@ expect "$blog" '迷宮を後にした' "clean exit after a battle"
 # Open the shop at the entrance, close it with Esc (which must not quit),
 # then walk into the wall.
 slog=build/smoke-shop.typescript
-smoke "$slog" 1 b $'\033' ww
+SMOKE_ARGS="--lang ja" smoke "$slog" 1 b $'\033' ww
 expect "$slog" '入口の店' "the shop opens at the entrance"
 expect "$slog" '壁にぶつかった' "Esc closed the shop without quitting"
+# English is the default.
+elog=build/smoke-en.typescript
+smoke "$elog" 1 ww
+# Only changed cells are written, so the words arrive one by one.
+expect "$elog" 'bump' "English by default"
+expect "$elog" 'You leave the labyrinth' "English farewell"
+# Switch to Japanese in the options; the next run reads it from the config.
+olog=build/smoke-options.typescript
+smoke "$olog" 1 o 1
+expect "$olog" '地下1階' "the options switch the language"
+if grep -q '^lang = ja$' build/xdg/config/lambda-crawl/config 2>/dev/null; then
+  echo "ok: the language is written to the config"
+else echo "FAIL: the language is written to the config" >&2; fail=1; fi
+KEEP_XDG=1 smoke "$olog" 1 w
+expect "$olog" '地下1階' "the config is read at start"
 exit "$fail"

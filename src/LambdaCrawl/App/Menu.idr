@@ -24,6 +24,7 @@ data Menu
   | CasterMenu            -- exploring: who casts
   | SpellMenu Nat         -- the spells of this member
   | SpellTarget Nat Spell -- the ally this member's spell is aimed at
+  | OptionsMenu
 
 public export
 Eq Menu where
@@ -34,6 +35,7 @@ Eq Menu where
   CasterMenu == CasterMenu = True
   SpellMenu a == SpellMenu b = a == b
   SpellTarget a s == SpellTarget b t = a == b && s == t
+  OptionsMenu == OptionsMenu = True
   _ == _ = False
 
 public export
@@ -45,6 +47,23 @@ Show Menu where
   show CasterMenu = "CasterMenu"
   show (SpellMenu i) = "SpellMenu " ++ show i
   show (SpellTarget i s) = "SpellTarget " ++ show i ++ " " ++ show s
+  show OptionsMenu = "OptionsMenu"
+
+||| What a choice in a menu does: a command for the core, or a change of
+||| the settings, which the core knows nothing about.
+public export
+data Action = Core Command | ToggleLang
+
+public export
+Eq Action where
+  Core a == Core b = a == b
+  ToggleLang == ToggleLang = True
+  _ == _ = False
+
+public export
+Show Action where
+  show (Core c) = "Core (" ++ show c ++ ")"
+  show ToggleLang = "ToggleLang"
 
 ||| The inventory grouped by item, in the order first acquired.
 export
@@ -70,22 +89,22 @@ spellsFor g i =
     Just c => let known = knownSpells c.cls c.level
               in if fighting g then known else filter outsideBattle known
 
-castCommand : Game -> Nat -> Spell -> Maybe Nat -> Command
-castCommand g i s t = if fighting g then Give (Cast s t) else CastOutside i s t
+castCommand : Game -> Nat -> Spell -> Maybe Nat -> Action
+castCommand g i s t = Core (if fighting g then Give (Cast s t) else CastOutside i s t)
 
-||| Choose entry `n` (0-based) of the menu: maybe a command for the core,
+||| choose entry `n` (0-based) of the menu: maybe an action,
 ||| and the menu to show next.
 export
-pick : Game -> Menu -> Nat -> (Maybe Command, Menu)
+pick : Game -> Menu -> Nat -> (Maybe Action, Menu)
 pick g NoMenu _ = (Nothing, NoMenu)
-pick g ShopMenu n = (Just (Buy n), ShopMenu)
+pick g ShopMenu n = (Just (Core (Buy n)), ShopMenu)
 pick g ItemMenu n =
   case memberAt n (stacks g.inventory) of
     Just (Potion, _) => (Nothing, ItemTarget Potion)
     Just (Gear k, _) => (Nothing, ItemTarget (Gear k))
     _ => (Nothing, ItemMenu)
-pick g (ItemTarget Potion) n = (Just (PotionOn n), ItemMenu)
-pick g (ItemTarget (Gear k)) n = (Just (Equip k n), ItemMenu)
+pick g (ItemTarget Potion) n = (Just (Core (PotionOn n)), ItemMenu)
+pick g (ItemTarget (Gear k)) n = (Just (Core (Equip k n)), ItemMenu)
 pick g (ItemTarget _) _ = (Nothing, ItemMenu)
 pick g CasterMenu n =
   if not (maybe False alive (memberAt n g.party)) || null (spellsFor g n) then (Nothing, CasterMenu) else (Nothing, SpellMenu n)
@@ -100,6 +119,8 @@ pick g (SpellTarget i s) n =
   if maybe False alive (memberAt n g.party)
      then (Just (castCommand g i s (Just n)), NoMenu)
      else (Nothing, SpellTarget i s)
+pick g OptionsMenu 0 = (Just ToggleLang, OptionsMenu)
+pick g OptionsMenu _ = (Nothing, OptionsMenu)
 
 ||| One step back, as Backspace does.
 export

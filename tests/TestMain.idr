@@ -15,6 +15,9 @@ import LambdaCrawl.Core.Rng
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
+import LambdaCrawl.App.Config
+import LambdaCrawl.App.Lang
+import LambdaCrawl.App.Text
 import LambdaCrawl.App.Menu
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Spell
@@ -510,16 +513,16 @@ spellTests =
 menuTests : List Result
 menuTests =
   [ check "stacks count each kind" [(Potion, 2), (IronKey, 1)] (stacks [Potion, IronKey, Potion])
-  , check "the shop buys by number" (Just (Buy 2), ShopMenu) (pick start ShopMenu 2)
+  , check "the shop buys by number" (Just (Core (Buy 2)), ShopMenu) (pick start ShopMenu 2)
   , check "a potion asks whom" (Nothing, ItemTarget Potion) (pick ({ inventory := [Potion] } start) ItemMenu 0)
-  , check "then the member gets it" (Just (PotionOn 3), ItemMenu) (pick start (ItemTarget Potion) 3)
-  , check "gear asks whom to equip" (Just (Equip Sword 1), ItemMenu) (pick start (ItemTarget (Gear Sword)) 1)
+  , check "then the member gets it" (Just (Core (PotionOn 3)), ItemMenu) (pick start (ItemTarget Potion) 3)
+  , check "gear asks whom to equip" (Just (Core (Equip Sword 1)), ItemMenu) (pick start (ItemTarget (Gear Sword)) 1)
   , check "the key is not usable from the menu" (Nothing, ItemMenu) (pick ({ inventory := [IronKey] } start) ItemMenu 0)
   , check "a mage has nothing to cast while exploring" (Nothing, CasterMenu) (pick start CasterMenu 5)
   , check "a priest opens the spell list" (Nothing, SpellMenu 2) (pick start CasterMenu 2)
   , check "a heal asks for a target" (Nothing, SpellTarget 2 Heal) (pick start (SpellMenu 2) 0)
-  , check "the target completes the cast" (Just (CastOutside 2 Heal (Just 0)), NoMenu) (pick start (SpellTarget 2 Heal) 0)
-  , check "in battle a fire bolt becomes an order" (Just (Give (Cast FireBolt Nothing)), NoMenu)
+  , check "the target completes the cast" (Just (Core (CastOutside 2 Heal (Just 0))), NoMenu) (pick start (SpellTarget 2 Heal) 0)
+  , check "in battle a fire bolt becomes an order" (Just (Core (Give (Cast FireBolt Nothing))), NoMenu)
       (pick (fighting (MkBattle Slime [5] [] 1 []) start) (SpellMenu 5) 0)
   , check "a spell without the SP stays in the list" (Nothing, SpellMenu 5)
       (pick (fighting (MkBattle Slime [5] [] 1 []) (trained 5 1 0 start)) (SpellMenu 5) 0)
@@ -529,6 +532,23 @@ menuTests =
   , check "backspace from a target goes back to the spells" (SpellMenu 2) (back start (SpellTarget 2 Heal))
   , check "backspace from the spells in battle closes" NoMenu
       (back (fighting (MkBattle Slime [5] [] 1 []) start) (SpellMenu 5))
+  ]
+
+configTests : List Result
+configTests =
+  [ check "no arguments" (Right (MkOptions Nothing Nothing False)) (parseArgs [])
+  , check "a seed also starts a new game" (Right (MkOptions (Just 7) Nothing True)) (parseArgs ["--seed", "7"])
+  , check "language and new" (Right (MkOptions Nothing (Just Japanese) True)) (parseArgs ["--lang", "ja", "--new"])
+  , check "a bad seed" (Left (BadSeed "x")) (parseArgs ["--seed", "x"])
+  , check "a bad language" (Left (BadLang "fr")) (parseArgs ["--lang", "fr"])
+  , check "an unknown argument" (Left (UnknownArg "-v")) (parseArgs ["-v"])
+  , check "English by default" English defaults.lang
+  , check "the config sets the language" Japanese (parseConfig "# comment\n lang =  ja \n" defaults).lang
+  , check "broken lines and unknown keys are ignored" English (parseConfig "lang\nfoo = 1\nlang = xx\n" defaults).lang
+  , check "the config round-trips" Japanese (parseConfig (renderConfig (setLang Japanese defaults)) defaults).lang
+  , check "the options menu toggles the language" (Just ToggleLang, OptionsMenu) (pick start OptionsMenu 0)
+  , check "each catalogue names six members" (6, 6) (length en.partyNames, length ja.partyNames)
+  , check "each catalogue speaks its language" ("You bump into a wall.", "壁にぶつかった。") (en.noteText Bumped, ja.noteText Bumped)
   ]
 
 goldenOn : Level -> String -> Pos -> Dir -> Maybe (List (List Char)) -> IO Result
@@ -554,7 +574,7 @@ main = do
     , goldenWith "door-through-left-opening" (MkPos 2 3) East Nothing 
     , goldenWith "battle-slime" (MkPos 0 8) North (Just (sprite Slime)) 
     , goldenOn (floorAt 1) "lock-b2" (MkPos 0 6) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

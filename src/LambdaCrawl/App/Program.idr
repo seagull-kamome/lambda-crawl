@@ -7,6 +7,8 @@ module LambdaCrawl.App.Program
 
 import Data.List
 import Data.String
+import LambdaCrawl.App.Config
+import LambdaCrawl.App.Lang
 import LambdaCrawl.App.Draw
 import LambdaCrawl.App.Menu
 import LambdaCrawl.App.Model
@@ -52,20 +54,37 @@ act c m =
       m' = { game := g, menu := menu } m
   in (m', redraw m')
 
+||| Change the language and write the settings.
+toggleLang : Model -> (Model, Cmd Msg)
+toggleLang m =
+  let s = setLang (nextLang m.settings.lang) m.settings
+      m' = { settings := s, text := catalog s.lang } m
+  in (m', Perform (map (either Failed (const Redrawn)) (writeSettings m.configPath s)))
+
+update' : Msg -> Model -> (Model, Cmd Msg)
+update' (Act c) m = act c m
+update' Redrawn m = (m, NoCmd)
+update' Exit m = (m, Quit)
+update' (Failed e) m = ({ alert := Just (m.text.writeFailed e) } m, NoCmd)
+update' (Open ShopMenu) m =
+  if atEntrance m.game then ({ menu := ShopMenu } m, NoCmd) else act VisitShop m
+update' (Open menu) m = ({ menu := menu } m, NoCmd)
+update' Close m = ({ menu := NoMenu } m, NoCmd)
+update' Back m = ({ menu $= back m.game } m, NoCmd)
+update' (Pick n) m =
+  let (action, menu) = pick m.game m.menu n
+      m' : Model = { menu := menu } m
+  in case action of
+       Nothing => (m', NoCmd)
+       Just (Core c) => act c m'
+       Just ToggleLang => toggleLang m'
+
+||| A key press clears the alert.
 export
 update : Msg -> Model -> (Model, Cmd Msg)
-update (Act c) m = act c m
-update Redrawn m = (m, NoCmd)
-update Exit m = (m, Quit)
-update (Open ShopMenu) m =
-  if atEntrance m.game then ({ menu := ShopMenu } m, NoCmd) else act VisitShop m
-update (Open menu) m = ({ menu := menu } m, NoCmd)
-update Close m = ({ menu := NoMenu } m, NoCmd)
-update Back m = ({ menu $= back m.game } m, NoCmd)
-update (Pick n) m =
-  let (cmd, menu) = pick m.game m.menu n
-      m' = { menu := menu } m
-  in maybe (m', NoCmd) (\c => act c m') cmd
+update Redrawn m = update' Redrawn m
+update (Failed e) m = update' (Failed e) m
+update msg m = update' msg ({ alert := Nothing } m)
 
 parameters (t : Catalog)
   ||| The newest `n` notes, oldest first, padded with blank lines so the
@@ -147,8 +166,8 @@ parameters (t : Catalog)
                 , styled plain (t.runKey ++ "  "), styled dim t.battleHelp ]
        ]
 
-  bottom : Model -> List (Node Msg)
-  bottom m =
+  bottomRows : Model -> List (Node Msg)
+  bottomRows m =
     let g = m.game in
     case g.mode of
       Fighting b =>
@@ -157,6 +176,12 @@ parameters (t : Catalog)
       Defeated => map line (logLines 3 g.notes) ++ [styled dim t.defeatGuide]
       Triumph => map line (logLines 3 g.notes) ++ [styled dim t.defeatGuide]
       Exploring => map line (logLines 3 g.notes) ++ [styled dim t.exploreGuide]
+
+  ||| The four rows below; an alert takes the place of the last one.
+  bottom : Model -> List (Node Msg)
+  bottom m =
+    let rows = bottomRows m
+    in maybe rows (\a => take 3 rows ++ [truncated (fgColor (RGB 255 110 90) plain) a]) m.alert
 
   ||| A numbered entry of a menu, dim when it cannot be chosen.
   entry : Nat -> Bool -> String -> Node Msg
@@ -177,7 +202,7 @@ parameters (t : Catalog)
   menuLines g NoMenu = ("", [])
   menuLines g ShopMenu =
     ( t.shopTitle g.gold
-    , map (\(n, i) => entry n (g.gold >= itemPrice i) (padTo 12 (t.itemName i) ++ show (itemPrice i) ++ " G"))
+    , map (\(n, i) => entry n (g.gold >= itemPrice i) (padTo 16 (t.itemName i) ++ show (itemPrice i) ++ " G"))
           (numbered shopStock) )
   menuLines g ItemMenu =
     ( t.itemsTitle
@@ -202,6 +227,7 @@ parameters (t : Catalog)
                                      (padTo 14 (t.spellName s) ++ "SP" ++ show (spellCost s)))
                   (numbered ss) )
   menuLines g (SpellTarget _ s) = (t.targetTitle s, memberEntries alive hpText g)
+  menuLines g OptionsMenu = (t.optionsTitle, [entry 0 True (t.languageLabel ++ ": " ++ t.langName)])
 
   menuBox : Game -> Menu -> Node Msg
   menuBox g menu =
@@ -257,6 +283,7 @@ exploreMenu : Input -> Maybe Menu
 exploreMenu (Press (KChar 'b') _) = Just ShopMenu
 exploreMenu (Press (KChar 'i') _) = Just ItemMenu
 exploreMenu (Press (KChar 'c') _) = Just CasterMenu
+exploreMenu (Press (KChar 'o') _) = Just OptionsMenu
 exploreMenu _ = Nothing
 
 ||| Keys while a menu is open: digits choose, Esc closes, Backspace goes back.

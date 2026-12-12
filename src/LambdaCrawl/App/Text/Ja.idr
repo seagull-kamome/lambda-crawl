@@ -1,6 +1,7 @@
 ||| The Japanese catalogue.
 module LambdaCrawl.App.Text.Ja
 
+import LambdaCrawl.App.Config
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
@@ -124,7 +125,7 @@ dirName West = "西"
 
 export
 exploreGuide : String
-exploreGuide = "w/s前後 a/d旋回 q/e横 Enter調べる u薬 r休む b店 i持ち物 c呪文 Esc終了"
+exploreGuide = "w/s前後 a/d旋回 q/e横 Enter調べる u薬 r休む b店 i持ち物 c呪文 o設定 Esc終了"
 
 export
 menuGuide : String
@@ -213,9 +214,27 @@ farewell : String
 farewell = "迷宮を後にした。"
 
 export
-badSeed : String -> String
-badSeed s = "--seed には 0 以上の整数を指定してください: " ++ s
+argError : ArgError -> String
+argError (BadSeed s) = "--seed には 0 以上の整数を指定してください: " ++ s
+argError (BadLang s) = "--lang には en か ja を指定してください: " ++ s
+argError (UnknownArg s) = "知らないオプションです: " ++ s ++ "（使えるのは --seed N, --lang en|ja, --new）"
+
+export
+optionsTitle : String
+optionsTitle = "設定"
+
+export
+languageLabel : String
+languageLabel = "言語 (Language)"
+
+export
+writeFailed : String -> String
+writeFailed e = "書き込めませんでした: " ++ e
 
 export
 noTerminal : String -> String
 noTerminal e = "端末を開けませんでした: " ++ e
+
+export
+langName : String
+langName = "日本語"
