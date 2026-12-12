@@ -14,6 +14,7 @@ import LambdaCrawl.Core.Maps
 import LambdaCrawl.Core.Save
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
+import LambdaCrawl.Render.Theme
 import System
 import System.Clock
 import System.Posix.Errno
@@ -55,8 +56,9 @@ main = do
           (g, alert) = resume t d fresh saved
       v <- newCanvas (cast viewW) (cast (viewH `div` 2))
       m <- newCanvas (cast mapCols) (cast mapRows)
-      drawAll v m g
-      r <- runProgram (program (MkModel g v m NoMenu t settings cfg sp alert))
+      cm <- maybe detectColor pure (opts.color <|> settings.color)
+      drawAll cm v m g
+      r <- runProgram (program (MkModel g v m NoMenu t settings cm cfg sp alert))
       case r of
         Left e => putStrLn (t.noTerminal (show e))
         Right _ => putStrLn t.farewell

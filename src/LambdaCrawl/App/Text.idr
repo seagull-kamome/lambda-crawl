@@ -14,6 +14,7 @@ import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Spell
+import LambdaCrawl.Render.Theme
 
 %default total
 
@@ -58,6 +59,8 @@ record Catalog where
   languageLabel : String
   langName : String
   saveUnreadable : String
+  colorLabel : String
+  colorName : ColorMode -> String
   writeFailed : String -> String
   noTerminal : String -> String
 
@@ -102,6 +105,8 @@ en = MkCatalog
   En.languageLabel
   En.langName
   En.saveUnreadable
+  En.colorLabel
+  En.colorName
   En.writeFailed
   En.noTerminal
 
@@ -146,6 +151,8 @@ ja = MkCatalog
   Ja.languageLabel
   Ja.langName
   Ja.saveUnreadable
+  Ja.colorLabel
+  Ja.colorName
   Ja.writeFailed
   Ja.noTerminal
 

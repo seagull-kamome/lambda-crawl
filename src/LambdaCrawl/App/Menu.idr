@@ -52,18 +52,20 @@ Show Menu where
 ||| What a choice in a menu does: a command for the core, or a change of
 ||| the settings, which the core knows nothing about.
 public export
-data Action = Core Command | ToggleLang
+data Action = Core Command | ToggleLang | ToggleColor
 
 public export
 Eq Action where
   Core a == Core b = a == b
   ToggleLang == ToggleLang = True
+  ToggleColor == ToggleColor = True
   _ == _ = False
 
 public export
 Show Action where
   show (Core c) = "Core (" ++ show c ++ ")"
   show ToggleLang = "ToggleLang"
+  show ToggleColor = "ToggleColor"
 
 ||| The inventory grouped by item, in the order first acquired.
 export
@@ -120,6 +122,7 @@ pick g (SpellTarget i s) n =
      then (Just (castCommand g i s (Just n)), NoMenu)
      else (Nothing, SpellTarget i s)
 pick g OptionsMenu 0 = (Just ToggleLang, OptionsMenu)
+pick g OptionsMenu 1 = (Just ToggleColor, OptionsMenu)
 pick g OptionsMenu _ = (Nothing, OptionsMenu)
 
 ||| One step back, as Backspace does.

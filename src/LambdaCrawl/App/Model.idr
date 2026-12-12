@@ -5,6 +5,7 @@ import LambdaCrawl.App.Config
 import LambdaCrawl.App.Menu
 import LambdaCrawl.App.Text
 import LambdaCrawl.Core.Game
+import LambdaCrawl.Render.Theme
 import TermUI.Canvas
 
 %default total
@@ -32,6 +33,7 @@ record Model where
   menu : Menu
   text : Catalog
   settings : Settings
+  colorMode : ColorMode
   configPath : String
   savePath : String
   ||| A problem to show until the next key.

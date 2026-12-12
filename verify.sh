@@ -66,7 +66,7 @@ smoke() {
   local seedopt="--seed $seed"
   [ "$seed" = - ] && seedopt=""
   { sleep 1; for keys in "$@"; do printf '%s' "$keys"; sleep 0.3; done; printf '\003'; } \
-    | LC_ALL="${SMOKE_LOCALE:-C.UTF-8}" timeout 15 \
+    | COLORTERM="${SMOKE_COLORTERM-truecolor}" LC_ALL="${SMOKE_LOCALE:-C.UTF-8}" timeout 15 \
         script -qfec "stty cols 80 rows 24; ./build/exec/lambda-crawl $seedopt ${SMOKE_ARGS:-}" "$log" >/dev/null
 }
 fail=0
@@ -114,6 +114,13 @@ if grep -q '^lang = ja$' build/xdg/config/lambda-crawl/config 2>/dev/null; then
 else echo "FAIL: the language is written to the config" >&2; fail=1; fi
 KEEP_XDG=1 smoke "$olog" 1 w
 expect "$olog" '地下1階' "the config is read at start"
+# Without TrueColor, every colour comes from the 256-colour palette.
+clog=build/smoke-256.typescript
+SMOKE_COLORTERM= smoke "$clog" 1 w
+expect "$clog" ';5;' "256 colours without COLORTERM"
+if grep -aq -e '38;2;' -e '48;2;' "$clog"; then echo "FAIL: no TrueColor without COLORTERM" >&2; fail=1
+else echo "ok: no TrueColor without COLORTERM"; fi
+expect "$log" '48;2;' "TrueColor with COLORTERM=truecolor"
 # A step is saved; the next run without a seed resumes there.  A broken
 # save is reported and a new game begins.
 rlog=build/smoke-resume.typescript

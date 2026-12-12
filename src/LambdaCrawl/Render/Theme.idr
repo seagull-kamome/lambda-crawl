@@ -1,8 +1,8 @@
 ||| Colours of the first-person view and the automap.
 |||
-||| Everything that turns a surface or a map role into a terminal colour is
-||| here, so a palette for terminals without TrueColor can be added later
-||| without touching the rasterizer.
+||| Everything that turns a surface into a terminal colour is here, and
+||| `adapt` brings any colour down to the xterm 256-colour palette for
+||| terminals without TrueColor.
 module LambdaCrawl.Render.Theme
 
 import LambdaCrawl.Render.Raster
@@ -56,3 +56,55 @@ surfaceColor (Paint c) = paint c
     paint 'c' = RGB 82 72 92
     paint 'o' = RGB 172 132 84
     paint _ = RGB 255 0 255
+
+-------------------------------------------------------------------------------
+-- Terminals without TrueColor
+
+public export
+data ColorMode = TrueColor | Ansi256
+
+public export
+Eq ColorMode where
+  TrueColor == TrueColor = True
+  Ansi256 == Ansi256 = True
+  _ == _ = False
+
+public export
+Show ColorMode where
+  show TrueColor = "TrueColor"
+  show Ansi256 = "Ansi256"
+
+||| The six levels of each channel of the xterm colour cube.
+cubeLevel : Int -> Int
+cubeLevel 0 = 0
+cubeLevel i = 55 + 40 * i
+
+||| The nearest cube index of a channel value.
+cubeIndex : Int -> Int
+cubeIndex v = if v < 48 then 0 else if v < 115 then 1 else min 5 ((v - 35) `div` 40)
+
+sq : Int -> Int
+sq x = x * x
+
+||| The nearest xterm colour: from the 6x6x6 cube (16..231) or the grey
+||| ramp (232..255), whichever is closer.
+export
+to256 : (r, g, b : Int) -> Bits8
+to256 r g b =
+  let (ri, gi, bi) = (cubeIndex r, cubeIndex g, cubeIndex b)
+      cubeDist = sq (cubeLevel ri - r) + sq (cubeLevel gi - g) + sq (cubeLevel bi - b)
+      avg = (r + g + b) `div` 3
+      gi' = max 0 (min 23 ((avg - 3) `div` 10))
+      grey = 8 + 10 * gi'
+      greyDist = sq (grey - r) + sq (grey - g) + sq (grey - b)
+  in if greyDist < cubeDist then cast (232 + gi') else cast (16 + 36 * ri + 6 * gi + bi)
+
+export
+adapt : ColorMode -> Color -> Color
+adapt Ansi256 (RGB r g b) = Indexed (to256 (cast r) (cast g) (cast b))
+adapt _ c = c
+
+||| A style with both colours adapted.
+export
+adaptStyle : ColorMode -> Style -> Style
+adaptStyle m s = { fg $= adapt m, bg $= adapt m } s

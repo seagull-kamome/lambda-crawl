@@ -10,6 +10,7 @@ import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Spell
+import LambdaCrawl.Render.Theme
 
 %default total
 
@@ -217,7 +218,8 @@ export
 argError : ArgError -> String
 argError (BadSeed s) = "--seed には 0 以上の整数を指定してください: " ++ s
 argError (BadLang s) = "--lang には en か ja を指定してください: " ++ s
-argError (UnknownArg s) = "知らないオプションです: " ++ s ++ "（使えるのは --seed N, --lang en|ja, --new）"
+argError (BadColor s) = "--color には truecolor か 256 を指定してください: " ++ s
+argError (UnknownArg s) = "知らないオプションです: " ++ s ++ "（使えるのは --seed N, --lang en|ja, --color truecolor|256, --new）"
 
 export
 optionsTitle : String
@@ -242,3 +244,12 @@ langName = "日本語"
 export
 saveUnreadable : String
 saveUnreadable = "セーブを読めなかったので、最初から始めます。"
+
+export
+colorLabel : String
+colorLabel = "色 (Colours)"
+
+export
+colorName : ColorMode -> String
+colorName TrueColor = "TrueColor"
+colorName Ansi256 = "256 色"

@@ -18,13 +18,13 @@ import TermUI.Style
 %default covering
 
 export
-drawView : Canvas -> Game -> IO ()
-drawView c g =
+drawView : ColorMode -> Canvas -> Game -> IO ()
+drawView cm c g =
   let pic = map (\b => sprite b.kind) (inBattle g)
       bands = viewBands viewDepth (currentLevel g) g.pos g.facing
   in for_ (indexed (pairRows (pixelRowsWith bands pic))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
-      putCell c (cast x) (cast y) '▀' (MkStyle (surfaceColor top) (surfaceColor bottom) 0 0)
+      putCell c (cast x) (cast y) '▀' (adaptStyle cm (MkStyle (surfaceColor top) (surfaceColor bottom) 0 0))
 
 roleStyle : MapRole -> Style
 roleStyle MapWall = fgColor (RGB 150 140 120) plain
@@ -36,11 +36,11 @@ roleStyle MapFloor = fgColor (RGB 80 80 80) plain
 roleStyle MapPlayer = withAttr Bold (fgColor (RGB 255 220 90) plain)
 
 export
-drawAutomap : Canvas -> Game -> IO ()
-drawAutomap c g = do
+drawAutomap : ColorMode -> Canvas -> Game -> IO ()
+drawAutomap cm c g = do
   clear c plain
-  for_ (automap g) $ \(x, y, ch, role) => putCell c (cast x) (cast y) ch (roleStyle role)
+  for_ (automap g) $ \(x, y, ch, role) => putCell c (cast x) (cast y) ch (adaptStyle cm (roleStyle role))
 
 export
-drawAll : Canvas -> Canvas -> Game -> IO ()
-drawAll v m g = drawView v g >> drawAutomap m g
+drawAll : ColorMode -> Canvas -> Canvas -> Game -> IO ()
+drawAll cm v m g = drawView cm v g >> drawAutomap cm m g

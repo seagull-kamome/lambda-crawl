@@ -22,6 +22,8 @@ import LambdaCrawl.App.Text
 import LambdaCrawl.App.Menu
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Spell
+import LambdaCrawl.Render.Theme
+import TermUI.Style
 import LambdaCrawl.Core.Save
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Render.Sprite
@@ -538,9 +540,9 @@ menuTests =
 
 configTests : List Result
 configTests =
-  [ check "no arguments" (Right (MkOptions Nothing Nothing False)) (parseArgs [])
-  , check "a seed also starts a new game" (Right (MkOptions (Just 7) Nothing True)) (parseArgs ["--seed", "7"])
-  , check "language and new" (Right (MkOptions Nothing (Just Japanese) True)) (parseArgs ["--lang", "ja", "--new"])
+  [ check "no arguments" (Right (MkOptions Nothing Nothing Nothing False)) (parseArgs [])
+  , check "a seed also starts a new game" (Right (MkOptions (Just 7) Nothing Nothing True)) (parseArgs ["--seed", "7"])
+  , check "language and new" (Right (MkOptions Nothing (Just Japanese) Nothing True)) (parseArgs ["--lang", "ja", "--new"])
   , check "a bad seed" (Left (BadSeed "x")) (parseArgs ["--seed", "x"])
   , check "a bad language" (Left (BadLang "fr")) (parseArgs ["--lang", "fr"])
   , check "an unknown argument" (Left (UnknownArg "-v")) (parseArgs ["-v"])
@@ -549,6 +551,17 @@ configTests =
   , check "broken lines and unknown keys are ignored" English (parseConfig "lang\nfoo = 1\nlang = xx\n" defaults).lang
   , check "the config round-trips" Japanese (parseConfig (renderConfig (setLang Japanese defaults)) defaults).lang
   , check "the options menu toggles the language" (Just ToggleLang, OptionsMenu) (pick start OptionsMenu 0)
+  , check "the second option toggles the colours" (Just ToggleColor, OptionsMenu) (pick start OptionsMenu 1)
+  , check "--color 256" (Right (MkOptions Nothing Nothing (Just Ansi256) False)) (parseArgs ["--color", "256"])
+  , check "a bad colour" (Left (BadColor "16")) (parseArgs ["--color", "16"])
+  , check "the config sets the colours" (Just TrueColor) (parseConfig "color = truecolor\n" defaults).color
+  , check "colours are automatic by default" Nothing defaults.color
+  , check "the colours round-trip" (Just Ansi256)
+      (parseConfig (renderConfig (setColor (Just Ansi256) defaults)) defaults).color
+  , check "black, white and red in 256 colours" [16, 231, 196] [to256 0 0 0, to256 255 255 255, to256 255 0 0]
+  , check "a mid grey goes to the grey ramp" 244 (to256 128 128 128)
+  , check "a cube colour stays in the cube" 67 (to256 95 135 175)
+  , check "TrueColor keeps RGB" (RGB 1 2 3) (adapt TrueColor (RGB 1 2 3))
   , check "each catalogue names six members" (6, 6) (length en.partyNames, length ja.partyNames)
   , check "each catalogue speaks its language" ("You bump into a wall.", "壁にぶつかった。") (en.noteText Bumped, ja.noteText Bumped)
   ]

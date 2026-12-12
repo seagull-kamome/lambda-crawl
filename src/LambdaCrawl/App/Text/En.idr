@@ -10,6 +10,7 @@ import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Spell
+import LambdaCrawl.Render.Theme
 
 %default total
 
@@ -217,7 +218,8 @@ export
 argError : ArgError -> String
 argError (BadSeed s) = "--seed needs a non-negative integer: " ++ s
 argError (BadLang s) = "--lang needs en or ja: " ++ s
-argError (UnknownArg s) = "Unknown option: " ++ s ++ " (use --seed N, --lang en|ja, --new)"
+argError (BadColor s) = "--color needs truecolor or 256: " ++ s
+argError (UnknownArg s) = "Unknown option: " ++ s ++ " (use --seed N, --lang en|ja, --color truecolor|256, --new)"
 
 export
 optionsTitle : String
@@ -242,3 +244,12 @@ langName = "English"
 export
 saveUnreadable : String
 saveUnreadable = "The save could not be read; a new game begins."
+
+export
+colorLabel : String
+colorLabel = "Colours (色)"
+
+export
+colorName : ColorMode -> String
+colorName TrueColor = "TrueColor"
+colorName Ansi256 = "256 colours"

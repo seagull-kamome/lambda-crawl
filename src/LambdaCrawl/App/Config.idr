@@ -10,6 +10,7 @@ import Data.List1
 import Data.Maybe
 import Data.String
 import LambdaCrawl.App.Lang
+import LambdaCrawl.Render.Theme
 import System
 import System.Directory
 import System.File
@@ -22,14 +23,31 @@ public export
 record Settings where
   constructor MkSettings
   lang : Lang
+  ||| Nothing: decide from `COLORTERM`.
+  color : Maybe ColorMode
 
 export
 setLang : Lang -> Settings -> Settings
 setLang l = { lang := l }
 
 export
+setColor : Maybe ColorMode -> Settings -> Settings
+setColor c = { color := c }
+
+export
+parseColor : String -> Maybe ColorMode
+parseColor "truecolor" = Just TrueColor
+parseColor "256" = Just Ansi256
+parseColor _ = Nothing
+
+export
+colorCode : ColorMode -> String
+colorCode TrueColor = "truecolor"
+colorCode Ansi256 = "256"
+
+export
 defaults : Settings
-defaults = MkSettings English
+defaults = MkSettings English Nothing
 
 ||| Apply the lines of a config file to `s`.
 export
@@ -41,11 +59,12 @@ parseConfig text s = foldl apply s (lines text)
       case break (== '=') ln of
         (k, v) => case (trim k, trim (pack (drop 1 (unpack v)))) of
           ("lang", v') => maybe s (\l => setLang l s) (parseLang v')
+          ("color", v') => maybe s (\c => setColor (Just c) s) (parseColor v')
           _ => s
 
 export
 renderConfig : Settings -> String
-renderConfig s = "lang = " ++ langCode s.lang ++ "\n"
+renderConfig s = "lang = " ++ langCode s.lang ++ "\n" ++ maybe "" (\c => "color = " ++ colorCode c ++ "\n") s.color
 
 -------------------------------------------------------------------------------
 -- Command line
@@ -55,16 +74,18 @@ record Options where
   constructor MkOptions
   seed : Maybe Bits64
   lang : Maybe Lang
+  color : Maybe ColorMode
   ||| Ignore the save and start a new game.
   fresh : Bool
 
 public export
-data ArgError = BadSeed String | BadLang String | UnknownArg String
+data ArgError = BadSeed String | BadLang String | BadColor String | UnknownArg String
 
 public export
 Eq ArgError where
   BadSeed a == BadSeed b = a == b
   BadLang a == BadLang b = a == b
+  BadColor a == BadColor b = a == b
   UnknownArg a == UnknownArg b = a == b
   _ == _ = False
 
@@ -72,20 +93,21 @@ public export
 Show ArgError where
   show (BadSeed s) = "BadSeed " ++ show s
   show (BadLang s) = "BadLang " ++ show s
+  show (BadColor s) = "BadColor " ++ show s
   show (UnknownArg s) = "UnknownArg " ++ show s
 
 export
 Eq Options where
-  a == b = a.seed == b.seed && a.lang == b.lang && a.fresh == b.fresh
+  a == b = a.seed == b.seed && a.lang == b.lang && a.color == b.color && a.fresh == b.fresh
 
 export
 Show Options where
-  show o = "MkOptions " ++ show o.seed ++ " " ++ show o.lang ++ " " ++ show o.fresh
+  show o = "MkOptions " ++ show o.seed ++ " " ++ show o.lang ++ " " ++ show o.color ++ " " ++ show o.fresh
 
 ||| `--seed N` fixes the run and, like `--new`, ignores the save.
 export
 parseArgs : List String -> Either ArgError Options
-parseArgs = go (MkOptions Nothing Nothing False)
+parseArgs = go (MkOptions Nothing Nothing Nothing False)
   where
     go : Options -> List String -> Either ArgError Options
     go o [] = Right o
@@ -95,6 +117,8 @@ parseArgs = go (MkOptions Nothing Nothing False)
         Nothing => Left (BadSeed s)
     go o ("--lang" :: l :: rest) =
       maybe (Left (BadLang l)) (\l' => go ({ lang := Just l' } o) rest) (parseLang l)
+    go o ("--color" :: c :: rest) =
+      maybe (Left (BadColor c)) (\c' => go ({ color := Just c' } o) rest) (parseColor c)
     go o ("--new" :: rest) = go ({ fresh := True } o) rest
     go o (a :: _) = Left (UnknownArg a)
 
@@ -164,3 +188,10 @@ writeAtomic path contents = do
 export covering
 readText : String -> IO (Maybe String)
 readText path = either (const Nothing) Just <$> readFile path
+
+||| TrueColor when `COLORTERM` says so, else the 256-colour palette.
+export
+detectColor : IO ColorMode
+detectColor = do
+  v <- getEnv "COLORTERM"
+  pure (if v == Just "truecolor" || v == Just "24bit" then TrueColor else Ansi256)

@@ -25,6 +25,7 @@ import LambdaCrawl.Core.Save
 import LambdaCrawl.Core.Spell
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
+import LambdaCrawl.Render.Theme
 import TermUI.Input
 import TermUI.Len
 import TermUI.Node
@@ -40,7 +41,7 @@ panelW = 31
 ||| Redraw the canvases and, outside battle, save the game.
 redraw : Model -> Cmd Msg
 redraw m = Perform $ do
-  drawAll m.view m.automap m.game
+  drawAll m.colorMode m.view m.automap m.game
   case m.game.mode of
     Fighting _ => pure Redrawn
     _ => either Failed (const Redrawn) <$> writeAtomic m.savePath (saveText m.game)
@@ -67,6 +68,16 @@ toggleLang m =
       m' = { settings := s, text := catalog s.lang } m
   in (m', Perform (map (either Failed (const Redrawn)) (writeSettings m.configPath s)))
 
+||| Switch between TrueColor and 256 colours, redraw, and write the settings.
+toggleColor : Model -> (Model, Cmd Msg)
+toggleColor m =
+  let cm = if m.colorMode == TrueColor then Ansi256 else TrueColor
+      s = setColor (Just cm) m.settings
+      m' : Model = { settings := s, colorMode := cm } m
+  in (m', Perform $ do
+        drawAll cm m'.view m'.automap m'.game
+        either Failed (const Redrawn) <$> writeSettings m.configPath s)
+
 update' : Msg -> Model -> (Model, Cmd Msg)
 update' (Act c) m = act c m
 update' Redrawn m = (m, NoCmd)
@@ -84,6 +95,7 @@ update' (Pick n) m =
        Nothing => (m', NoCmd)
        Just (Core c) => act c m'
        Just ToggleLang => toggleLang m'
+       Just ToggleColor => toggleColor m'
 
 ||| A key press clears the alert.
 export
@@ -92,7 +104,7 @@ update Redrawn m = update' Redrawn m
 update (Failed e) m = update' (Failed e) m
 update msg m = update' msg ({ alert := Nothing } m)
 
-parameters (t : Catalog)
+parameters (t : Catalog, cm : ColorMode)
   ||| The newest `n` notes, oldest first, padded with blank lines so the
   ||| layout does not jump.
   logLines : Nat -> List Note -> List String
@@ -104,7 +116,7 @@ parameters (t : Catalog)
   padTo w s = s ++ replicate (cast (max 0 (w - cast (stringWidth s)))) ' '
 
   dim : Style
-  dim = fgColor (RGB 120 120 120) plain
+  dim = fgColor (adapt cm (RGB 120 120 120)) plain
 
   line : String -> Node Msg
   line = truncated plain
@@ -115,7 +127,7 @@ parameters (t : Catalog)
         sp = if casts c.cls then " SP" ++ show c.sp else ""
         txt = show (S i) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " L"
               ++ show c.level ++ " " ++ hp ++ sp
-        st = if current == Just i then withAttr Bold (fgColor (RGB 255 220 90) plain)
+        st = if current == Just i then withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)
              else if alive c then plain else dim
     in truncated st txt
 
@@ -187,7 +199,7 @@ parameters (t : Catalog)
   bottom : Model -> List (Node Msg)
   bottom m =
     let rows = bottomRows m
-    in maybe rows (\a => take 3 rows ++ [truncated (fgColor (RGB 255 110 90) plain) a]) m.alert
+    in maybe rows (\a => take 3 rows ++ [truncated (fgColor (adapt cm (RGB 255 110 90)) plain) a]) m.alert
 
   ||| A numbered entry of a menu, dim when it cannot be chosen.
   entry : Nat -> Bool -> String -> Node Msg
@@ -233,7 +245,10 @@ parameters (t : Catalog)
                                      (padTo 14 (t.spellName s) ++ "SP" ++ show (spellCost s)))
                   (numbered ss) )
   menuLines g (SpellTarget _ s) = (t.targetTitle s, memberEntries alive hpText g)
-  menuLines g OptionsMenu = (t.optionsTitle, [entry 0 True (t.languageLabel ++ ": " ++ t.langName)])
+  menuLines g OptionsMenu =
+    ( t.optionsTitle
+    , [ entry 0 True (t.languageLabel ++ ": " ++ t.langName)
+      , entry 1 True (t.colorLabel ++ ": " ++ t.colorName cm) ] )
 
   menuBox : Game -> Menu -> Node Msg
   menuBox g menu =
@@ -332,4 +347,4 @@ subs m = [OnInput (keyMsg m)]
 
 export
 program : Model -> Program Model Msg
-program m = MkProgram (m, NoCmd) update (\m => view m.text m) subs
+program m = MkProgram (m, NoCmd) update (\m => view m.text m.colorMode m) subs
