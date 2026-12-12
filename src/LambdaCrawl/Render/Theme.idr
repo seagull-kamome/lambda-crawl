@@ -27,6 +27,7 @@ scaled pct (r, g, b) = RGB (ch r) (ch g) (ch b)
 wall : Bool -> Part -> (Int, Int, Int)
 wall _ Rim = (52, 46, 40)
 wall _ DoorPanel = (150, 96, 48)
+wall _ LockPanel = (98, 104, 118)
 wall True Face = (176, 166, 146)
 wall False Face = (134, 126, 110)
 
@@ -49,4 +50,9 @@ surfaceColor (Paint c) = paint c
     paint 'p' = RGB 230 150 160
     paint 'y' = RGB 176 136 60
     paint 'W' = RGB 226 220 198
+    paint 'v' = RGB 96 64 118
+    paint 'V' = RGB 62 42 82
+    paint 'z' = RGB 122 142 100
+    paint 'c' = RGB 82 72 92
+    paint 'o' = RGB 172 132 84
     paint _ = RGB 255 0 255

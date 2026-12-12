@@ -14,6 +14,7 @@ import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Rng
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Combat
+import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Render.Sprite
 import LambdaCrawl.Render.Automap
@@ -37,14 +38,19 @@ level = case parseLevel "floor1" floor1 of
           Right lv => lv
           Left _ => MkLevel "broken" 0 0 []
 
+dun : Dungeon
+dun = case dungeon of
+        Right d => d
+        Left _ => MkDungeon [] [] startAt
+
 start : Game
-start = { encounterRate := 0 } (newGame level floor1Start 1)
+start = { encounterRate := 0 } (newGame dun 1)
 
 run : List Command -> Game -> Game
 run cs g = foldl (flip step) g cs
 
 at : Pos -> Dir -> Game
-at p d = { encounterRate := 0 } (newGame level (p, d) 1)
+at p d = { pos := p, facing := d, visited := [(0, p)] } start
 
 isPlayer : MapCell -> Bool
 isPlayer (_, _, _, MapPlayer) = True
@@ -78,7 +84,7 @@ moveTests =
   , check "steps count only moves" 2 (run [Forward, Forward, TurnRight, Forward] start).steps
   , check "through a door" (MkPos 3 2) (run [Forward] (at (MkPos 2 2) East)).pos
   , check "door is noted" [ThroughDoor] (run [Forward] (at (MkPos 2 2) East)).notes
-  , check "visited cells" [MkPos 1 7, MkPos 0 7, MkPos 0 8]
+  , check "visited cells" [(0, MkPos 1 7), (0, MkPos 0 7), (0, MkPos 0 8)]
           (run [Forward, TurnRight, Forward, TurnLeft, TurnLeft, TurnLeft, Forward] start).visited
   ]
 
@@ -106,12 +112,12 @@ viewTests =
   ]
 
 ||| Cells reachable from `p` through edges that are not walls.
-reachable : Level -> Pos -> List Pos
-reachable lv p = go (lv.width * lv.height) [p] [p]
+reachableBy : (Edge -> Bool) -> Level -> Pos -> List Pos
+reachableBy passable lv p = go (lv.width * lv.height) [p] [p]
   where
     next : Pos -> List Pos
     next q = [ offset d q | d <- [North, East, South, West]
-                          , edgeAt lv q d /= Wall, inside lv (offset d q) ]
+                          , passable (edgeAt lv q d), inside lv (offset d q) ]
 
     go : Nat -> (seen, frontier : List Pos) -> List Pos
     go Z seen _ = seen
@@ -120,10 +126,17 @@ reachable lv p = go (lv.width * lv.height) [p] [p]
       let new = nub (filter (\q => not (elem q seen)) (concatMap next frontier))
       in go k (seen ++ new) new
 
+||| Locks count as open: the party can always find the key.
+reachable : Level -> Pos -> List Pos
+reachable = reachableBy (/= Wall)
+
+withoutLocks : Level -> Pos -> List Pos
+withoutLocks = reachableBy (\e => e /= Wall && e /= Locked)
+
 layoutTests : List Result
 layoutTests =
   [ check "every cell of floor1 is reachable" (level.width * level.height)
-          (length (reachable level (fst floor1Start))) ]
+          (length (reachable level (fst startAt))) ]
 
 ||| `n` draws of `f`, threading the generator.
 draws : Nat -> (Rng -> (a, Rng)) -> Rng -> List a
@@ -269,19 +282,119 @@ battleTests =
   , check "a level adds SP without refilling it" (2, 1)
       (let (c, _, _) = gainXp 60 (MkCharacter "a" Priest 1 8 8 0 0) (fromSeed 1) in (c.level, c.sp))
   , check "every sprite is 16 x 16" True
-      (all (\k => length (sprite k) == 16 && all (\r => length r == 16) (sprite k)) [Slime, GiantRat, Kobold, Skeleton])
+      (all (\k => length (sprite k) == 16 && all (\r => length r == 16) (sprite k)) [Slime, GiantRat, Kobold, Skeleton, Bat, Zombie, Ogre])
   ]
 
-goldenWith : String -> Pos -> Dir -> Maybe (List (List Char)) -> IO Result
-goldenWith file p d pic = do
+floorAt : Nat -> Level
+floorAt f = maybe emptyLevel id (memberAt f dun.floors)
+
+chestCells : Nat -> List (Nat, Pos)
+chestCells f = map (\p => (f, p)) (findAll Chest (floorAt f))
+
+sameSet : Eq a => List a -> List a -> Bool
+sameSet xs ys = all (\x => elem x ys) xs && all (\y => elem y xs) ys && length xs == length ys
+
+dungeonTests : List Result
+dungeonTests =
+  [ check "the dungeon parses" True (isRight dungeon)
+  , check "three floors" 3 (length dun.floors)
+  , check "every floor is fully reachable" [True, True, True]
+      (map (\f => let lv = floorAt f
+                      from = maybe (MkPos 0 0) id (head' (findAll UpStairs lv))
+                   in length (reachable lv from) == lv.width * lv.height) [0, 1, 2])
+  , check "the entrance is the only up stairs of B1" [fst startAt] (findAll UpStairs (floorAt 0))
+  , check "stairs line up between floors" [True, True]
+      (map (\f => findAll DownStairs (floorAt f) == findAll UpStairs (floorAt (S f))
+                   && length (findAll DownStairs (floorAt f)) == 1) [0, 1])
+  , check "the key is reachable without a lock" True
+      (elem (MkPos 3 2) (withoutLocks (floorAt 0) (fst startAt)))
+  , check "only the way down on B2 is behind the lock" [MkPos 0 8, MkPos 0 9]
+      (let lv = floorAt 1
+           free = withoutLocks lv (MkPos 9 0)
+       in [ p | p <- reachable lv (MkPos 9 0), not (elem p free) ])
+  , check "the orb chest is reachable" True (elem (MkPos 9 0) (reachable (floorAt 2) (MkPos 0 9)))
+  , check "chest cells match the chest table" True
+      (sameSet (chestCells 0 ++ chestCells 1 ++ chestCells 2) (map (\(f, p, _) => (f, p)) dun.chests))
+  ]
+
+onFloor : Nat -> Pos -> Dir -> Game
+onFloor f p d = { floor := f, pos := p, facing := d, visited := [(f, p)] } start
+
+isMode : Game -> String
+isMode g = case g.mode of
+  Exploring => "Exploring"
+  Fighting _ => "Fighting"
+  Defeated => "Defeated"
+  Triumph => "Triumph"
+
+noThief : List Character -> List Character
+noThief = kill 3
+
+exploreTests : List Result
+exploreTests =
+  [ check "down the stairs" (1, MkPos 9 0, [Descended 1])
+      (let g = step Interact (onFloor 0 (MkPos 9 0) North) in (g.floor, g.pos, g.notes))
+  , check "up the stairs" (0, MkPos 9 0) (let g = step Interact (onFloor 1 (MkPos 9 0) North) in (g.floor, g.pos))
+  , check "the entrance stairs lead outside" [AtEntrance] (step Interact start).notes
+  , check "a lock stops a party without the key" (MkPos 0 7, [LockedDoor])
+      (let g = step Forward (onFloor 1 (MkPos 0 7) South) in (g.pos, g.notes))
+  , check "the key opens the lock" (MkPos 0 8, [Unlocked])
+      (let g = step Forward ({ inventory := [IronKey] } (onFloor 1 (MkPos 0 7) South)) in (g.pos, g.notes))
+  , check "an opened lock is a door from both sides" (Door, Door)
+      (let g = step Forward ({ inventory := [IronKey] } (onFloor 1 (MkPos 0 7) South))
+       in (edgeAt (currentLevel g) (MkPos 0 8) North, edgeAt (currentLevel g) (MkPos 0 7) South))
+  , check "an opened lock stays open on another floor visit" Door
+      (let g = step Interact (step Interact (step Forward ({ inventory := [IronKey] } (onFloor 1 (MkPos 0 7) South))))
+       in edgeAt (maybe emptyLevel id (memberAt 1 g.floors)) (MkPos 0 7) South)
+  , check "B2's copy of the entrance cell is not a rest stop" [NoRestHere] (step Rest (onFloor 1 (MkPos 0 8) North)).notes
+  , check "encounters happen on B2's copy of the entrance cell" "Fighting"
+      (isMode (step Forward ({ inventory := [IronKey], encounterRate := 1 } (onFloor 1 (MkPos 0 7) South))))
+  , check "the key chest" ([IronKey], Plain)
+      (let g = step Interact (at (MkPos 3 2) North) in (g.inventory, featureAt (currentLevel g) (MkPos 3 2)))
+  , check "an opened chest is empty" [NothingHere] (take 1 (step Interact (step Interact (at (MkPos 3 2) North))).notes)
+  , check "a trapped chest hurts the opener without a thief" True
+      (let g = step Interact ({ party $= noThief } (at (MkPos 8 5) North))
+       in g.gold == 30 && any (\n => case n of { NeedleHurt _ _ => True; _ => False }) g.notes)
+  , check "a trap hurts everyone without a thief" (True, True)
+      (let g = step Forward ({ party $= noThief } (at (MkPos 6 7) East))
+       in (elem TrapSprung g.notes, elem (0, MkPos 7 7) g.known))
+  , check "a trap can wipe the party" ("Defeated", True)
+      (let g = step Forward ({ party := weakParty } (at (MkPos 6 7) East))
+       in (isMode g, take 1 g.notes == [Wiped]))
+  , check "a potion heals the most wounded" (True, [])
+      (let g = step UsePotion ({ inventory := [Potion], party $= updateAt 0 ({ hp := 1 }) } start)
+       in (maybe False (\c => c.hp > 1) (memberAt 0 g.party), g.inventory))
+  , check "no potion" [NoPotion] (step UsePotion start).notes
+  , check "rest raises the dead for gold" (12, 50)
+      (let g = step Rest ({ gold := 100, party $= kill 0 } start)
+       in (maybe 0 (.hp) (memberAt 0 g.party), g.gold))
+  , check "no gold, no raising" (0, True)
+      (let g = step Rest ({ gold := 10, party $= kill 0 } start)
+       in (maybe 1 (.hp) (memberAt 0 g.party), elem (CannotAfford "アルド" 50) g.notes))
+  , check "bringing the orb to the entrance wins" "Triumph"
+      (isMode (step Forward ({ inventory := [Orb] } (at (MkPos 0 7) South))))
+  , check "restart restores the floors" Chest
+      (let g = step Restart ({ mode := Defeated } (step Interact (at (MkPos 3 2) North)))
+       in featureAt (currentLevel g) (MkPos 3 2))
+  , check "B3 meets B3 monsters" True
+      (all (\s => case inBattle (step Forward ({ encounterRate := 1, rng := fromSeed s } (onFloor 2 (MkPos 0 9) East))) of
+                     Just b => elem b.kind [Skeleton, Bat, Zombie, Ogre]
+                     Nothing => True) seeds)
+  ]
+
+goldenOn : Level -> String -> Pos -> Dir -> Maybe (List (List Char)) -> IO Result
+goldenOn lv file p d pic = do
   let path = "tests/golden/" ++ file ++ ".txt"
   r <- readFile path
   pure $ case r of
     Left e => MkResult ("golden " ++ file) False ("cannot read " ++ path ++ ": " ++ show e)
     Right s =>
-      let actual = asciiViewWith (viewBands viewDepth level p d) pic
+      let actual = asciiViewWith (viewBands viewDepth lv p d) pic
       in MkResult ("golden " ++ file) (lines s == actual)
                   ("picture differs; actual:\n" ++ unlines actual)
+
+goldenWith : String -> Pos -> Dir -> Maybe (List (List Char)) -> IO Result
+goldenWith file = goldenOn level file
 
 main : IO ()
 main = do
@@ -290,8 +403,9 @@ main = do
     , goldenWith "start-east" (MkPos 0 8) East Nothing
     , goldenWith "door-east" (MkPos 2 2) East Nothing 
     , goldenWith "door-through-left-opening" (MkPos 2 3) East Nothing 
-    , goldenWith "battle-slime" (MkPos 0 8) North (Just (sprite Slime)) ]
-  let results = levelTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ goldens
+    , goldenWith "battle-slime" (MkPos 0 8) North (Just (sprite Slime)) 
+    , goldenOn (floorAt 1) "lock-b2" (MkPos 0 6) South Nothing ]
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

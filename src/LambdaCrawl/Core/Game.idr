@@ -3,6 +3,7 @@ module LambdaCrawl.Core.Game
 
 import Data.List
 import LambdaCrawl.Core.Combat
+import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Monster
@@ -16,29 +17,36 @@ public export
 data Command
   = Forward | Backward | StrafeLeft | StrafeRight | TurnLeft | TurnRight
   | Rest
+  | Interact     -- use the stairs or open the chest underfoot
+  | UsePotion
   | Give Order   -- the order of the member whose turn it is to choose
   | Run          -- the whole party tries to flee
   | Undo         -- take back the last order
-  | Restart      -- after a wipe
+  | Restart      -- after a wipe or a win
 
 public export
-data Mode = Exploring | Fighting Battle | Defeated
+data Mode = Exploring | Fighting Battle | Defeated | Triumph
 
 public export
 record Game where
   constructor MkGame
-  level : Level
-  entrance : Pos
-  start : Dir
+  dungeon : Dungeon
+  ||| The floors as they are now: opened locks and chests are written into
+  ||| their grids.
+  floors : List Level
+  floor : Nat
   pos : Pos
   facing : Dir
   steps : Nat
-  ||| Cells the party has stood on; the automap shows only these.
-  visited : List Pos
+  ||| Cells the party has stood on, by floor; the automap shows only these.
+  visited : List (Nat, Pos)
+  ||| Traps the party has spotted or sprung, by floor.
+  known : List (Nat, Pos)
   ||| Newest first, at most `noteLimit`.
   notes : List Note
   party : List Character
   gold : Nat
+  inventory : List Item
   rng : Rng
   mode : Mode
   ||| One encounter in this many steps on average; 0 for none.
@@ -51,19 +59,43 @@ noteLimit = 20
 addNotes : List Note -> Game -> Game
 addNotes ns = { notes $= \old => take noteLimit (reverse ns ++ old) }
 
-visit : Pos -> List Pos -> List Pos
-visit p ps = if elem p ps then ps else p :: ps
+add : Eq a => a -> List a -> List a
+add x xs = if elem x xs then xs else x :: xs
 
 export
-newGame : Level -> (Pos, Dir) -> Bits64 -> Game
-newGame lv (p, d) seed =
-  MkGame lv p d p d 0 [p] [] startingParty 0 (fromSeed seed) Exploring 12
+emptyLevel : Level
+emptyLevel = MkLevel "" 0 0 []
+
+export
+currentLevel : Game -> Level
+currentLevel g = maybe emptyLevel id (memberAt g.floor g.floors)
+
+updateLevel : (Level -> Level) -> Game -> Game
+updateLevel f g = { floors $= updateAt g.floor f } g
+
+export
+newGame : Dungeon -> Bits64 -> Game
+newGame d seed =
+  let (p, dir) = d.start
+  in MkGame d d.floors 0 p dir 0 [(0, p)] [] [] startingParty 0 [] (fromSeed seed) Exploring 12
+
+export
+atEntrance : Game -> Bool
+atEntrance g = g.floor == 0 && g.pos == fst g.dungeon.start
 
 export
 inBattle : Game -> Maybe Battle
 inBattle g = case g.mode of
   Fighting b => Just b
   _ => Nothing
+
+export
+has : Item -> Game -> Bool
+has i g = elem i g.inventory
+
+removeOne : Item -> List Item -> List Item
+removeOne _ [] = []
+removeOne i (x :: xs) = if x == i then xs else x :: removeOne i xs
 
 ||| The direction a movement command goes in.
 moveDir : Command -> Dir -> Maybe Dir
@@ -73,26 +105,75 @@ moveDir StrafeLeft d = Just (turnLeft d)
 moveDir StrafeRight d = Just (turnRight d)
 moveDir _ _ = Nothing
 
+||| After damage outside battle: note the fallen and end the run on a wipe.
+checkWipe : Game -> Game
+checkWipe g =
+  if null (livingIndices g.party) then addNotes [Wiped] ({ mode := Defeated } g) else g
+
+||| Hurt each living member by a fresh roll of `dice`.
+hurtAll : Dice -> Game -> Game
+hurtAll dice g = foldl one g (livingIndices g.party)
+  where
+    one : Game -> Nat -> Game
+    one g i =
+      let (dmg, r) = roll dice g.rng
+          (party', fell) = hurt i dmg g.party
+          name = maybe "" (.name) (memberAt i g.party)
+      in addNotes (TrapHurt name dmg :: (if fell then [Fallen name] else []))
+           ({ party := party', rng := r } g)
+
+springTrap : Game -> Game
+springTrap g =
+  let g' : Game = { known $= add (g.floor, g.pos) } g in
+  case livingThief g.party of
+    Just t =>
+      let (spotted, r) = chance 1 2 g'.rng
+          g'' : Game = { rng := r } g'
+      in if spotted
+            then addNotes [TrapAvoided (maybe "" (.name) (memberAt t g.party))] g''
+            else checkWipe (hurtAll (MkDice 1 6 0) (addNotes [TrapSprung] g''))
+    Nothing => checkWipe (hurtAll (MkDice 1 6 0) (addNotes [TrapSprung] g'))
+
 ||| After a step: perhaps a group of monsters is waiting.
 maybeEncounter : Game -> Game
 maybeEncounter g =
-  if g.encounterRate == 0 || g.pos == g.entrance then g else
+  if g.encounterRate == 0 || atEntrance g then g else
   let (meet, g1) = chance 1 g.encounterRate g.rng
   in if not meet then { rng := g1 } g else
-     let (k, g2) = pick floor1Monsters g1
+     let (k, g2) = pick (floorMonsters g.floor) g1
          (b, g3) = startBattle (maybe Slime id k) g2
      in addNotes [Encounter b.kind (length b.foes)] ({ rng := g3, mode := Fighting b } g)
+
+||| What happens on arriving at a cell: the win, a trap, then perhaps a
+||| battle.
+arrive : Game -> Game
+arrive g =
+  if atEntrance g && has Orb g then addNotes [Triumphed] ({ mode := Triumph } g) else
+  let g' = if featureAt (currentLevel g) g.pos == Trap then springTrap g else g
+  in case g'.mode of
+       Exploring => maybeEncounter g'
+       _ => g'
+
+||| Through a locked edge only with the key, which opens it for good.
+passEdge : Dir -> Game -> Maybe (Game, List Note)
+passEdge d g =
+  case edgeAt (currentLevel g) g.pos d of
+    Wall => Nothing
+    Locked => if has IronKey g
+                 then Just (updateLevel (unlock g.pos d) g, [Unlocked])
+                 else Nothing
+    Door => Just (g, [ThroughDoor])
+    Open => Just (g, [])
 
 move : Dir -> Game -> Game
 move d g =
   let target = offset d g.pos
-  in case edgeAt g.level g.pos d of
-       Wall => addNotes [Bumped] g
-       e => if not (inside g.level target)
-               then addNotes [Bumped] g
-               else maybeEncounter
-                      (addNotes (if e == Door then [ThroughDoor] else [])
-                        ({ pos := target, steps $= S, visited $= visit target } g))
+      lv = currentLevel g
+  in if not (inside lv target) then addNotes [Bumped] g else
+     case passEdge d g of
+       Nothing => addNotes [if edgeAt lv g.pos d == Locked then LockedDoor else Bumped] g
+       Just (g', ns) =>
+         arrive (addNotes ns ({ pos := target, steps $= S, visited $= add (g.floor, target) } g'))
 
 ||| Share out the experience among the survivors and take the gold.
 reward : Battle -> Game -> Game
@@ -132,20 +213,100 @@ fight Run b g = settle (fleeRound g.party b g.rng) g
 fight Undo b g = { mode := Fighting (undoOrder b) } g
 fight _ _ g = g
 
+||| Pay to raise the dead in party order while the gold lasts, then heal.
+restAtEntrance : Game -> Game
+restAtEntrance g =
+  let g' : Game = foldl revive g (numbered g.party)
+  in addNotes [Rested] ({ party $= map rest } g')
+  where
+    numbered : List Character -> List (Nat, Character)
+    numbered = go 0
+      where
+        go : Nat -> List Character -> List (Nat, Character)
+        go _ [] = []
+        go i (c :: cs) = (i, c) :: go (S i) cs
+
+    revive : Game -> (Nat, Character) -> Game
+    revive g (i, c) =
+      if alive c then g else
+      let cost = 50 * c.level in
+      if g.gold >= cost
+         then addNotes [Revived c.name]
+                ({ gold $= (`minus` cost), party $= updateAt i ({ hp := 1 }) } g)
+         else addNotes [CannotAfford c.name cost] g
+
+openChest : Game -> Game
+openChest g =
+  case chestAt g.dungeon g.floor g.pos of
+    Nothing => addNotes [NothingHere] g
+    Just spec =>
+      let g1 = updateLevel (clearCell g.pos) g
+          g2 : Game = if spec.trapped then trap g1 else g1
+      in case g2.mode of
+           Exploring => takeLoot spec.loot g2
+           _ => g2
+  where
+    trap : Game -> Game
+    trap g =
+      let (disarmed, r) = case livingThief g.party of
+                            Just _ => chance 2 3 g.rng
+                            Nothing => (False, g.rng)
+          g' : Game = { rng := r } g
+      in if disarmed
+            then addNotes [Disarmed (maybe "" (.name) (livingThief g.party >>= \t => memberAt t g.party))] g'
+            else case take 1 (livingIndices g.party) of
+                   [i] => let (dmg, r') = roll (MkDice 2 4 0) g'.rng
+                              (party', fell) = hurt i dmg g.party
+                              name = maybe "" (.name) (memberAt i g.party)
+                          in checkWipe (addNotes (NeedleHurt name dmg :: (if fell then [Fallen name] else []))
+                                          ({ party := party', rng := r' } g'))
+                   _ => g'
+
+    takeLoot : Loot -> Game -> Game
+    takeLoot (Gold n) g = addNotes [FoundGold n] ({ gold $= (+ n) } g)
+    takeLoot (Found i) g = addNotes [FoundItem i] ({ inventory $= (++ [i]) } g)
+
+||| Take the stairs to floor `f`, arriving on the same cell.
+changeFloor : Nat -> Note -> Game -> Game
+changeFloor f n g =
+  addNotes [n] ({ floor := f, visited $= add (f, g.pos) } g)
+
+interact : Game -> Game
+interact g =
+  case featureAt (currentLevel g) g.pos of
+    UpStairs => case g.floor of
+                  Z => addNotes [AtEntrance] g
+                  S f => changeFloor f (Climbed f) g
+    DownStairs => if S g.floor < length g.floors
+                     then changeFloor (S g.floor) (Descended (S g.floor)) g
+                     else addNotes [NothingHere] g
+    Chest => openChest g
+    _ => addNotes [NothingHere] g
+
+usePotion : Game -> Game
+usePotion g =
+  if not (has Potion g) then addNotes [NoPotion] g else
+  case mostWounded g.party of
+    Nothing => addNotes [NoNeed] g
+    Just i =>
+      let (amount, r) = roll (MkDice 2 8 0) g.rng
+          c = maybe (MkCharacter "" Fighter 1 0 0 0 0) id (memberAt i g.party)
+          healed = min amount (c.maxHp - c.hp)
+      in addNotes [UsedPotion c.name healed]
+           ({ party $= updateAt i ({ hp $= (+ healed) }), rng := r, inventory $= removeOne Potion } g)
+
 explore : Command -> Game -> Game
 explore TurnLeft g = { facing $= turnLeft } g
 explore TurnRight g = { facing $= turnRight } g
-explore Rest g =
-  if g.pos == g.entrance
-     then addNotes [Rested] ({ party $= map rest } g)
-     else addNotes [NoRestHere] g
+explore Rest g = if atEntrance g then restAtEntrance g else addNotes [NoRestHere] g
+explore Interact g = interact g
+explore UsePotion g = usePotion g
 explore c g = maybe g (\d => move d g) (moveDir c g.facing)
 
-||| Start again from the entrance with a fresh party; the generator goes on.
+||| Start again with a fresh party and fresh floors; only the generator and
+||| the encounter rate carry over.
 restart : Game -> Game
-restart g =
-  { pos := g.entrance, facing := g.start, steps := 0, visited := [g.entrance]
-  , notes := [], party := startingParty, gold := 0, mode := Exploring } g
+restart g = { rng := g.rng, encounterRate := g.encounterRate } (newGame g.dungeon 0)
 
 export
 step : Command -> Game -> Game
@@ -153,6 +314,6 @@ step c g =
   case g.mode of
     Exploring => explore c g
     Fighting b => fight c b g
-    Defeated => case c of
-                  Restart => restart g
-                  _ => g
+    _ => case c of
+           Restart => restart g
+           _ => g

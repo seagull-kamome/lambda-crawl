@@ -48,13 +48,14 @@ boundY _ = 17
 
 ||| Which part of a wall a pixel is on.  `Rim` outlines the wall.
 public export
-data Part = Face | Rim | DoorPanel
+data Part = Face | Rim | DoorPanel | LockPanel
 
 public export
 Eq Part where
   Face == Face = True
   Rim == Rim = True
   DoorPanel == DoorPanel = True
+  LockPanel == LockPanel = True
   _ == _ = False
 
 ||| A surface and the band it belongs to (0 = nearest).
@@ -67,6 +68,16 @@ data Surface
   | Void            -- beyond the last band
   | Paint Char      -- a monster picture; the palette is in `Render.Theme`
 
+isDoor : Edge -> Bool
+isDoor Door = True
+isDoor Locked = True
+isDoor _ = False
+
+||| The panel of a door: wood, or iron for a locked one.
+panel : Edge -> Part
+panel Locked = LockPanel
+panel _ = DoorPanel
+
 ceilOrFloor : Nat -> Int -> Surface
 ceilOrFloor d y = if y < viewH `div` 2 then Ceil d else Floor d
 
@@ -77,9 +88,9 @@ facingPart e l t r b x y =
       h = b - t
   in if x == l || x == r || y == t || y == b
         then Rim
-        else if e == Door && x >= l + w `div` 4 && x <= r - w `div` 4
+        else if isDoor e && x >= l + w `div` 4 && x <= r - w `div` 4
                 && y >= t + h `div` 4
-          then DoorPanel
+          then panel e
           else Face
 
 ||| A pixel left of rectangle `d + 1`, at column `mx` (the right half is
@@ -103,10 +114,10 @@ sidePixel d side far mx y =
                then ceilOrFloor d y
                else if y == top || y == bot || mx == x0 || mx == x1 - 1
                  then Side d Rim
-                 else if side == Door && mx >= x0 + bw `div` 4
+                 else if isDoor side && mx >= x0 + bw `div` 4
                          && mx <= x1 - 1 - bw `div` 4
                          && y >= top + (bot - top) `div` 4
-                   then Side d DoorPanel
+                   then Side d (panel side)
                    else Side d Face
 
 ||| The surface at pixel (x, y).
@@ -182,6 +193,8 @@ surfaceChar (Front _ Rim) = '+'
 surfaceChar (Side _ Rim) = '+'
 surfaceChar (Front _ DoorPanel) = 'D'
 surfaceChar (Side _ DoorPanel) = 'D'
+surfaceChar (Front _ LockPanel) = 'L'
+surfaceChar (Side _ LockPanel) = 'L'
 surfaceChar Void = ' '
 surfaceChar (Paint c) = c
 

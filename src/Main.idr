@@ -4,8 +4,8 @@ import Data.String
 import LambdaCrawl.App.Draw
 import LambdaCrawl.App.Model
 import LambdaCrawl.App.Program
+import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Game
-import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Maps
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
@@ -34,10 +34,10 @@ main = do
   args <- getArgs
   Right seed <- seedArg args
     | Left err => putStrLn err
-  case parseLevel "地下1階" floor1 of
+  case dungeon of
     Left err => putStrLn err
-    Right lv => do
-      let g = newGame lv floor1Start seed
+    Right d => do
+      let g = newGame d seed
       v <- newCanvas (cast viewW) (cast (viewH `div` 2))
       m <- newCanvas (cast mapCols) (cast mapRows)
       drawAll v m g

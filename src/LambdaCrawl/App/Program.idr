@@ -74,9 +74,9 @@ numbered = go 0
 
 status : Game -> List String
 status g =
-  [ g.level.name ++ "  位置 " ++ show g.pos.x ++ "," ++ show g.pos.y
+  [ floorName g.floor ++ "  位置 " ++ show g.pos.x ++ "," ++ show g.pos.y
   , dirName g.facing ++ "向き  歩数 " ++ show g.steps
-  , "所持金 " ++ show g.gold ++ " G"
+  , show g.gold ++ " G" ++ inventoryText g.inventory
   ]
 
 ||| The notes of the current battle: everything up to and including the
@@ -123,6 +123,7 @@ bottom m =
       [ line (orderLine g b), text "" ]
       ++ maybe [text "", text ""] (battleGuide g) (chooser g.party b)
     Defeated => map line (logLines 3 g.notes) ++ [styled dim defeatGuide]
+    Triumph => map line (logLines 3 g.notes) ++ [styled dim defeatGuide]
     Exploring => map line (logLines 3 g.notes) ++ [styled dim exploreGuide]
 
 export
@@ -143,6 +144,7 @@ isCtrlC (Press (KChar 'c') mods) = mods.ctrl
 isCtrlC _ = False
 
 exploreKey : Input -> Maybe Command
+exploreKey (Press KEnter _) = Just Interact
 exploreKey (Press KUp _) = Just Forward
 exploreKey (Press KDown _) = Just Backward
 exploreKey (Press KLeft _) = Just TurnLeft
@@ -163,6 +165,8 @@ exploreKey (Press (KChar c) _) =
     'e' => Just StrafeRight
     '6' => Just StrafeRight
     'r' => Just Rest
+    'x' => Just Interact
+    'u' => Just UsePotion
     _ => Nothing
 exploreKey _ = Nothing
 
@@ -185,7 +189,7 @@ keyMsg mode i =
   map Act (case mode of
              Exploring => exploreKey i
              Fighting _ => battleKey i
-             Defeated => defeatKey i)
+             _ => defeatKey i)
 
 export
 subs : Model -> List (Sub Msg)

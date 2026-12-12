@@ -151,16 +151,6 @@ melee k c st =
                  in woundFoe k j dmg' (say (Hit c.name k dmg') ({ gen := g2 } st'))
             else say (Miss c.name k) ({ gen := g1 } st')
 
-||| The living member who lacks the most HP.
-mostWounded : List Character -> Maybe Nat
-mostWounded cs = go 0 Nothing 0 cs
-  where
-    go : Nat -> Maybe Nat -> Int -> List Character -> Maybe Nat
-    go _ best _ [] = best
-    go i best lack (c :: rest) =
-      let l = c.maxHp - c.hp
-      in if alive c && l > lack then go (S i) (Just i) l rest else go (S i) best lack rest
-
 spendSp : Nat -> RoundState -> RoundState
 spendSp i = { crew $= updateAt i ({ sp $= (`minus` 1) }) }
 

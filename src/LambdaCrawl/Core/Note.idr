@@ -4,6 +4,7 @@
 module LambdaCrawl.Core.Note
 
 import LambdaCrawl.Core.Monster
+import LambdaCrawl.Core.Dungeon
 
 %default total
 
@@ -27,28 +28,26 @@ data Note
   | Wiped
   | Rested
   | NoRestHere
+  | Unlocked
+  | LockedDoor
+  | TrapAvoided String              -- the thief spots the trap
+  | TrapSprung
+  | TrapHurt String Int
+  | Disarmed String                 -- the thief disarms a chest
+  | NeedleHurt String Int            -- a chest trap hurts the opener
+  | FoundGold Nat
+  | FoundItem Item
+  | NothingHere
+  | Descended Nat                    -- now on this floor (0 = first)
+  | Climbed Nat
+  | AtEntrance
+  | UsedPotion String Int
+  | NoPotion
+  | NoNeed
+  | Revived String
+  | CannotAfford String Nat
+  | Triumphed
 
-public export
-Eq Note where
-  Bumped == Bumped = True
-  ThroughDoor == ThroughDoor = True
-  Encounter k n == Encounter k' n' = k == k' && n == n'
-  Hit a k d == Hit a' k' d' = a == a' && k == k' && d == d'
-  Miss a k == Miss a' k' = a == a' && k == k'
-  Bolt a k d == Bolt a' k' d' = a == a' && k == k' && d == d'
-  Heal a b d == Heal a' b' d' = a == a' && b == b' && d == d'
-  Slain k == Slain k' = k == k'
-  FoeHit k a d == FoeHit k' a' d' = k == k' && a == a' && d == d'
-  FoeMiss k a == FoeMiss k' a' = k == k' && a == a'
-  Fallen a == Fallen a' = a == a'
-  Escaped == Escaped = True
-  NoEscape == NoEscape = True
-  Victory x g == Victory x' g' = x == x' && g == g'
-  LevelUp a l == LevelUp a' l' = a == a' && l == l'
-  Wiped == Wiped = True
-  Rested == Rested = True
-  NoRestHere == NoRestHere = True
-  _ == _ = False
 
 public export
 Show Note where
@@ -70,3 +69,44 @@ Show Note where
   show Wiped = "Wiped"
   show Rested = "Rested"
   show NoRestHere = "NoRestHere"
+  show Unlocked = "Unlocked"
+  show LockedDoor = "LockedDoor"
+  show (TrapAvoided a) = "TrapAvoided " ++ a
+  show TrapSprung = "TrapSprung"
+  show (TrapHurt a d) = "TrapHurt " ++ a ++ " " ++ show d
+  show (Disarmed a) = "Disarmed " ++ a
+  show (NeedleHurt a d) = "NeedleHurt " ++ a ++ " " ++ show d
+  show (FoundGold n) = "FoundGold " ++ show n
+  show (FoundItem i) = "FoundItem " ++ show i
+  show NothingHere = "NothingHere"
+  show (Descended f) = "Descended " ++ show f
+  show (Climbed f) = "Climbed " ++ show f
+  show AtEntrance = "AtEntrance"
+  show (UsedPotion a d) = "UsedPotion " ++ a ++ " " ++ show d
+  show NoPotion = "NoPotion"
+  show NoNeed = "NoNeed"
+  show (Revived a) = "Revived " ++ a
+  show (CannotAfford a n) = "CannotAfford " ++ a ++ " " ++ show n
+  show Triumphed = "Triumphed"
+
+public export
+Eq Note where
+  Bumped == Bumped = True
+  ThroughDoor == ThroughDoor = True
+  Encounter k n == Encounter k' n' = k == k' && n == n'
+  Hit a k d == Hit a' k' d' = a == a' && k == k' && d == d'
+  Miss a k == Miss a' k' = a == a' && k == k'
+  Bolt a k d == Bolt a' k' d' = a == a' && k == k' && d == d'
+  Heal a b d == Heal a' b' d' = a == a' && b == b' && d == d'
+  Slain k == Slain k' = k == k'
+  FoeHit k a d == FoeHit k' a' d' = k == k' && a == a' && d == d'
+  FoeMiss k a == FoeMiss k' a' = k == k' && a == a'
+  Fallen a == Fallen a' = a == a'
+  Escaped == Escaped = True
+  NoEscape == NoEscape = True
+  Victory x g == Victory x' g' = x == x' && g == g'
+  LevelUp a l == LevelUp a' l' = a == a' && l == l'
+  Wiped == Wiped = True
+  Rested == Rested = True
+  NoRestHere == NoRestHere = True
+  a == b = show a == show b

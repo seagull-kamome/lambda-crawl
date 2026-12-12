@@ -21,7 +21,7 @@ export
 drawView : Canvas -> Game -> IO ()
 drawView c g =
   let pic = map (\b => sprite b.kind) (inBattle g)
-      bands = viewBands viewDepth g.level g.pos g.facing
+      bands = viewBands viewDepth (currentLevel g) g.pos g.facing
   in for_ (indexed (pairRows (pixelRowsWith bands pic))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
       putCell c (cast x) (cast y) '▀' (MkStyle (surfaceColor top) (surfaceColor bottom) 0 0)
@@ -29,6 +29,9 @@ drawView c g =
 roleStyle : MapRole -> Style
 roleStyle MapWall = fgColor (RGB 150 140 120) plain
 roleStyle MapDoor = fgColor (RGB 200 130 60) plain
+roleStyle MapLock = withAttr Bold (fgColor (RGB 150 170 200) plain)
+roleStyle MapFeature = withAttr Bold (fgColor (RGB 120 200 255) plain)
+roleStyle MapTrap = withAttr Bold (fgColor (RGB 230 80 80) plain)
 roleStyle MapFloor = fgColor (RGB 80 80 80) plain
 roleStyle MapPlayer = withAttr Bold (fgColor (RGB 255 220 90) plain)
 

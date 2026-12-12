@@ -146,3 +146,33 @@ gainXp amount c g = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
 export
 rest : Character -> Character
 rest c = if alive c then { hp := c.maxHp, sp := maxSp c } c else c
+
+||| The living member who lacks the most HP; `Nothing` if nobody is hurt.
+export
+mostWounded : List Character -> Maybe Nat
+mostWounded cs = go 0 Nothing 0 cs
+  where
+    go : Nat -> Maybe Nat -> Int -> List Character -> Maybe Nat
+    go _ best _ [] = best
+    go i best lack (c :: rest) =
+      let l = c.maxHp - c.hp
+      in if alive c && l > lack then go (S i) (Just i) l rest else go (S i) best lack rest
+
+||| The first living thief, who spots traps and disarms chests.
+export
+livingThief : List Character -> Maybe Nat
+livingThief cs = go 0 cs
+  where
+    go : Nat -> List Character -> Maybe Nat
+    go _ [] = Nothing
+    go i (c :: rest) = if alive c && c.cls == Thief then Just i else go (S i) rest
+
+||| Take `dmg` HP from member `i`; returns the new party and whether the
+||| member fell.
+export
+hurt : Nat -> Int -> List Character -> (List Character, Bool)
+hurt i dmg cs =
+  case memberAt i cs of
+    Nothing => (cs, False)
+    Just c => let hp' = max 0 (c.hp - dmg)
+              in (updateAt i ({ hp := hp' }) cs, c.hp > 0 && hp' == 0)

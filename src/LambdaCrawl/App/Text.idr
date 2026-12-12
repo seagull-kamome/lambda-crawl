@@ -2,6 +2,7 @@
 module LambdaCrawl.App.Text
 
 import LambdaCrawl.Core.Combat
+import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
@@ -15,6 +16,20 @@ monsterName Slime = "スライム"
 monsterName GiantRat = "大ネズミ"
 monsterName Kobold = "コボルド"
 monsterName Skeleton = "骸骨兵"
+monsterName Bat = "大コウモリ"
+monsterName Zombie = "屍人"
+monsterName Ogre = "オーガ"
+
+export
+itemName : Item -> String
+itemName Potion = "回復薬"
+itemName IronKey = "鉄の鍵"
+itemName Orb = "古の宝珠"
+
+||| Floor 0 is the first floor below ground.
+export
+floorName : Nat -> String
+floorName f = "地下" ++ show (S f) ++ "階"
 
 export
 className : Class -> String
@@ -49,6 +64,25 @@ noteText (LevelUp a l) = a ++ "は Lv" ++ show l ++ " になった！"
 noteText Wiped = "パーティは全滅した…"
 noteText Rested = "入口で休み、傷を癒した。"
 noteText NoRestHere = "ここでは休めない。入口へ戻ろう。"
+noteText Unlocked = "鉄の鍵で扉を開けた。"
+noteText LockedDoor = "鍵が掛かっている。"
+noteText (TrapAvoided a) = a ++ "が罠に気づいて避けた。"
+noteText TrapSprung = "罠だ！"
+noteText (TrapHurt a d) = a ++ "に " ++ show d ++ " の傷"
+noteText (Disarmed a) = a ++ "が宝箱の罠を外した。"
+noteText (NeedleHurt a d) = "毒針が" ++ a ++ "に " ++ show d
+noteText (FoundGold n) = show n ++ " G を見つけた。"
+noteText (FoundItem i) = itemName i ++ "を手に入れた！"
+noteText NothingHere = "何もない。"
+noteText (Descended f) = floorName f ++ "へ下りた。"
+noteText (Climbed f) = floorName f ++ "へ上った。"
+noteText AtEntrance = "地上への出口だ。r で休める。"
+noteText (UsedPotion a d) = "回復薬で" ++ a ++ "が " ++ show d ++ " 回復"
+noteText NoPotion = "回復薬がない。"
+noteText NoNeed = "傷ついた仲間はいない。"
+noteText (Revived a) = a ++ "が生き返った！"
+noteText (CannotAfford a n) = a ++ "の蘇生には " ++ show n ++ " G 要る。"
+noteText Triumphed = "古の宝珠を持ち帰った！ 探索成功！"
 
 export
 dirName : Dir -> String
@@ -59,8 +93,18 @@ dirName West = "西"
 
 export
 exploreGuide : String
-exploreGuide = "w/s 前後  a/d 旋回  q/e 横移動  r 休息(入口)  Esc 終了"
+exploreGuide = "w/s 前後 a/d 旋回 q/e 横 Enter 調べる u 薬 r 休む Esc 終了"
 
 export
 defeatGuide : String
 defeatGuide = "n 最初から  Esc 終了"
+
+||| The inventory in a few cells: counts of potions and keys, and the orb.
+export
+inventoryText : List Item -> String
+inventoryText items =
+  let potions = length (filter (== Potion) items)
+      keys = length (filter (== IronKey) items)
+  in (if potions > 0 then " 薬" ++ show potions else "")
+     ++ (if keys > 0 then " 鍵" else "")
+     ++ (if elem Orb items then " 宝珠" else "")

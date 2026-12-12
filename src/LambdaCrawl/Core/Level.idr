@@ -8,13 +8,18 @@
 ||| to it, and the characters at even columns of even rows are corners.
 |||
 |||     +-+-+
-|||     |.D.|      '|' and '-' are walls, 'D' a door, ' ' an opening.
+|||     |.D.|      '|' and '-' are walls, 'D' a door, 'L' a locked door,
+|||                ' ' an opening.
 |||     + +-+
 |||     |. .|
 |||     +-+-+
 |||
+||| A cell is '.', or '<' and '>' for stairs up and down, '$' for a chest and
+||| '^' for a trap.
+|||
 ||| Neighbouring cells share the character of their common edge, so the
-||| two sides of a wall can never disagree.
+||| two sides of a wall can never disagree.  Opening a lock or a chest rewrites
+||| the grid, so both sides see the change.
 module LambdaCrawl.Core.Level
 
 import Data.List
@@ -23,13 +28,14 @@ import LambdaCrawl.Core.Geometry
 %default total
 
 public export
-data Edge = Open | Wall | Door
+data Edge = Open | Wall | Door | Locked
 
 public export
 Eq Edge where
   Open == Open = True
   Wall == Wall = True
   Door == Door = True
+  Locked == Locked = True
   _ == _ = False
 
 public export
@@ -37,6 +43,7 @@ Show Edge where
   show Open = "Open"
   show Wall = "Wall"
   show Door = "Door"
+  show Locked = "Locked"
 
 public export
 record Level where
@@ -74,6 +81,7 @@ inside lv p =
 edgeOf : Char -> Edge
 edgeOf ' ' = Open
 edgeOf 'D' = Door
+edgeOf 'L' = Locked
 edgeOf _ = Wall
 
 ||| The edge of cell `p` on side `d`.  Everything outside the level is
@@ -98,3 +106,69 @@ parseLevel name rows@(first :: _) =
         else if cols < 3 || not (isOdd cols) || length rows < 3 || not (isOdd (length rows))
           then Left (name ++ ": needs an odd number (at least 3) of rows and columns")
           else Right (MkLevel name (half cols) (half (length rows)) (map unpack rows))
+
+||| What lies on a cell.
+public export
+data Feature = Plain | UpStairs | DownStairs | Chest | Trap
+
+public export
+Eq Feature where
+  Plain == Plain = True
+  UpStairs == UpStairs = True
+  DownStairs == DownStairs = True
+  Chest == Chest = True
+  Trap == Trap = True
+  _ == _ = False
+
+public export
+Show Feature where
+  show Plain = "Plain"
+  show UpStairs = "UpStairs"
+  show DownStairs = "DownStairs"
+  show Chest = "Chest"
+  show Trap = "Trap"
+
+featureOf : Char -> Feature
+featureOf '<' = UpStairs
+featureOf '>' = DownStairs
+featureOf '$' = Chest
+featureOf '^' = Trap
+featureOf _ = Plain
+
+export
+featureAt : Level -> Pos -> Feature
+featureAt lv p =
+  if inside lv p then maybe Plain featureOf (charAt lv (2 * p.x + 1) (2 * p.y + 1)) else Plain
+
+setNth : Nat -> (a -> a) -> List a -> List a
+setNth _ _ [] = []
+setNth Z f (x :: xs) = f x :: xs
+setNth (S k) f (x :: xs) = x :: setNth k f xs
+
+setChar : Int -> Int -> Char -> Level -> Level
+setChar gx gy c lv =
+  if gx < 0 || gy < 0 then lv
+  else { grid $= setNth (cast gy) (setNth (cast gx) (const c)) } lv
+
+||| Turn a locked edge into an ordinary door, seen from both sides.
+export
+unlock : Pos -> Dir -> Level -> Level
+unlock p d lv =
+  let (dx, dy) = vec d
+  in if edgeAt lv p d == Locked then setChar (2 * p.x + 1 + dx) (2 * p.y + 1 + dy) 'D' lv else lv
+
+||| Make a cell plain, e.g. after its chest is opened.
+export
+clearCell : Pos -> Level -> Level
+clearCell p lv = if inside lv p then setChar (2 * p.x + 1) (2 * p.y + 1) '.' lv else lv
+
+||| Every cell with this feature, row by row.
+export
+findAll : Feature -> Level -> List Pos
+findAll f lv =
+  [ MkPos x y | y <- map cast (range lv.height), x <- map cast (range lv.width)
+              , featureAt lv (MkPos x y) == f ]
+  where
+    range : Nat -> List Nat
+    range Z = []
+    range (S k) = range k ++ [k]

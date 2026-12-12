@@ -87,6 +87,66 @@ skeleton =
   , "................"
   ]
 
+bat : List String
+bat =
+  [ "................"
+  , "................"
+  , "................"
+  , "................"
+  , "................"
+  , "V..............V"
+  , "VV....v..v....VV"
+  , "VVV...vvvv...VVV"
+  , "VVVV.vvvvvv.VVVV"
+  , "VVVVVvrvvrvVVVVV"
+  , ".VVVVvvvvvvVVVV."
+  , "..VV.vvwwvv.VV.."
+  , "...V..vvvv..V..."
+  , "......v..v......"
+  , "................"
+  , "................"
+  ]
+
+zombie : List String
+zombie =
+  [ "................"
+  , "......zzzz......"
+  , ".....zzzzzz....."
+  , ".....zkzzkz....."
+  , ".....zzzzzz....."
+  , "......zkkz......"
+  , ".......zz......."
+  , "..zzzccccccc...."
+  , ".zz.zccccccc...."
+  , "zz...ccccccczzz."
+  , ".....ccc.ccc...."
+  , ".....cc...cc...."
+  , ".....zz...cc...."
+  , ".....zz...zz...."
+  , "....zzz...zzz..."
+  , "................"
+  ]
+
+ogre : List String
+ogre =
+  [ "....oooooo......"
+  , "...oooooooo....."
+  , "...okooooko....y"
+  , "...oooooooo...yy"
+  , "....owwwwo....yy"
+  , ".....oooo.....yy"
+  , "..oooooooooooyy."
+  , ".oooooooooooooo."
+  , "oo.oooooooooo..."
+  , "oo.oooooooooo..."
+  , "...bbbbbbbbbb..."
+  , "...bbbbbbbbbb..."
+  , "....ooo..ooo...."
+  , "....ooo..ooo...."
+  , "...oooo..oooo..."
+  , "................"
+  ]
+
 export
 sprite : MonsterKind -> List (List Char)
 sprite k = map unpack (rows k)
@@ -96,6 +156,9 @@ sprite k = map unpack (rows k)
     rows GiantRat = giantRat
     rows Kobold = kobold
     rows Skeleton = skeleton
+    rows Bat = bat
+    rows Zombie = zombie
+    rows Ogre = ogre
 
 nth : Nat -> List a -> Maybe a
 nth _ [] = Nothing
