@@ -443,6 +443,14 @@ trained i l sp = { party $= updateAt i ({ level := l, sp := sp }) }
 spellRound : List Order -> Game -> Game
 spellRound os g = foldl (\acc, o => step (Give o) acc) (fighting (MkBattle Skeleton [99, 99] [] 1 []) g) os
 
+isFoeHit : Note -> Bool
+isFoeHit (FoeHit _ _ _) = True
+isFoeHit _ = False
+
+isFoeHurt : Note -> Bool
+isFoeHurt (FoeHurt _ _) = True
+isFoeHurt _ = False
+
 wardsOf : Game -> List (Nat, Int)
 wardsOf g = maybe [] (.wards) (inBattle g)
 
@@ -457,10 +465,23 @@ spellTests =
       (ordersOf (spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) start))
   , check "iron skin wards one member" [(0, 4)]
       (wardsOf (spellRound (replicate 5 Parry ++ [Cast IronSkin (Just 0)]) (trained 5 2 3 start)))
-  , check "wards do not stack; the larger wins" (4, 2)
-      (let g = spellRound [Parry, Parry, Cast Prayer Nothing, Parry, Parry, Cast IronSkin (Just 0)]
-                          (trained 2 2 3 (trained 5 2 3 start))
-       in (wardOf (wardsOf g) 0, wardOf (wardsOf g) 1))
+  , check "a stronger ward replaces a weaker one" (Just 4)
+      (let b = MkBattle Skeleton [99, 99] [] 1 [(0, 2)]
+           g = foldl (\acc, o => step (Give o) acc) (fighting b (trained 5 2 3 start)) (replicate 5 Parry ++ [Cast IronSkin (Just 0)])
+       in map (\b' => wardOf b'.wards 0) (inBattle g))
+  , check "a weaker ward does not lower a stronger one" (Just 4, Just 2)
+      (let b = MkBattle Skeleton [99, 99] [] 1 [(0, 4)]
+           g = foldl (\acc, o => step (Give o) acc) (fighting b (trained 2 2 3 start)) [Parry, Parry, Cast Prayer Nothing, Parry, Parry, Parry]
+       in (map (\b' => wardOf b'.wards 0) (inBattle g), map (\b' => wardOf b'.wards 1) (inBattle g)))
+  , check "wards turn monster blows aside" True
+      (all (\s => let b = MkBattle Ogre [99] [] 1 [(0, 40), (1, 40), (2, 40)]
+                      g = foldl (\acc, o => step (Give o) acc) (fighting b ({ rng := fromSeed s } start)) (replicate 6 Parry)
+                  in not (any isFoeHit g.notes)) seeds)
+  , check "thunder rolls for each foe" True
+      (any (\s => let g = spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) ({ rng := fromSeed s } (trained 5 3 4 start))
+                  in case filter isFoeHurt g.notes of
+                       [a, b] => a /= b
+                       _ => False) seeds)
   , check "wards last into the next round" (Just 4)
       (let g = spellRound (replicate 5 Parry ++ [Cast IronSkin (Just 0)]) (trained 5 2 3 start)
        in map (\_ => wardOf (wardsOf (foldl (\acc, o => step (Give o) acc) g (replicate 6 Parry))) 0) (inBattle g))
@@ -472,10 +493,14 @@ spellTests =
        in (g.notes, map (.sp) (memberAt 2 g.party)))
   , check "no fire bolt outside battle" [CannotCast "ネロ" FireBolt]
       (step (CastOutside 5 FireBolt Nothing) start).notes
-  , check "the great heal reaches every living member" True
-      (let g0 = { party $= map ({ hp := 1 }) } (trained 2 4 5 start)
+  , check "the great heal reaches every living member and skips the dead" (True, Just 0)
+      (let g0 = { party $= kill 0 . map ({ hp := 1 }) } (trained 2 4 5 start)
            g = step (CastOutside 2 GreatHeal Nothing) g0
-       in all (\c => c.hp > 1) g.party)
+       in (all (\c => c.hp > 1) (drop 1 g.party), map (.hp) (memberAt 0 g.party)))
+  , check "the cloak is not for sale" False (elem (Gear Cloak) shopStock)
+  , check "the new chests hold the cloak and the sword" (True, True)
+      (( elem (Gear Cloak) (step Interact ({ party $= map ({ hp := 99, maxHp := 99 }) } (onFloor 1 (MkPos 9 5) North))).inventory
+       , elem (Gear Sword) (step Interact (onFloor 2 (MkPos 9 9) North)).inventory ))
   ]
 
 menuTests : List Result
@@ -494,6 +519,9 @@ menuTests =
       (pick (fighting (MkBattle Slime [5] [] 1 []) start) (SpellMenu 5) 0)
   , check "a spell without the SP stays in the list" (Nothing, SpellMenu 5)
       (pick (fighting (MkBattle Slime [5] [] 1 []) (trained 5 1 0 start)) (SpellMenu 5) 0)
+  , check "a dead caster cannot be chosen" (Nothing, CasterMenu) (pick ({ party $= kill 2 } start) CasterMenu 2)
+  , check "a dead target cannot be chosen" (Nothing, SpellTarget 2 Heal) (pick ({ party $= kill 0 } start) (SpellTarget 2 Heal) 0)
+  , check "a number past the party cannot be chosen" (Nothing, SpellTarget 2 Heal) (pick start (SpellTarget 2 Heal) 6)
   , check "backspace from a target goes back to the spells" (SpellMenu 2) (back start (SpellTarget 2 Heal))
   , check "backspace from the spells in battle closes" NoMenu
       (back (fighting (MkBattle Slime [5] [] 1 []) start) (SpellMenu 5))

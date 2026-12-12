@@ -88,7 +88,7 @@ pick g (ItemTarget Potion) n = (Just (PotionOn n), ItemMenu)
 pick g (ItemTarget (Gear k)) n = (Just (Equip k n), ItemMenu)
 pick g (ItemTarget _) _ = (Nothing, ItemMenu)
 pick g CasterMenu n =
-  if null (spellsFor g n) then (Nothing, CasterMenu) else (Nothing, SpellMenu n)
+  if not (maybe False alive (memberAt n g.party)) || null (spellsFor g n) then (Nothing, CasterMenu) else (Nothing, SpellMenu n)
 pick g (SpellMenu i) n =
   case memberAt n (spellsFor g i) of
     Nothing => (Nothing, SpellMenu i)
@@ -96,7 +96,10 @@ pick g (SpellMenu i) n =
               if aim s == OneAlly
                  then (Nothing, SpellTarget i s)
                  else (Just (castCommand g i s Nothing), NoMenu)
-pick g (SpellTarget i s) n = (Just (castCommand g i s (Just n)), NoMenu)
+pick g (SpellTarget i s) n =
+  if maybe False alive (memberAt n g.party)
+     then (Just (castCommand g i s (Just n)), NoMenu)
+     else (Nothing, SpellTarget i s)
 
 ||| One step back, as Backspace does.
 export
