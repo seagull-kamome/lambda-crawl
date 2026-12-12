@@ -343,9 +343,17 @@ exploreTests =
   , check "an opened lock is a door from both sides" (Door, Door)
       (let g = step Forward ({ inventory := [IronKey] } (onFloor 1 (MkPos 0 7) South))
        in (edgeAt (currentLevel g) (MkPos 0 8) North, edgeAt (currentLevel g) (MkPos 0 7) South))
-  , check "an opened lock stays open on another floor visit" Door
-      (let g = step Interact (step Interact (step Forward ({ inventory := [IronKey] } (onFloor 1 (MkPos 0 7) South))))
-       in edgeAt (maybe emptyLevel id (memberAt 1 g.floors)) (MkPos 0 7) South)
+  , check "an opened lock stays open after going up and back down" (1, Door)
+      (let g1 = step Forward ({ inventory := [IronKey] } (onFloor 1 (MkPos 0 7) South))
+           g2 = step Interact (step Interact ({ pos := MkPos 9 0 } g1))
+       in (g2.floor, edgeAt (currentLevel g2) (MkPos 0 7) South))
+  , check "the stairs record the new floor's cell as visited" True
+      (elem (1, MkPos 9 0) (step Interact (onFloor 0 (MkPos 9 0) North)).visited)
+  , check "a known trap shows only on its own floor" (False, True)
+      (let base = { floor := 2, pos := MkPos 4 5, visited := [(2, MkPos 4 5), (2, MkPos 4 6)] } start
+           traps : Game -> Bool
+           traps g = any (\(_, _, _, r) => case r of { MapTrap => True; _ => False }) (automap g)
+       in (traps ({ known := [(0, MkPos 4 6)] } base), traps ({ known := [(2, MkPos 4 6)] } base)))
   , check "B2's copy of the entrance cell is not a rest stop" [NoRestHere] (step Rest (onFloor 1 (MkPos 0 8) North)).notes
   , check "encounters happen on B2's copy of the entrance cell" "Fighting"
       (isMode (step Forward ({ inventory := [IronKey], encounterRate := 1 } (onFloor 1 (MkPos 0 7) South))))
@@ -355,9 +363,12 @@ exploreTests =
   , check "a trapped chest hurts the opener without a thief" True
       (let g = step Interact ({ party $= noThief } (at (MkPos 8 5) North))
        in g.gold == 30 && any (\n => case n of { NeedleHurt _ _ => True; _ => False }) g.notes)
-  , check "a trap hurts everyone without a thief" (True, True)
-      (let g = step Forward ({ party $= noThief } (at (MkPos 6 7) East))
-       in (elem TrapSprung g.notes, elem (0, MkPos 7 7) g.known))
+  , check "a trap hurts every living member by 1 to 6 without a thief" (True, True, True)
+      (let g0 = { party $= noThief } (at (MkPos 6 7) East)
+           g = step Forward g0
+           lost = zipWith (\a, b => a.hp - b.hp) g0.party g.party
+           ok = zipWith (\c, l => if alive c then l >= 1 && l <= 6 else l == 0) g0.party lost
+       in (elem TrapSprung g.notes, elem (0, MkPos 7 7) g.known, all id ok))
   , check "a trap can wipe the party" ("Defeated", True)
       (let g = step Forward ({ party := weakParty } (at (MkPos 6 7) East))
        in (isMode g, take 1 g.notes == [Wiped]))
@@ -373,6 +384,10 @@ exploreTests =
        in (maybe 1 (.hp) (memberAt 0 g.party), elem (CannotAfford "アルド" 50) g.notes))
   , check "bringing the orb to the entrance wins" "Triumph"
       (isMode (step Forward ({ inventory := [Orb] } (at (MkPos 0 7) South))))
+  , check "restart keeps the generator and the encounter rate" True
+      (let g0 = { encounterRate := 7, mode := Defeated, rng := fromSeed 99 } start
+           g = step Restart g0
+       in g.rng == g0.rng && g.encounterRate == 7)
   , check "restart restores the floors" Chest
       (let g = step Restart ({ mode := Defeated } (step Interact (at (MkPos 3 2) North)))
        in featureAt (currentLevel g) (MkPos 3 2))
