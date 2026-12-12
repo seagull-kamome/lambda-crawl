@@ -97,7 +97,7 @@ add x xs = if elem x xs then xs else x :: xs
 
 export
 emptyLevel : Level
-emptyLevel = MkLevel "" 0 0 []
+emptyLevel = MkLevel "" 0 0 [] rock
 
 export
 currentLevel : Game -> Level

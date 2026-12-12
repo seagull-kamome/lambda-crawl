@@ -24,6 +24,7 @@ module LambdaCrawl.Core.Level
 
 import Data.List
 import LambdaCrawl.Core.Geometry
+import public LambdaCrawl.Core.Terrain
 
 %default total
 
@@ -52,6 +53,8 @@ record Level where
   width : Nat
   height : Nat
   grid : List (List Char)
+  ||| Not part of the grid, and never saved.
+  look : Look
 
 nth : Nat -> List a -> Maybe a
 nth _ [] = Nothing
@@ -105,7 +108,7 @@ parseLevel name rows@(first :: _) =
         then Left (name ++ ": rows differ in length")
         else if cols < 3 || not (isOdd cols) || length rows < 3 || not (isOdd (length rows))
           then Left (name ++ ": needs an odd number (at least 3) of rows and columns")
-          else Right (MkLevel name (half cols) (half (length rows)) (map unpack rows))
+          else Right (MkLevel name (half cols) (half (length rows)) (map unpack rows) rock)
 
 ||| What lies on a cell.
 public export
@@ -172,3 +175,34 @@ findAll f lv =
     range : Nat -> List Nat
     range Z = []
     range (S k) = range k ++ [k]
+
+cellAt : List (List Cell) -> Pos -> Maybe Cell
+cellAt cells p = if p.x < 0 || p.y < 0 then Nothing else nth (cast p.y) cells >>= nth (cast p.x)
+
+||| The ground of cell `p`.
+export
+groundAt : Level -> Pos -> Ground
+groundAt lv p =
+  case lv.look of
+    Indoor g _ => g
+    Outdoor cells => case cellAt cells p of
+                       Just (Walk g) => g
+                       _ => Meadow
+
+||| What a wall on side `d` of cell `p` is made of: outdoors, the terrain
+||| of the cell beyond it, mountains beyond the edge of the world.
+export
+barrierAt : Level -> Pos -> Dir -> Barrier
+barrierAt lv p d =
+  case lv.look of
+    Indoor _ b => b
+    Outdoor cells => case cellAt cells (offset d p) of
+                       Just (Block b) => b
+                       Just (Walk _) => Hedge
+                       Nothing => Mountain
+
+export
+isOutdoor : Level -> Bool
+isOutdoor lv = case lv.look of
+  Outdoor _ => True
+  _ => False

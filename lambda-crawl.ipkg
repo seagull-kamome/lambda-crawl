@@ -6,6 +6,7 @@ sourcedir  = "src"
 opts       = "--total"
 depends    = contrib, rc2base, termui
 modules    = LambdaCrawl.Core.Geometry,
+             LambdaCrawl.Core.Terrain,
              LambdaCrawl.Core.Rng,
              LambdaCrawl.Core.Class,
              LambdaCrawl.Core.Spell,
@@ -15,6 +16,7 @@ modules    = LambdaCrawl.Core.Geometry,
              LambdaCrawl.Core.Party,
              LambdaCrawl.Core.Combat,
              LambdaCrawl.Core.Level,
+             LambdaCrawl.Core.World,
              LambdaCrawl.Core.Dungeon,
              LambdaCrawl.Core.Maps,
              LambdaCrawl.Core.Game,

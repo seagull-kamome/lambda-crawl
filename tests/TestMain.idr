@@ -22,6 +22,7 @@ import LambdaCrawl.App.Text
 import LambdaCrawl.App.Menu
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Spell
+import LambdaCrawl.Core.World
 import LambdaCrawl.Render.Theme
 import TermUI.Style
 import LambdaCrawl.Core.Save
@@ -46,7 +47,7 @@ check n e a = MkResult n (e == a) ("expected " ++ show e ++ ", got " ++ show a)
 level : Level
 level = case parseLevel "floor1" floor1 of
           Right lv => lv
-          Left _ => MkLevel "broken" 0 0 []
+          Left _ => MkLevel "broken" 0 0 [] rock
 
 dun : Dungeon
 dun = case dungeon of
@@ -105,21 +106,21 @@ moveTests =
 viewTests : List Result
 viewTests =
   [ check "bands facing north"
-      [ MkBand Open Wall Open Wall Wall
-      , MkBand Wall Wall Open Wall Wall
-      , MkBand Open Wall Open Wall Open
-      , MkBand Open Wall Wall Wall Wall ]
+      [ rockBand Open Wall Open Wall Wall
+      , rockBand Wall Wall Open Wall Wall
+      , rockBand Open Wall Open Wall Open
+      , rockBand Open Wall Wall Wall Wall ]
       (viewBands viewDepth level (MkPos 0 8) North)
   , check "bands facing east"
-      [ MkBand Open Open Wall Open Wall
-      , MkBand Open Wall Wall Open Wall
-      , MkBand Open Wall Wall Open Wall
-      , MkBand Open Wall Wall Open Wall ]
+      [ rockBand Open Open Wall Open Wall
+      , rockBand Open Wall Wall Open Wall
+      , rockBand Open Wall Wall Open Wall
+      , rockBand Open Wall Wall Open Wall ]
       (viewBands viewDepth level (MkPos 0 8) East)
   , check "view size" (cast viewH, replicate (cast viewH) (cast viewW))
           (length (asciiView []), map length (asciiView []))
   , check "picture is left-right symmetric in a closed corridor"
-          True (let p = asciiView (replicate 4 (MkBand Open Wall Wall Wall Wall))
+          True (let p = asciiView (replicate 4 (rockBand Open Wall Wall Wall Wall))
                 in map (pack . reverse . unpack) p == p)
   , check "automap marks the player" [(14, 5, '^')]
           (map (\(x, y, c, _) => (x, y, c)) (filter isPlayer (automap start)))
@@ -619,6 +620,34 @@ goldenOn lv file p d pic = do
       in MkResult ("golden " ++ file) (lines s == actual)
                   ("picture differs; actual:\n" ++ unlines actual)
 
+||| A small world with every kind of outdoor terrain.
+testWorld : Level
+testWorld =
+  case parseWorld "test-world"
+         [ "MMMMMMMMM"
+         , "M,,T.~=~M"
+         , "MT,T.~=~M"
+         , "MT,T.~=~M"
+         , "M.,..~=~M"
+         , "Mhh....AM"
+         , "M:A:.::AM"
+         , "MMMMMMMMM" ] of
+    Right lv => lv
+    Left _ => MkLevel "broken" 0 0 [] rock
+
+worldTests : List Result
+worldTests =
+  [ check "the test world parses" (9, 8) (testWorld.width, testWorld.height)
+  , check "a blocked cell is walled in" (Wall, Wall) (edgeAt testWorld (MkPos 2 3) East, edgeAt testWorld (MkPos 4 3) West)
+  , check "walkable cells are open to each other" Open (edgeAt testWorld (MkPos 2 4) North)
+  , check "the edge of the world is a wall" Wall (edgeAt testWorld (MkPos 1 1) North)
+  , check "ground and barriers come from the terrain" (ForestPath, Trees, DeepWater, Mountain)
+      (groundAt testWorld (MkPos 2 4), barrierAt testWorld (MkPos 2 3) East, barrierAt testWorld (MkPos 6 4) East, barrierAt testWorld (MkPos 4 1) North)
+  , check "indoors the look is rock" (StoneFloor, StoneWall) (groundAt level (MkPos 0 8), barrierAt level (MkPos 0 8) West)
+  , check "an unknown terrain is refused" True (isLeft (parseWorld "bad" ["MQM"]))
+  , check "the town is found" [MkPos 1 0] (cellsOf 'H' [".H."])
+  ]
+
 goldenWith : String -> Pos -> Dir -> Maybe (List (List Char)) -> IO Result
 goldenWith file = goldenOn level file
 
@@ -630,8 +659,13 @@ main = do
     , goldenWith "door-east" (MkPos 2 2) East Nothing 
     , goldenWith "door-through-left-opening" (MkPos 2 3) East Nothing 
     , goldenWith "battle-slime" (MkPos 0 8) North (Just (sprite Slime)) 
-    , goldenOn (floorAt 1) "lock-b2" (MkPos 0 6) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ goldens
+    , goldenOn (floorAt 1) "lock-b2" (MkPos 0 6) South Nothing 
+    , goldenOn testWorld "out-forest" (MkPos 2 4) North Nothing
+    , goldenOn testWorld "out-water" (MkPos 6 4) North Nothing
+    , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
+    , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
+    , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ worldTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

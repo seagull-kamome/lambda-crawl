@@ -5,6 +5,7 @@
 ||| terminals without TrueColor.
 module LambdaCrawl.Render.Theme
 
+import LambdaCrawl.Core.Terrain
 import LambdaCrawl.Render.Raster
 import TermUI.Style
 
@@ -31,14 +32,91 @@ wall _ LockPanel = (98, 104, 118)
 wall True Face = (176, 166, 146)
 wall False Face = (134, 126, 110)
 
+||| Outdoors the light falls off more gently.
+lightOut : Nat -> Int
+lightOut 0 = 100
+lightOut 1 = 86
+lightOut 2 = 74
+lightOut 3 = 64
+lightOut _ = 56
+
+||| A cheap, fixed speckle in 0..7 for pixel (x, y).
+speckle : Int -> Int -> Int
+speckle x y = (x * 37 + y * 91 + (x * y) `mod` 13) `mod` 8
+
+shade : Int -> (Int, Int, Int) -> (Int, Int, Int)
+shade pct (r, g, b) = ((r * pct) `div` 100, (g * pct) `div` 100, (b * pct) `div` 100)
+
+||| The colour of a patch of ground at pixel (x, y).
+groundRGB : Ground -> Int -> Int -> (Int, Int, Int)
+groundRGB StoneFloor _ _ = (96, 80, 62)
+groundRGB SandstoneFloor x y = if x `mod` 6 == 0 || y `mod` 4 == 0 then (118, 94, 62) else (150, 120, 80)
+groundRGB Meadow x y = case speckle x y of
+  0 => (112, 180, 80)
+  1 => (52, 108, 44)
+  _ => (72, 142, 60)
+groundRGB ForestPath x y = case speckle x y of
+  0 => (58, 98, 44)
+  1 => (70, 60, 38)
+  _ => (92, 80, 52)
+groundRGB Boardwalk x y = if x `mod` 5 == 0 then (70, 50, 30) else (138, 102, 64)
+groundRGB Sand x y = if (y + x `div` 6) `mod` 3 == 0 then (182, 156, 100) else (208, 184, 124)
+
+||| The colour of a wall face at pixel (x, y), before shading.
+barrierRGB : Barrier -> Int -> Int -> (Int, Int, Int)
+barrierRGB StoneWall _ _ = (176, 166, 146)
+barrierRGB SandstoneWall x y =
+  if y `mod` 3 == 0 || (x + 3 * ((y `div` 3) `mod` 2)) `mod` 6 == 0 then (140, 108, 68) else (198, 162, 106)
+barrierRGB Hedge x y = if speckle x y < 2 then (84, 152, 62) else (46, 104, 42)
+barrierRGB Trees x y =
+  if y < 19
+     then case speckle x y of
+            0 => (70, 140, 56)
+            1 => (24, 68, 28)
+            _ => (40, 102, 40)
+     else if x `mod` 5 < 2 then (96, 64, 36) else (28, 58, 28)
+barrierRGB DeepWater x y = if (x + 2 * y) `mod` 7 == 0 then (120, 168, 224) else (36, 78, 150)
+barrierRGB Dune _ y = if y `mod` 4 == 0 then (160, 120, 72) else (192, 152, 94)
+barrierRGB Mountain x y =
+  if y < 12 && speckle x y > 1 then (222, 224, 232)
+  else if speckle x y == 0 then (132, 122, 114) else (106, 98, 92)
+
+indoor : Barrier -> Bool
+indoor StoneWall = True
+indoor SandstoneWall = True
+indoor _ = False
+
+indoorGround : Ground -> Bool
+indoorGround StoneFloor = True
+indoorGround SandstoneFloor = True
+indoorGround _ = False
+
+lit : Bool -> Nat -> Int
+lit True d = light d
+lit False d = lightOut d
+
+||| The rock dungeon keeps its own wall colours, panels and rims.
+wallRGB : Bool -> Barrier -> Part -> Int -> Int -> (Int, Int, Int)
+wallRGB facing StoneWall p _ _ = wall facing p
+wallRGB _ _ DoorPanel _ _ = (150, 96, 48)
+wallRGB _ _ LockPanel _ _ = (98, 104, 118)
+wallRGB facing k Rim x y = shade (if indoor k then 55 else 85) (barrierRGB k x y)
+wallRGB facing k Face x y = if facing then barrierRGB k x y else shade 80 (barrierRGB k x y)
+
+||| The sky, lighter towards the horizon.
+skyRGB : Int -> (Int, Int, Int)
+skyRGB y = (70 + 4 * y, 118 + 4 * y, 200 + 2 * y)
+
+||| The colour of the surface at pixel (x, y) of the view.
 export
-surfaceColor : Surface -> Color
-surfaceColor (Ceil d) = scaled (light d) (40, 42, 58)
-surfaceColor (Floor d) = scaled (light d) (96, 80, 62)
-surfaceColor (Front d p) = scaled (light d) (wall True p)
-surfaceColor (Side d p) = scaled (light d) (wall False p)
-surfaceColor Void = RGB 0 0 0
-surfaceColor (Paint c) = paint c
+surfaceColorAt : Int -> Int -> Surface -> Color
+surfaceColorAt _ _ (Ceil d) = scaled (light d) (40, 42, 58)
+surfaceColorAt _ y Sky = scaled 100 (skyRGB y)
+surfaceColorAt x y (Floor d g) = scaled (lit (indoorGround g) d) (groundRGB g x y)
+surfaceColorAt x y (Front d k p) = scaled (lit (indoor k) d) (wallRGB True k p x y)
+surfaceColorAt x y (Side d k p) = scaled (lit (indoor k) d) (wallRGB False k p x y)
+surfaceColorAt _ _ Void = RGB 0 0 0
+surfaceColorAt _ _ (Paint c) = paint c
   where
     paint : Char -> Color
     paint 'g' = RGB 90 200 100

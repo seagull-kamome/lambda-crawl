@@ -24,7 +24,7 @@ drawView cm c g =
       bands = viewBands viewDepth (currentLevel g) g.pos g.facing
   in for_ (indexed (pairRows (pixelRowsWith bands pic))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
-      putCell c (cast x) (cast y) '▀' (adaptStyle cm (MkStyle (surfaceColor top) (surfaceColor bottom) 0 0))
+      putCell c (cast x) (cast y) '▀' (adaptStyle cm (MkStyle (surfaceColorAt x (2 * y) top) (surfaceColorAt x (2 * y + 1) bottom) 0 0))
 
 roleStyle : MapRole -> Style
 roleStyle MapWall = fgColor (RGB 150 140 120) plain

@@ -58,13 +58,15 @@ Eq Part where
   LockPanel == LockPanel = True
   _ == _ = False
 
-||| A surface and the band it belongs to (0 = nearest).
+||| A surface and the band it belongs to (0 = nearest).  Walls carry the
+||| barrier they are made of, floors their ground.
 public export
 data Surface
   = Ceil Nat
-  | Floor Nat
-  | Front Nat Part  -- a wall facing the party
-  | Side Nat Part   -- a wall along the line of sight
+  | Sky
+  | Floor Nat Ground
+  | Front Nat Barrier Part  -- a wall facing the party
+  | Side Nat Barrier Part   -- a wall along the line of sight
   | Void            -- beyond the last band
   | Paint Char      -- a monster picture; the palette is in `Render.Theme`
 
@@ -78,8 +80,19 @@ panel : Edge -> Part
 panel Locked = LockPanel
 panel _ = DoorPanel
 
-ceilOrFloor : Nat -> Int -> Surface
-ceilOrFloor d y = if y < viewH `div` 2 then Ceil d else Floor d
+horizon : Int
+horizon = viewH `div` 2
+
+||| What is overhead in band `d`: the ceiling, or the sky outdoors.
+overhead : Band -> Nat -> Surface
+overhead b d = if b.outdoor then Sky else Ceil d
+
+ceilOrFloor : Band -> Nat -> Int -> Surface
+ceilOrFloor b d y = if y < horizon then overhead b d else Floor d b.ground
+
+||| A low barrier, such as deep water, shows only below the horizon.
+wallOr : Band -> Nat -> Barrier -> Int -> Surface -> Surface
+wallOr b d k y s = if low k && y < horizon then overhead b d else s
 
 ||| A pixel of a wall that faces the party and fills `l..r` x `t..b`.
 facingPart : Edge -> (l, t, r, b : Int) -> Int -> Int -> Part
@@ -95,8 +108,9 @@ facingPart e l t r b x y =
 
 ||| A pixel left of rectangle `d + 1`, at column `mx` (the right half is
 ||| mirrored onto the left before it gets here).
-sidePixel : Nat -> (side, farOfNeighbour : Edge) -> (mx, y : Int) -> Surface
-sidePixel d side far mx y =
+sidePixel : Band -> Nat -> (side, farOfNeighbour : Edge) -> (sideWall, farWall : Barrier)
+            -> (mx, y : Int) -> Surface
+sidePixel b d side far sk fk mx y =
   let x0 = boundX d
       x1 = boundX (S d)
       y0 = boundY d
@@ -104,43 +118,46 @@ sidePixel d side far mx y =
   in case side of
        Open =>
          if far /= Open && y >= y1 && y <= viewH - 1 - y1
-            then Front d (facingPart far (x1 - (viewW - 2 * x1)) y1 (x1 - 1) (viewH - 1 - y1) mx y)
-            else ceilOrFloor d y
+            then wallOr b d fk y (Front d fk (facingPart far (x1 - (viewW - 2 * x1)) y1 (x1 - 1) (viewH - 1 - y1) mx y))
+            else ceilOrFloor b d y
        _ =>
          let top = y0 + ((mx - x0) * (y1 - y0)) `div` (x1 - x0)
              bot = viewH - 1 - top
              bw = x1 - x0
          in if y < top || y > bot
-               then ceilOrFloor d y
-               else if y == top || y == bot || mx == x0 || mx == x1 - 1
-                 then Side d Rim
+               then ceilOrFloor b d y
+               else wallOr b d sk y $
+                 if y == top || y == bot || mx == x0 || mx == x1 - 1
+                 then Side d sk Rim
                  else if isDoor side && mx >= x0 + bw `div` 4
                          && mx <= x1 - 1 - bw `div` 4
                          && y >= top + (bot - top) `div` 4
-                   then Side d (panel side)
-                   else Side d Face
+                   then Side d sk (panel side)
+                   else Side d sk Face
 
 ||| The surface at pixel (x, y).
 export
 surfaceAt : List Band -> Int -> Int -> Surface
-surfaceAt bands x y = go 0 bands
+surfaceAt bands x y = go 0 Nothing bands
   where
-    go : Nat -> List Band -> Surface
-    go _ [] = Void
-    go d (b :: rest) =
+    ||| Beyond the last band: darkness indoors, the horizon outdoors.
+    go : Nat -> Maybe Band -> List Band -> Surface
+    go d (Just b) [] = if b.outdoor then ceilOrFloor b d y else Void
+    go _ Nothing [] = Void
+    go d _ (b :: rest) =
       let x1 = boundX (S d)
           y1 = boundY (S d)
           r1 = viewW - 1 - x1
           b1 = viewH - 1 - y1
       in if x >= x1 && x <= r1 && y >= y1 && y <= b1
             then case b.front of
-                   Open => go (S d) rest
-                   e => Front d (facingPart e x1 y1 r1 b1 x y)
+                   Open => go (S d) (Just b) rest
+                   e => wallOr b d b.frontWall y (Front d b.frontWall (facingPart e x1 y1 r1 b1 x y))
             else if x < x1
-              then sidePixel d b.left b.leftFront x y
+              then sidePixel b d b.left b.leftFront b.leftWall b.leftFrontWall x y
               else if x > r1
-                then sidePixel d b.right b.rightFront (viewW - 1 - x) y
-                else ceilOrFloor d y
+                then sidePixel b d b.right b.rightFront b.rightWall b.rightFrontWall (viewW - 1 - x) y
+                else ceilOrFloor b d y
 
 natsBelow : Nat -> List Nat
 natsBelow Z = []
@@ -182,19 +199,40 @@ pairRows : List (List a) -> List (List (a, a))
 pairRows (t :: b :: rest) = zip t b :: pairRows rest
 pairRows _ = []
 
-||| One character per surface, for tests and debugging.
+||| The letter of a wall face, facing the party or along the sides.
+wallChar : Bool -> Barrier -> Char
+wallChar f StoneWall = if f then '#' else '='
+wallChar f SandstoneWall = if f then 'S' else 's'
+wallChar f Hedge = if f then 'H' else 'h'
+wallChar f Trees = if f then 'T' else 't'
+wallChar f DeepWater = if f then 'W' else 'w'
+wallChar f Dune = if f then 'A' else 'a'
+wallChar f Mountain = if f then 'M' else 'm'
+
+||| One character per surface, for tests and debugging.  The rock dungeon
+||| keeps its old characters; other terrain gets a letter of its own,
+||| upper case facing the party and lower case along the sides.
 export
 surfaceChar : Surface -> Char
 surfaceChar (Ceil _) = ' '
-surfaceChar (Floor _) = '.'
-surfaceChar (Front _ Face) = '#'
-surfaceChar (Side _ Face) = '='
-surfaceChar (Front _ Rim) = '+'
-surfaceChar (Side _ Rim) = '+'
-surfaceChar (Front _ DoorPanel) = 'D'
-surfaceChar (Side _ DoorPanel) = 'D'
-surfaceChar (Front _ LockPanel) = 'L'
-surfaceChar (Side _ LockPanel) = 'L'
+surfaceChar Sky = '\''
+surfaceChar (Floor _ g) = groundChar g
+  where
+    groundChar : Ground -> Char
+    groundChar StoneFloor = '.'
+    groundChar SandstoneFloor = '_'
+    groundChar Meadow = '"'
+    groundChar ForestPath = ';'
+    groundChar Boardwalk = 'b'
+    groundChar Sand = ':'
+surfaceChar (Front _ k Face) = wallChar True k
+surfaceChar (Side _ k Face) = wallChar False k
+surfaceChar (Front _ _ Rim) = '+'
+surfaceChar (Side _ _ Rim) = '+'
+surfaceChar (Front _ _ DoorPanel) = 'D'
+surfaceChar (Side _ _ DoorPanel) = 'D'
+surfaceChar (Front _ _ LockPanel) = 'L'
+surfaceChar (Side _ _ LockPanel) = 'L'
 surfaceChar Void = ' '
 surfaceChar (Paint c) = c
 
