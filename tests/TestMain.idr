@@ -10,6 +10,9 @@ import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Maps
 import LambdaCrawl.Core.View
+import LambdaCrawl.Core.Party
+import LambdaCrawl.Core.Rng
+import LambdaCrawl.Core.Note
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
 import System
@@ -119,6 +122,41 @@ layoutTests =
   [ check "every cell of floor1 is reachable" (level.width * level.height)
           (length (reachable level (fst floor1Start))) ]
 
+||| `n` draws of `f`, threading the generator.
+draws : Nat -> (Rng -> (a, Rng)) -> Rng -> List a
+draws Z _ _ = []
+draws (S k) f g = let (v, g') = f g in v :: draws k f g'
+
+rngTests : List Result
+rngTests =
+  [ check "same seed, same numbers" (draws 5 next64 (fromSeed 42)) (draws 5 next64 (fromSeed 42))
+  , check "different seeds differ" False (draws 5 next64 (fromSeed 1) == draws 5 next64 (fromSeed 2))
+  , check "uniform stays in range" True (all (< 6) (draws 500 (uniform 6) (fromSeed 7)))
+  , check "uniform reaches both ends" True
+      (let vs = draws 500 (uniform 6) (fromSeed 7) in elem 0 vs && elem 5 vs)
+  , check "uniform 0 is 0" [0, 0, 0] (draws 3 (uniform 0) (fromSeed 7))
+  , check "2d4+1 stays in 3..9" True
+      (all (\v => v >= 3 && v <= 9) (draws 500 (roll (MkDice 2 4 1)) (fromSeed 9)))
+  ]
+
+kill : Nat -> List Character -> List Character
+kill i = updateAt i ({ hp := 0 })
+
+partyTests : List Result
+partyTests =
+  [ check "front row is the first three" [0, 1, 2] (frontRow startingParty)
+  , check "front row skips the dead" [0, 2, 3] (frontRow (kill 1 startingParty))
+  , check "casters start with SP" [0, 0, 2, 0, 2, 2] (map (.sp) startingParty)
+  , check "no level below the threshold" 1
+      (let (c, _, _) = gainXp 59 (MkCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in c.level)
+  , check "several levels at once" (4, [LevelUp "a" 2, LevelUp "a" 3, LevelUp "a" 4])
+      (let (c, ns, _) = gainXp 300 (MkCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in (c.level, ns))
+  , check "a level raises max HP" True
+      (let (c, _, _) = gainXp 60 (MkCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in c.maxHp > 10)
+  , check "rest does not raise the dead" 0 (rest (MkCharacter "a" Fighter 1 0 10 0 0)).hp
+  , check "rest heals and refills SP" (8, 2) (let c = rest (MkCharacter "a" Priest 1 1 8 0 0) in (c.hp, c.sp))
+  ]
+
 golden : String -> Pos -> Dir -> IO Result
 golden file p d = do
   let path = "tests/golden/" ++ file ++ ".txt"
@@ -137,7 +175,7 @@ main = do
     , golden "start-east" (MkPos 0 8) East
     , golden "door-east" (MkPos 2 2) East 
     , golden "door-through-left-opening" (MkPos 2 3) East ]
-  let results = levelTests ++ layoutTests ++ moveTests ++ viewTests ++ goldens
+  let results = levelTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ viewTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

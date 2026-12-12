@@ -1,0 +1,148 @@
+||| The party: classes, characters, experience and levels.
+module LambdaCrawl.Core.Party
+
+import Data.List
+import LambdaCrawl.Core.Note
+import LambdaCrawl.Core.Rng
+
+%default total
+
+public export
+data Class = Fighter | Thief | Priest | Mage
+
+public export
+Eq Class where
+  Fighter == Fighter = True
+  Thief == Thief = True
+  Priest == Priest = True
+  Mage == Mage = True
+  _ == _ = False
+
+public export
+record Character where
+  constructor MkCharacter
+  name : String
+  cls : Class
+  level : Nat
+  hp : Int
+  maxHp : Int
+  sp : Nat
+  xp : Nat
+
+public export
+alive : Character -> Bool
+alive c = c.hp > 0
+
+export
+baseAc : Class -> Int
+baseAc Fighter = 14
+baseAc Thief = 12
+baseAc Priest = 13
+baseAc Mage = 10
+
+export
+toHit : Character -> Int
+toHit c = cast c.level + bonus c.cls
+  where
+    bonus : Class -> Int
+    bonus Fighter = 2
+    bonus Thief = 1
+    bonus Priest = 1
+    bonus Mage = 0
+
+export
+weapon : Class -> Dice
+weapon Fighter = MkDice 1 8 1
+weapon Thief = MkDice 1 6 0
+weapon Priest = MkDice 1 6 0
+weapon Mage = MkDice 1 4 0
+
+export
+hpDie : Class -> Dice
+hpDie Fighter = MkDice 1 10 0
+hpDie Thief = MkDice 1 6 0
+hpDie Priest = MkDice 1 8 0
+hpDie Mage = MkDice 1 4 0
+
+export
+casts : Class -> Bool
+casts Priest = True
+casts Mage = True
+casts _ = False
+
+export
+maxSp : Character -> Nat
+maxSp c = if casts c.cls then S c.level else 0
+
+||| Total experience needed to reach level `n + 1`.
+export
+nextLevelAt : Nat -> Nat
+nextLevelAt 1 = 60
+nextLevelAt 2 = 150
+nextLevelAt 3 = 300
+nextLevelAt 4 = 550
+nextLevelAt 5 = 900
+nextLevelAt n = 900 + 500 * (n `minus` 5)
+
+mkCharacter : String -> Class -> Int -> Character
+mkCharacter n c hp = let ch = MkCharacter n c 1 hp hp 0 0 in { sp := maxSp ch } ch
+
+||| The fixed starting party; the first three stand in front.
+export
+startingParty : List Character
+startingParty =
+  [ mkCharacter "アルド" Fighter 12
+  , mkCharacter "ベルカ" Fighter 11
+  , mkCharacter "ゴウ" Priest 9
+  , mkCharacter "シオン" Thief 7
+  , mkCharacter "ミラ" Priest 8
+  , mkCharacter "ネロ" Mage 5
+  ]
+
+||| Indices of the living members, in party order.
+export
+livingIndices : List Character -> List Nat
+livingIndices = go 0
+  where
+    go : Nat -> List Character -> List Nat
+    go _ [] = []
+    go i (c :: cs) = if alive c then i :: go (S i) cs else go (S i) cs
+
+||| The first three living members: the ones who fight and are fought.
+export
+frontRow : List Character -> List Nat
+frontRow = take 3 . livingIndices
+
+||| Change the member at index `i`.
+export
+updateAt : Nat -> (a -> a) -> List a -> List a
+updateAt _ _ [] = []
+updateAt Z f (x :: xs) = f x :: xs
+updateAt (S k) f (x :: xs) = x :: updateAt k f xs
+
+export
+memberAt : Nat -> List a -> Maybe a
+memberAt _ [] = Nothing
+memberAt Z (x :: _) = Just x
+memberAt (S k) (_ :: xs) = memberAt k xs
+
+||| Add experience and take every level it pays for.  A level is gained at
+||| most once per point of experience, which bounds the loop.
+export
+gainXp : Nat -> Character -> Rng -> (Character, List Note, Rng)
+gainXp amount c g = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
+  where
+    levelUps : Nat -> Character -> List Note -> Rng -> (Character, List Note, Rng)
+    levelUps Z ch ns g = (ch, ns, g)
+    levelUps (S fuel) ch ns g =
+      if ch.xp < nextLevelAt ch.level
+         then (ch, ns, g)
+         else let (gain, g') = roll (hpDie ch.cls) g
+                  ch' = { level $= S, maxHp $= (+ gain), hp $= (+ gain) } ch
+                  ch'' = { sp := maxSp ch' } ch'
+              in levelUps fuel ch'' (ns ++ [LevelUp ch''.name ch''.level]) g'
+
+||| Rest: living members recover all HP and SP; the dead stay dead.
+export
+rest : Character -> Character
+rest c = if alive c then { hp := c.maxHp, sp := maxSp c } c else c
