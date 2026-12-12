@@ -21,6 +21,7 @@ import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
+import LambdaCrawl.Core.Save
 import LambdaCrawl.Core.Spell
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
@@ -36,8 +37,13 @@ import TermUI.Width
 panelW : Int
 panelW = 31
 
+||| Redraw the canvases and, outside battle, save the game.
 redraw : Model -> Cmd Msg
-redraw m = Perform (drawAll m.view m.automap m.game >> pure Redrawn)
+redraw m = Perform $ do
+  drawAll m.view m.automap m.game
+  case m.game.mode of
+    Fighting _ => pure Redrawn
+    _ => either Failed (const Redrawn) <$> writeAtomic m.savePath (saveText m.game)
 
 modeTag : Mode -> Nat
 modeTag Exploring = 0

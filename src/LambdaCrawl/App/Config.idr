@@ -13,6 +13,8 @@ import LambdaCrawl.App.Lang
 import System
 import System.Directory
 import System.File
+import System.Posix.Errno
+import System.Posix.Stdio
 
 %default total
 
@@ -140,3 +142,25 @@ writeSettings path s = do
   Right () <- writeFile path (renderConfig s)
     | Left e => pure (Left (path ++ ": " ++ show e))
   pure (Right ())
+
+export
+saveFile : IO String
+saveFile = appFile "XDG_DATA_HOME" ".local/share" "save"
+
+||| Write through a temporary file, so an interrupted write leaves the old
+||| file whole.
+export
+writeAtomic : (path, contents : String) -> IO (Either String ())
+writeAtomic path contents = do
+  makeParents path
+  let tmp = path ++ ".tmp"
+  Right () <- writeFile tmp contents
+    | Left e => pure (Left (tmp ++ ": " ++ show e))
+  Right () <- rename tmp path
+    | Left e => pure (Left (path ++ ": " ++ show e))
+  pure (Right ())
+
+||| The text of a file, or Nothing if there is none to read.
+export covering
+readText : String -> IO (Maybe String)
+readText path = either (const Nothing) Just <$> readFile path

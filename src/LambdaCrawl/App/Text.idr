@@ -57,6 +57,7 @@ record Catalog where
   optionsTitle : String
   languageLabel : String
   langName : String
+  saveUnreadable : String
   writeFailed : String -> String
   noTerminal : String -> String
 
@@ -100,6 +101,7 @@ en = MkCatalog
   En.optionsTitle
   En.languageLabel
   En.langName
+  En.saveUnreadable
   En.writeFailed
   En.noTerminal
 
@@ -143,6 +145,7 @@ ja = MkCatalog
   Ja.optionsTitle
   Ja.languageLabel
   Ja.langName
+  Ja.saveUnreadable
   Ja.writeFailed
   Ja.noTerminal
 

@@ -11,6 +11,7 @@ import LambdaCrawl.App.Text
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Game
 import LambdaCrawl.Core.Maps
+import LambdaCrawl.Core.Save
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
 import System
@@ -29,6 +30,12 @@ pickSeed Nothing = do
   now <- clockTime UTC
   pure (cast (seconds now * 1000000000 + nanoseconds now))
 
+||| The saved game if there is one that reads, else `fresh`; and an alert
+||| when a save was there but broken.
+resume : Catalog -> Dungeon -> (fresh : Game) -> Maybe String -> (Game, Maybe String)
+resume t d fresh Nothing = (fresh, Nothing)
+resume t d fresh (Just text) = maybe (fresh, Just t.saveUnreadable) (\g => (g, Nothing)) (loadText d text)
+
 main : IO ()
 main = do
   args <- getArgs
@@ -42,11 +49,14 @@ main = do
   case dungeon of
     Left err => putStrLn err
     Right d => do
-      let g = newGame d t.partyNames seed
+      sp <- saveFile
+      saved <- if opts.fresh then pure Nothing else readText sp
+      let fresh = newGame d t.partyNames seed
+          (g, alert) = resume t d fresh saved
       v <- newCanvas (cast viewW) (cast (viewH `div` 2))
       m <- newCanvas (cast mapCols) (cast mapRows)
       drawAll v m g
-      r <- runProgram (program (MkModel g v m NoMenu t settings cfg Nothing))
+      r <- runProgram (program (MkModel g v m NoMenu t settings cfg sp alert))
       case r of
         Left e => putStrLn (t.noTerminal (show e))
         Right _ => putStrLn t.farewell

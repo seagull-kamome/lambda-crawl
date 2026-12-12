@@ -238,3 +238,7 @@ noTerminal e = "端末を開けませんでした: " ++ e
 export
 langName : String
 langName = "日本語"
+
+export
+saveUnreadable : String
+saveUnreadable = "セーブを読めなかったので、最初から始めます。"

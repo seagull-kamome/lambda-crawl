@@ -63,9 +63,11 @@ smoke() {
   shift 2
   rm -f "$log"
   [ -n "${KEEP_XDG:-}" ] || rm -rf build/xdg
+  local seedopt="--seed $seed"
+  [ "$seed" = - ] && seedopt=""
   { sleep 1; for keys in "$@"; do printf '%s' "$keys"; sleep 0.3; done; printf '\003'; } \
     | LC_ALL="${SMOKE_LOCALE:-C.UTF-8}" timeout 15 \
-        script -qfec "stty cols 80 rows 24; ./build/exec/lambda-crawl --seed $seed ${SMOKE_ARGS:-}" "$log" >/dev/null
+        script -qfec "stty cols 80 rows 24; ./build/exec/lambda-crawl $seedopt ${SMOKE_ARGS:-}" "$log" >/dev/null
 }
 fail=0
 expect() {
@@ -112,4 +114,14 @@ if grep -q '^lang = ja$' build/xdg/config/lambda-crawl/config 2>/dev/null; then
 else echo "FAIL: the language is written to the config" >&2; fail=1; fi
 KEEP_XDG=1 smoke "$olog" 1 w
 expect "$olog" '地下1階' "the config is read at start"
+# A step is saved; the next run without a seed resumes there.  A broken
+# save is reported and a new game begins.
+rlog=build/smoke-resume.typescript
+SMOKE_ARGS="--lang ja" smoke "$rlog" 1 w
+KEEP_XDG=1 SMOKE_ARGS="--lang ja" smoke "$rlog" -
+expect "$rlog" '0,7' "the next run resumes from the save"
+echo broken > build/xdg/data/lambda-crawl/save
+KEEP_XDG=1 SMOKE_ARGS="--lang ja" smoke "$rlog" -
+expect "$rlog" 'セーブを読めなかった' "a broken save is reported"
+expect "$rlog" '0,8' "and a new game begins"
 exit "$fail"

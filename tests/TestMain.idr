@@ -4,6 +4,7 @@ module TestMain
 
 import Data.Either
 import Data.List
+import Data.Maybe
 import Data.String
 import LambdaCrawl.Core.Game
 import LambdaCrawl.Core.Geometry
@@ -21,6 +22,7 @@ import LambdaCrawl.App.Text
 import LambdaCrawl.App.Menu
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Spell
+import LambdaCrawl.Core.Save
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Render.Sprite
 import LambdaCrawl.Render.Automap
@@ -551,6 +553,39 @@ configTests =
   , check "each catalogue speaks its language" ("You bump into a wall.", "壁にぶつかった。") (en.noteText Bumped, ja.noteText Bumped)
   ]
 
+||| A game with something of every kind a save keeps.
+rich : Game
+rich =
+  { floors $= updateAt 1 (unlock (MkPos 0 7) South) . updateAt 0 (clearCell (MkPos 3 2))
+  , known := [(0, MkPos 7 7), (2, MkPos 4 6)]
+  , visited := [(0, MkPos 0 8), (1, MkPos 9 0), (1, MkPos 2 3)]
+  , inventory := [Potion, Gear Sword, Potion, IronKey]
+  , party $= updateAt 0 ({ wielded := Just Mace, worn := Just Leather, xp := 30, level := 2 }) . kill 3
+  , gold := 77, rng := fromSeed 99, encounterRate := 7, steps := 42
+  , facing := East, floor := 1, pos := MkPos 2 3 } start
+
+||| The save of `rich` with the lines changed by `f`.
+edited : (List String -> List String) -> String
+edited f = unlines (f (lines (saveText rich)))
+
+saveTests : List Result
+saveTests =
+  [ check "a save round-trips" (Just (saveText rich)) (map saveText (loadText dun (saveText rich)))
+  , check "the loaded game keeps the opened lock and chest" (Just (Door, Plain))
+      (map (\g => ( edgeAt (maybe emptyLevel id (memberAt 1 g.floors)) (MkPos 0 7) South
+                   , featureAt (maybe emptyLevel id (memberAt 0 g.floors)) (MkPos 3 2) )) (loadText dun (saveText rich)))
+  , check "the loaded game keeps the generator" (Just True) (map (\g => g.rng == fromSeed 99) (loadText dun (saveText rich)))
+  , check "a wipe is saved as a wipe" (Just True) (map isDefeated (loadText dun (saveText ({ mode := Defeated } rich))))
+  , check "an empty save is refused" True (isNothing (loadText dun ""))
+  , check "another version is refused" True (isNothing (loadText dun (edited (\ls => "lambda-crawl save 2" :: drop 1 ls))))
+  , check "a map of another size is refused" True
+      (isNothing (loadText dun (edited (\ls => take (length ls `minus` 1) ls))))
+  , check "a position off the map is refused" True
+      (isNothing (loadText dun (edited (map (\l => if l == "pos 2 3" then "pos 99 3" else l)))))
+  , check "a broken member is refused" True
+      (isNothing (loadText dun (edited (map (\l => if isPrefixOf "member" l then "member x" else l)))))
+  ]
+
 goldenOn : Level -> String -> Pos -> Dir -> Maybe (List (List Char)) -> IO Result
 goldenOn lv file p d pic = do
   let path = "tests/golden/" ++ file ++ ".txt"
@@ -574,7 +609,7 @@ main = do
     , goldenWith "door-through-left-opening" (MkPos 2 3) East Nothing 
     , goldenWith "battle-slime" (MkPos 0 8) North (Just (sprite Slime)) 
     , goldenOn (floorAt 1) "lock-b2" (MkPos 0 6) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

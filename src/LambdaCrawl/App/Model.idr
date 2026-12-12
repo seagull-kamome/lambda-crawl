@@ -33,5 +33,6 @@ record Model where
   text : Catalog
   settings : Settings
   configPath : String
+  savePath : String
   ||| A problem to show until the next key.
   alert : Maybe String

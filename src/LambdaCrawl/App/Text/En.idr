@@ -238,3 +238,7 @@ noTerminal e = "Could not open the terminal: " ++ e
 export
 langName : String
 langName = "English"
+
+export
+saveUnreadable : String
+saveUnreadable = "The save could not be read; a new game begins."

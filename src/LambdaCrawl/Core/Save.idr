@@ -1,0 +1,195 @@
+||| Saves as text: one item per line, the first line naming the version.
+||| See doc/design.md for what is kept.  A battle in progress is never
+||| saved; the app saves only outside battle.
+module LambdaCrawl.Core.Save
+
+import Data.List
+import Data.List1
+import Data.String
+import LambdaCrawl.Core.Class
+import LambdaCrawl.Core.Dungeon
+import LambdaCrawl.Core.Game
+import LambdaCrawl.Core.Gear
+import LambdaCrawl.Core.Geometry
+import LambdaCrawl.Core.Level
+import LambdaCrawl.Core.Note
+import LambdaCrawl.Core.Party
+import LambdaCrawl.Core.Rng
+
+%default total
+
+export
+header : String
+header = "lambda-crawl save 1"
+
+dirCode : Dir -> String
+dirCode North = "N"
+dirCode East = "E"
+dirCode South = "S"
+dirCode West = "W"
+
+parseDir : String -> Maybe Dir
+parseDir s = find (\d => dirCode d == s) [North, East, South, West]
+
+classCode : Class -> String
+classCode Fighter = "fighter"
+classCode Thief = "thief"
+classCode Priest = "priest"
+classCode Mage = "mage"
+
+parseClass : String -> Maybe Class
+parseClass s = find (\c => classCode c == s) [Fighter, Thief, Priest, Mage]
+
+parseGear : String -> Maybe GearKind
+parseGear s = find (\k => show k == s) [Dagger, Mace, Sword, Leather, ChainMail, Cloak]
+
+itemCode : Item -> String
+itemCode Potion = "potion"
+itemCode IronKey = "key"
+itemCode Orb = "orb"
+itemCode (Gear k) = "gear:" ++ show k
+
+parseItem : String -> Maybe Item
+parseItem "potion" = Just Potion
+parseItem "key" = Just IronKey
+parseItem "orb" = Just Orb
+parseItem s = if isPrefixOf "gear:" s then map Gear (parseGear (pack (drop 5 (unpack s)))) else Nothing
+
+modeCode : Mode -> String
+modeCode Defeated = "defeated"
+modeCode Triumph = "triumph"
+modeCode _ = "exploring"
+
+parseMode : String -> Maybe Mode
+parseMode "exploring" = Just Exploring
+parseMode "defeated" = Just Defeated
+parseMode "triumph" = Just Triumph
+parseMode _ = Nothing
+
+parseNat : String -> Maybe Nat
+parseNat s = parsePositive {a = Integer} s >>= \n => if n >= 0 then Just (cast n) else Nothing
+
+parseInt : String -> Maybe Int
+parseInt s = map cast (parseInteger {a = Integer} s)
+
+parseBits64 : String -> Maybe Bits64
+parseBits64 s =
+  parsePositive {a = Integer} s >>= \n =>
+    if n >= 0 && n < 18446744073709551616 then Just (cast n) else Nothing
+
+cellCode : (Nat, Pos) -> String
+cellCode (f, p) = show f ++ "," ++ show p.x ++ "," ++ show p.y
+
+parseCell : String -> Maybe (Nat, Pos)
+parseCell s =
+  case forget (split (== ',') s) of
+    [f, x, y] => [| MkPair (parseNat f) [| MkPos (parseInt x) (parseInt y) |] |]
+    _ => Nothing
+
+memberCode : Character -> String
+memberCode c =
+  joinBy "|" [ c.name, classCode c.cls, show c.level, show c.hp, show c.maxHp, show c.sp, show c.xp
+             , maybe "-" show c.wielded, maybe "-" show c.worn ]
+
+parseMember : String -> Maybe Character
+parseMember s =
+  case forget (split (== '|') s) of
+    [n, c, l, hp, m, sp, xp, w, a] =>
+      [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
+                     (parseNat sp) (parseNat xp) (gear w) (gear a) |]
+    _ => Nothing
+  where
+    gear : String -> Maybe (Maybe GearKind)
+    gear "-" = Just Nothing
+    gear g = map Just (parseGear g)
+
+numbered : List a -> List (Nat, a)
+numbered = go 0
+  where
+    go : Nat -> List a -> List (Nat, a)
+    go _ [] = []
+    go i (x :: xs) = (i, x) :: go (S i) xs
+
+export
+saveText : Game -> String
+saveText g = unlines $
+  [ header
+  , "floor " ++ show g.floor
+  , "pos " ++ show g.pos.x ++ " " ++ show g.pos.y
+  , "facing " ++ dirCode g.facing
+  , "steps " ++ show g.steps
+  , "gold " ++ show g.gold
+  , "rate " ++ show g.encounterRate
+  , "rng " ++ show g.rng.s0 ++ " " ++ show g.rng.s1
+  , "mode " ++ modeCode g.mode
+  , "visited " ++ unwords (map cellCode g.visited)
+  , "known " ++ unwords (map cellCode g.known)
+  , "items " ++ unwords (map itemCode g.inventory)
+  ] ++ map (("member " ++) . memberCode) g.party
+  ++ concatMap levelLines (numbered g.floors)
+  where
+    levelLines : (Nat, Level) -> List String
+    levelLines (i, l) = ("map " ++ show i) :: map (\r => "row " ++ pack r) l.grid
+
+||| The lines of a save, sorted by kind.
+record Parts where
+  constructor MkParts
+  fields : List (String, String)
+  members : List String
+  ||| The rows of each map, in order.
+  maps : List (List String)
+
+sortLine : Parts -> String -> Parts
+sortLine ps ln =
+  let (k, r) = break (== ' ') ln
+      rest = pack (drop 1 (unpack r))
+  in case k of
+       "member" => { members $= (++ [rest]) } ps
+       "map" => { maps $= (++ [[]]) } ps
+       "row" => { maps $= addRow rest } ps
+       _ => { fields $= (++ [(k, rest)]) } ps
+  where
+    addRow : String -> List (List String) -> List (List String)
+    addRow row [] = []
+    addRow row [m] = [m ++ [row]]
+    addRow row (m :: ms) = m :: addRow row ms
+
+||| Read a save made for this dungeon; Nothing if it is broken or its
+||| maps do not fit the dungeon any more.
+export
+loadText : Dungeon -> String -> Maybe Game
+loadText d text = do
+  (h :: rest) <- Just (lines text)
+    | [] => Nothing
+  if h /= header then Nothing else Just ()
+  let ps = foldl sortLine (MkParts [] [] []) rest
+      field : String -> Maybe String
+      field k = lookup k ps.fields
+  floor <- field "floor" >>= parseNat
+  [x, y] <- map words (field "pos")
+    | _ => Nothing
+  pos <- [| MkPos (parseInt x) (parseInt y) |]
+  facing <- field "facing" >>= parseDir
+  steps <- field "steps" >>= parseNat
+  gold <- field "gold" >>= parseNat
+  rate <- field "rate" >>= parseNat
+  [a, b] <- map words (field "rng")
+    | _ => Nothing
+  rng <- [| MkRng (parseBits64 a) (parseBits64 b) |]
+  mode <- field "mode" >>= parseMode
+  visited <- field "visited" >>= traverse parseCell . words
+  known <- field "known" >>= traverse parseCell . words
+  items <- field "items" >>= traverse parseItem . words
+  party <- traverse parseMember ps.members
+  if null party then Nothing else Just ()
+  if length ps.maps /= length d.floors then Nothing else Just ()
+  floors <- traverse fitLevel (zip ps.maps d.floors)
+  level <- getAt floor floors
+  if inside level pos then Just () else Nothing
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate)
+  where
+    fitLevel : (List String, Level) -> Maybe Level
+    fitLevel (rows, orig) =
+      case parseLevel orig.name rows of
+        Right l => if l.width == orig.width && l.height == orig.height then Just l else Nothing
+        Left _ => Nothing

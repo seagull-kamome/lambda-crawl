@@ -51,7 +51,11 @@ idris2-rc2 --codegen rc2 --build lambda-crawl.ipkg
 - メッセージの既定は英語です。`--lang ja` で日本語になり、ゲーム中に `o` で切り替えると
   `$XDG_CONFIG_HOME/lambda-crawl/config`（既定は `~/.config/lambda-crawl/config`）に
   保存されます。
-- `--seed N` で乱数の種を固定します。
+- 戦闘中でないときに行動するたびに `$XDG_DATA_HOME/lambda-crawl/save`（既定は
+  `~/.local/share/lambda-crawl/save`）へ自動で保存し、次に起動するとその続きから始まります。
+  戦闘中に終了すると、戦闘の直前から再開します。
+- `--new` でセーブを使わずに最初から始めます。最初に行動した時点で古いセーブは上書きされます。
+- `--seed N` で乱数の種を固定します。`--new` と同じく、セーブを使わずに始めます。
 
 ## 操作
 
