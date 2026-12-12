@@ -109,12 +109,13 @@ updateLevel f g = { floors $= updateAt g.floor f } g
 export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
-  let (p, dir) = d.start
-  in MkGame d d.floors 0 p dir 0 [(0, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12
+  let (f, p, dir) = d.start
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12
 
+||| On the town's cell, where the party rests and shops.
 export
-atEntrance : Game -> Bool
-atEntrance g = g.floor == 0 && g.pos == fst g.dungeon.start
+atTown : Game -> Bool
+atTown g = (g.floor, g.pos) == g.dungeon.town
 
 export
 inBattle : Game -> Maybe Battle
@@ -170,10 +171,10 @@ springTrap g =
 ||| After a step: perhaps a group of monsters is waiting.
 maybeEncounter : Game -> Game
 maybeEncounter g =
-  if g.encounterRate == 0 || atEntrance g then g else
+  if g.encounterRate == 0 || atTown g then g else
   let (meet, g1) = chance 1 g.encounterRate g.rng
   in if not meet then { rng := g1 } g else
-     let (k, g2) = pick (floorMonsters g.floor) g1
+     let (k, g2) = pick (monstersOn g.dungeon g.floor) g1
          (b, g3) = startBattle (maybe Slime id k) g2
      in addNotes [Encounter b.kind (length b.foes)] ({ rng := g3, mode := Fighting b } g)
 
@@ -181,7 +182,7 @@ maybeEncounter g =
 ||| battle.
 arrive : Game -> Game
 arrive g =
-  if atEntrance g && has Orb g then addNotes [Triumphed] ({ mode := Triumph } g) else
+  if atTown g && has Orb g then addNotes [Triumphed] ({ mode := Triumph } g) else
   let g' = if featureAt (currentLevel g) g.pos == Trap then springTrap g else g
   in case g'.mode of
        Exploring => maybeEncounter g'
@@ -247,8 +248,8 @@ fight Undo b g = { mode := Fighting (undoOrder b) } g
 fight _ _ g = g
 
 ||| Pay to raise the dead in party order while the gold lasts, then heal.
-restAtEntrance : Game -> Game
-restAtEntrance g =
+restInTown : Game -> Game
+restInTown g =
   let g' : Game = foldl revive g (numbered g.party)
   in addNotes [Rested] ({ party $= map rest } g')
   where
@@ -299,22 +300,18 @@ openChest g =
     takeLoot (Gold n) g = addNotes [FoundGold n] ({ gold $= (+ n) } g)
     takeLoot (Found i) g = addNotes [FoundItem i] ({ inventory $= (++ [i]) } g)
 
-||| Take the stairs to floor `f`, arriving on the same cell.
-changeFloor : Nat -> Note -> Game -> Game
-changeFloor f n g =
-  addNotes [n] ({ floor := f, visited $= add (f, g.pos) } g)
+||| Take the stairs or the entrance on this cell, keeping the facing.
+travel : (Nat, Pos) -> Game -> Game
+travel (f, p) g =
+  addNotes [Entered (placeOf g.dungeon f)] ({ floor := f, pos := p, visited $= add (f, p) } g)
 
 interact : Game -> Game
 interact g =
-  case featureAt (currentLevel g) g.pos of
-    UpStairs => case g.floor of
-                  Z => addNotes [AtEntrance] g
-                  S f => changeFloor f (Climbed f) g
-    DownStairs => if S g.floor < length g.floors
-                     then changeFloor (S g.floor) (Descended (S g.floor)) g
-                     else addNotes [NothingHere] g
-    Chest => openChest g
-    _ => addNotes [NothingHere] g
+  case linkFrom g.dungeon g.floor g.pos of
+    Just to => travel to g
+    Nothing => case featureAt (currentLevel g) g.pos of
+                 Chest => openChest g
+                 _ => addNotes [if atTown g then InTown else NothingHere] g
 
 potionOn : Nat -> Game -> Game
 potionOn i g =
@@ -335,7 +332,7 @@ usePotion g =
 
 buy : Nat -> Game -> Game
 buy n g =
-  if not (atEntrance g) then addNotes [ShopIsAtEntrance] g else
+  if not (atTown g) then addNotes [ShopIsInTown] g else
   case memberAt n shopStock of
     Nothing => g
     Just item =>
@@ -392,12 +389,12 @@ castOutside i s t g =
 explore : Command -> Game -> Game
 explore TurnLeft g = { facing $= turnLeft } g
 explore TurnRight g = { facing $= turnRight } g
-explore Rest g = if atEntrance g then restAtEntrance g else addNotes [NoRestHere] g
+explore Rest g = if atTown g then restInTown g else addNotes [NoRestHere] g
 explore Interact g = interact g
 explore UsePotion g = usePotion g
 explore (PotionOn i) g = potionOn i g
 explore (Buy n) g = buy n g
-explore VisitShop g = if atEntrance g then g else addNotes [ShopIsAtEntrance] g
+explore VisitShop g = if atTown g then g else addNotes [ShopIsInTown] g
 explore (Equip k i) g = equip k i g
 explore (CastOutside i s t) g = castOutside i s t g
 explore c g = maybe g (\d => move d g) (moveDir c g.facing)

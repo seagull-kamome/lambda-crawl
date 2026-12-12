@@ -51,10 +51,3 @@ stats Skeleton = MkMonsterStats (MkDice 2 8 0) 13 4 (MkDice 1 8 0) 2 1 2 25 12
 stats Bat = MkMonsterStats (MkDice 1 8 0) 13 3 (MkDice 1 4 0) 7 2 5 14 1
 stats Zombie = MkMonsterStats (MkDice 3 6 0) 10 3 (MkDice 1 8 0) 0 1 4 22 6
 stats Ogre = MkMonsterStats (MkDice 4 8 0) 13 5 (MkDice 2 6 0) 2 1 2 60 40
-
-||| The monsters met on each floor (0 = the first).
-export
-floorMonsters : Nat -> List MonsterKind
-floorMonsters 0 = [Slime, GiantRat, Kobold, Skeleton]
-floorMonsters 1 = [Kobold, Skeleton, Bat, Zombie]
-floorMonsters _ = [Skeleton, Bat, Zombie, Ogre]

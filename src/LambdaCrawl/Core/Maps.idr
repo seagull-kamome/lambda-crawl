@@ -1,13 +1,18 @@
-||| The hand-made dungeon: three floors and the contents of their chests.
+||| The hand-made world: the outside, the Old Labyrinth (three floors) and
+||| the Sand Temple (two floors), with the contents of their chests.
 |||
-||| The down stairs of a floor and the up stairs of the floor below are at
-||| the same cell, and the up stairs of the first floor are the entrance.
+||| Inside a dungeon, the down stairs of a floor and the up stairs of the
+||| floor below are at the same cell; the up stairs of the first floor lead
+||| out to the entrance on the world map.
 module LambdaCrawl.Core.Maps
 
+import Data.List
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Level
+import LambdaCrawl.Core.Monster
+import LambdaCrawl.Core.World
 
 %default total
 
@@ -104,9 +109,104 @@ chestTable =
   , (2, MkPos 9 9, MkChest (Found (Gear Sword)) False)
   ]
 
+
+||| The outside world; see `Core.World` for the characters.
+export
+world : List String
+world =
+  [ "MMMMMMMMMMMMMMMMMMMM"
+  , "MTTTTTTTTTT~~~~~~~~M"
+  , "MT,,,T,,1TT~=====~~M"
+  , "MT,T,T,TTTT~=~~~=~~M"
+  , "MT,T,,,T,,T~=~~~===M"
+  , "MT,TTT,,,T,~=~~~~~=M"
+  , "MT,,,,,T,,,~=====~=M"
+  , "MTTTTT,TTT.~=~~~~~=M"
+  , "Mh.....,.....=.....M"
+  , "Mh..H.....hh.......M"
+  , "M::::::..:::::::A::M"
+  , "M:AA:::A:::AA::2:A:M"
+  , "M::A:::::A:::::::::M"
+  , "MMMMMMMMMMMMMMMMMMMM"
+  ]
+
+||| The Sand Temple, first floor; `<` leads out to the desert.
+export
+temple1 : List String
+temple1 =
+  [ "+-+-+-+-+-+-+"
+  , "|. . .|. . >|"
+  , "+ +-+ + +-+ +"
+  , "|. ^|. . .|.|"
+  , "+ + +-+-+ + +"
+  , "|.|. . .|. .|"
+  , "+ +-+ + + +-+"
+  , "|. . .|$|. .|"
+  , "+-+ + + +-+ +"
+  , "|. .|. . . .|"
+  , "+ +-+-+-+ + +"
+  , "|< . . . .|.|"
+  , "+-+-+-+-+-+-+"
+  ]
+
+export
+temple2 : List String
+temple2 =
+  [ "+-+-+-+-+-+-+"
+  , "|. . . . .|<|"
+  , "+ +-+-+-+ + +"
+  , "|.|. . .|. .|"
+  , "+ + +-+ + +-+"
+  , "|.|.|$ .|. .|"
+  , "+ + +-+ + + +"
+  , "|. .|. . .|.|"
+  , "+-+ + +-+ + +"
+  , "|. . .|^ . .|"
+  , "+ +-+-+ +-+ +"
+  , "|$ . . . . .|"
+  , "+-+-+-+-+-+-+"
+  ]
+
+||| The numbers of the maps.
 public export
-startAt : (Pos, Dir)
-startAt = (MkPos 0 8, North)
+labyrinthB1, worldMap, templeB1 : Nat
+labyrinthB1 = 0
+worldMap = 3
+templeB1 = 4
+
+export
+templeChests : List (Nat, Pos, ChestSpec)
+templeChests =
+  [ (4, MkPos 3 3, MkChest (Gold 80) False)
+  , (5, MkPos 2 2, MkChest (Found Potion) False)
+  , (5, MkPos 0 5, MkChest (Found (Gear Cloak)) True)
+  ]
+
+||| Both ways of each link.
+both : (Nat, Pos) -> (Nat, Pos) -> List ((Nat, Pos), (Nat, Pos))
+both a b = [(a, b), (b, a)]
+
+||| The stairs between floor `f` and `f + 1` of a dungeon: each down stair
+||| of `f` with the up stair on the same cell of `f + 1`.
+stairs : List Level -> Nat -> List ((Nat, Pos), (Nat, Pos))
+stairs floors f =
+  case (getAt f floors, getAt (S f) floors) of
+    (Just upper, Just lower) =>
+      concatMap (\p => if elem p (findAll UpStairs lower) then both (f, p) (S f, p) else [])
+                (findAll DownStairs upper)
+    _ => []
+
+||| The one cell of `c` on the world map.
+worldCell : Char -> Either String Pos
+worldCell c = case cellsOf c world of
+  [p] => Right p
+  _ => Left ("world: needs exactly one " ++ pack [c])
+
+||| The one up stair of a floor.
+upStair : String -> Level -> Either String Pos
+upStair name lv = case findAll UpStairs lv of
+  [p] => Right p
+  _ => Left (name ++ ": needs exactly one up stair")
 
 export
 dungeon : Either String Dungeon
@@ -114,4 +214,22 @@ dungeon = do
   f1 <- parseLevel "B1" floor1
   f2 <- parseLevel "B2" floor2
   f3 <- parseLevel "B3" floor3
-  pure (MkDungeon [f1, f2, f3] chestTable startAt)
+  w <- parseWorld "world" world
+  t1 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "T1" temple1)
+  t2 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "T2" temple2)
+  town <- worldCell 'H'
+  gate1 <- worldCell '1'
+  gate2 <- worldCell '2'
+  in1 <- upStair "B1" f1
+  in2 <- upStair "T1" t1
+  let floors = [f1, f2, f3, w, t1, t2]
+      links = both (worldMap, gate1) (labyrinthB1, in1) ++ both (worldMap, gate2) (templeB1, in2)
+              ++ stairs floors 0 ++ stairs floors 1 ++ stairs floors 4
+  pure (MkDungeon floors (chestTable ++ templeChests) (worldMap, town, North) (worldMap, town) links
+          [Depth Labyrinth 0, Depth Labyrinth 1, Depth Labyrinth 2, Overworld, Depth Temple 0, Depth Temple 1]
+          [ [Slime, GiantRat, Kobold, Skeleton]
+          , [Kobold, Skeleton, Bat, Zombie]
+          , [Skeleton, Bat, Zombie, Ogre]
+          , [Slime, GiantRat, Bat, Kobold]
+          , [Kobold, Skeleton, Bat, Zombie]
+          , [Skeleton, Zombie, Ogre] ])

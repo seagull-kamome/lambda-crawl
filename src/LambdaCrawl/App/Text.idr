@@ -24,7 +24,7 @@ record Catalog where
   monsterName : MonsterKind -> String
   gearName : GearKind -> String
   itemName : Item -> String
-  floorName : Nat -> String
+  placeName : Place -> String
   className : Class -> String
   spellName : Spell -> String
   orderName : Order -> String
@@ -42,7 +42,7 @@ record Catalog where
   targetTitle : Spell -> String
   noSpells : String
   defeatGuide : String
-  place : Nat -> Int -> Int -> String
+  place : Place -> Int -> Int -> String
   heading : Dir -> Nat -> String
   dead : String
   battleTitle : MonsterKind -> Nat -> Nat -> String
@@ -70,7 +70,7 @@ en = MkCatalog
   En.monsterName
   En.gearName
   En.itemName
-  En.floorName
+  En.placeName
   En.className
   En.spellName
   En.orderName
@@ -116,7 +116,7 @@ ja = MkCatalog
   Ja.monsterName
   Ja.gearName
   Ja.itemName
-  Ja.floorName
+  Ja.placeName
   Ja.className
   Ja.spellName
   Ja.orderName

@@ -40,10 +40,15 @@ itemName IronKey = "Iron Key"
 itemName Orb = "Ancient Orb"
 itemName (Gear k) = gearName k
 
-||| Floor 0 is the first floor below ground.
 export
-floorName : Nat -> String
-floorName f = "B" ++ show (S f)
+siteName : Site -> String
+siteName Labyrinth = "Old Labyrinth"
+siteName Temple = "Sand Temple"
+
+export
+placeName : Place -> String
+placeName Overworld = "The Wilds"
+placeName (Depth s n) = siteName s ++ " B" ++ show (S n)
 
 export
 className : Class -> String
@@ -90,8 +95,8 @@ noteText NoEscape = "No escape!"
 noteText (Victory x g) = "Victory! XP " ++ show x ++ " Gold " ++ show g
 noteText (LevelUp a l) = a ++ " reaches Lv" ++ show l ++ "!"
 noteText Wiped = "The party is wiped out..."
-noteText Rested = "You rest at the entrance."
-noteText NoRestHere = "No rest here. Go back to the entrance."
+noteText Rested = "You rest at the inn."
+noteText NoRestHere = "No rest here. Go back to the town."
 noteText Unlocked = "The iron key opens the door."
 noteText LockedDoor = "The door is locked."
 noteText (TrapAvoided a) = a ++ " spots a trap and avoids it."
@@ -102,9 +107,8 @@ noteText (NeedleHurt a d) = "A needle hits " ++ a ++ " for " ++ show d
 noteText (FoundGold n) = "Found " ++ show n ++ " G."
 noteText (FoundItem i) = "Found " ++ itemName i ++ "!"
 noteText NothingHere = "Nothing here."
-noteText (Descended f) = "Down to " ++ floorName f ++ "."
-noteText (Climbed f) = "Up to " ++ floorName f ++ "."
-noteText AtEntrance = "The way out. Press r to rest."
+noteText (Entered p) = "You enter " ++ placeName p ++ "."
+noteText InTown = "The town. r to rest, b for the shop."
 noteText (UsedPotion a d) = "A potion heals " ++ a ++ " " ++ show d
 noteText NoPotion = "No potions."
 noteText NoNeed = "Nobody is hurt."
@@ -113,7 +117,7 @@ noteText (CannotAfford a n) = "Reviving " ++ a ++ " costs " ++ show n ++ " G."
 noteText Triumphed = "You brought back the Ancient Orb! Victory!"
 noteText (Bought i) = "Bought " ++ itemName i ++ "."
 noteText (TooPoor n) = "Not enough gold (" ++ show n ++ " G)."
-noteText ShopIsAtEntrance = "The shop is at the entrance."
+noteText ShopIsInTown = "The shop is in the town."
 noteText (Equipped a k) = a ++ " equips " ++ gearName k ++ "."
 noteText (CannotEquip a k) = a ++ " cannot use " ++ gearName k ++ "."
 
@@ -179,8 +183,8 @@ inventoryText items =
      ++ (if elem Orb items then " Orb" else "")
 
 export
-place : Nat -> Int -> Int -> String
-place f x y = floorName f ++ "  Pos " ++ show x ++ "," ++ show y
+place : Place -> Int -> Int -> String
+place f x y = placeName f ++ "  Pos " ++ show x ++ "," ++ show y
 
 export
 heading : Dir -> Nat -> String

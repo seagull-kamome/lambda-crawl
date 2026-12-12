@@ -20,7 +20,7 @@ import LambdaCrawl.Core.Rng
 
 export
 header : String
-header = "lambda-crawl save 1"
+header = "lambda-crawl save 2"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -191,5 +191,6 @@ loadText d text = do
     fitLevel : (List String, Level) -> Maybe Level
     fitLevel (rows, orig) =
       case parseLevel orig.name rows of
-        Right l => if l.width == orig.width && l.height == orig.height then Just l else Nothing
+        Right l => if l.width == orig.width && l.height == orig.height
+                      then Just ({ look := orig.look } l) else Nothing
         Left _ => Nothing

@@ -85,7 +85,7 @@ update' Redrawn m = (m, NoCmd)
 update' Exit m = (m, Quit)
 update' (Failed e) m = ({ alert := Just (m.text.writeFailed e) } m, NoCmd)
 update' (Open ShopMenu) m =
-  if atEntrance m.game then ({ menu := ShopMenu } m, NoCmd) else act VisitShop m
+  if atTown m.game then ({ menu := ShopMenu } m, NoCmd) else act VisitShop m
 update' (Open menu) m = ({ menu := menu } m, NoCmd)
 update' Close m = ({ menu := NoMenu } m, NoCmd)
 update' Back m = ({ menu $= back m.game } m, NoCmd)
@@ -141,7 +141,7 @@ parameters (t : Catalog, cm : ColorMode)
 
   status : Game -> List String
   status g =
-    [ t.place g.floor g.pos.x g.pos.y
+    [ t.place (placeOf g.dungeon g.floor) g.pos.x g.pos.y
     , t.heading g.facing g.steps
     , show g.gold ++ " G" ++ t.inventoryText g.inventory
     ]

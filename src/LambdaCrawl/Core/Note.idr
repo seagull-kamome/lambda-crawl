@@ -45,9 +45,8 @@ data Note
   | FoundGold Nat
   | FoundItem Item
   | NothingHere
-  | Descended Nat                    -- now on this floor (0 = first)
-  | Climbed Nat
-  | AtEntrance
+  | Entered Place                    -- by stairs or an entrance
+  | InTown
   | UsedPotion String Int
   | NoPotion
   | NoNeed
@@ -56,7 +55,7 @@ data Note
   | Triumphed
   | Bought Item
   | TooPoor Nat                       -- the price
-  | ShopIsAtEntrance
+  | ShopIsInTown
   | Equipped String GearKind
   | CannotEquip String GearKind
 
@@ -96,9 +95,8 @@ Show Note where
   show (FoundGold n) = "FoundGold " ++ show n
   show (FoundItem i) = "FoundItem " ++ show i
   show NothingHere = "NothingHere"
-  show (Descended f) = "Descended " ++ show f
-  show (Climbed f) = "Climbed " ++ show f
-  show AtEntrance = "AtEntrance"
+  show (Entered p) = "Entered " ++ show p
+  show InTown = "InTown"
   show (UsedPotion a d) = "UsedPotion " ++ a ++ " " ++ show d
   show NoPotion = "NoPotion"
   show NoNeed = "NoNeed"
@@ -107,7 +105,7 @@ Show Note where
   show Triumphed = "Triumphed"
   show (Bought i) = "Bought " ++ show i
   show (TooPoor n) = "TooPoor " ++ show n
-  show ShopIsAtEntrance = "ShopIsAtEntrance"
+  show ShopIsInTown = "ShopIsInTown"
   show (Equipped a k) = "Equipped " ++ a ++ " " ++ show k
   show (CannotEquip a k) = "CannotEquip " ++ a ++ " " ++ show k
 

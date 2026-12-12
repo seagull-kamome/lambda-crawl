@@ -40,10 +40,15 @@ itemName IronKey = "鉄の鍵"
 itemName Orb = "古の宝珠"
 itemName (Gear k) = gearName k
 
-||| Floor 0 is the first floor below ground.
 export
-floorName : Nat -> String
-floorName f = "地下" ++ show (S f) ++ "階"
+siteName : Site -> String
+siteName Labyrinth = "古の迷宮"
+siteName Temple = "砂の神殿"
+
+export
+placeName : Place -> String
+placeName Overworld = "地上"
+placeName (Depth s n) = siteName s ++ " 地下" ++ show (S n) ++ "階"
 
 export
 className : Class -> String
@@ -90,8 +95,8 @@ noteText NoEscape = "逃げられなかった！"
 noteText (Victory x g) = "勝利！ 経験 " ++ show x ++ " 金 " ++ show g
 noteText (LevelUp a l) = a ++ "は Lv" ++ show l ++ " になった！"
 noteText Wiped = "パーティは全滅した…"
-noteText Rested = "入口で休み、傷を癒した。"
-noteText NoRestHere = "ここでは休めない。入口へ戻ろう。"
+noteText Rested = "宿で休み、傷を癒した。"
+noteText NoRestHere = "ここでは休めない。町へ戻ろう。"
 noteText Unlocked = "鉄の鍵で扉を開けた。"
 noteText LockedDoor = "鍵が掛かっている。"
 noteText (TrapAvoided a) = a ++ "が罠に気づいて避けた。"
@@ -102,9 +107,8 @@ noteText (NeedleHurt a d) = "毒針が" ++ a ++ "に " ++ show d
 noteText (FoundGold n) = show n ++ " G を見つけた。"
 noteText (FoundItem i) = itemName i ++ "を手に入れた！"
 noteText NothingHere = "何もない。"
-noteText (Descended f) = floorName f ++ "へ下りた。"
-noteText (Climbed f) = floorName f ++ "へ上った。"
-noteText AtEntrance = "地上への出口だ。r で休める。"
+noteText (Entered p) = placeName p ++ "に入った。"
+noteText InTown = "町だ。r で休み、b で店に入れる。"
 noteText (UsedPotion a d) = "回復薬で" ++ a ++ "が " ++ show d ++ " 回復"
 noteText NoPotion = "回復薬がない。"
 noteText NoNeed = "傷ついた仲間はいない。"
@@ -113,7 +117,7 @@ noteText (CannotAfford a n) = a ++ "の蘇生には " ++ show n ++ " G 要る。
 noteText Triumphed = "古の宝珠を持ち帰った！ 探索成功！"
 noteText (Bought i) = itemName i ++ "を買った。"
 noteText (TooPoor n) = "金が足りない（" ++ show n ++ " G）。"
-noteText ShopIsAtEntrance = "店は入口にある。"
+noteText ShopIsInTown = "店は町にある。"
 noteText (Equipped a k) = a ++ "は" ++ gearName k ++ "を装備した。"
 noteText (CannotEquip a k) = a ++ "は" ++ gearName k ++ "を装備できない。"
 
@@ -134,7 +138,7 @@ menuGuide = "数字 選ぶ  BS 戻る  Esc 閉じる"
 
 export
 shopTitle : Nat -> String
-shopTitle gold = "入口の店  所持金 " ++ show gold ++ " G"
+shopTitle gold = "町の店  所持金 " ++ show gold ++ " G"
 
 export
 itemsTitle : String
@@ -179,8 +183,8 @@ inventoryText items =
      ++ (if elem Orb items then " 宝珠" else "")
 
 export
-place : Nat -> Int -> Int -> String
-place f x y = floorName f ++ "  位置 " ++ show x ++ "," ++ show y
+place : Place -> Int -> Int -> String
+place f x y = placeName f ++ "  位置 " ++ show x ++ "," ++ show y
 
 export
 heading : Dir -> Nat -> String

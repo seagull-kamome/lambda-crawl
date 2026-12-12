@@ -52,14 +52,20 @@ level = case parseLevel "floor1" floor1 of
 dun : Dungeon
 dun = case dungeon of
         Right d => d
-        Left _ => MkDungeon [] [] startAt
+        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] []
 
 ||| The Japanese names, so the notes in the tests do not depend on a catalogue.
 names : List String
 names = ["アルド", "ベルカ", "ゴウ", "シオン", "ミラ", "ネロ"]
 
+||| At the entrance of the labyrinth, B1, facing north, with no encounters.
 start : Game
-start = { encounterRate := 0 } (newGame dun names 1)
+start = { encounterRate := 0, floor := 0, pos := MkPos 0 8, facing := North, visited := [(0, MkPos 0 8)] }
+          (newGame dun names 1)
+
+||| On the town's cell.
+town : Game
+town = { floor := fst dun.town, pos := snd dun.town, visited := [dun.town] } start
 
 run : List Command -> Game -> Game
 run cs g = foldl (flip step) g cs
@@ -151,7 +157,7 @@ withoutLocks = reachableBy (\e => e /= Wall && e /= Locked)
 layoutTests : List Result
 layoutTests =
   [ check "every cell of floor1 is reachable" (level.width * level.height)
-          (length (reachable level (fst startAt))) ]
+          (length (reachable level (MkPos 0 8))) ]
 
 ||| `n` draws of `f`, threading the generator.
 draws : Nat -> (Rng -> (a, Rng)) -> Rng -> List a
@@ -240,8 +246,8 @@ battleTests =
       (case (step Forward ({ encounterRate := 1 } start)).notes of
          (Encounter _ n :: _) => n > 0
          _ => False)
-  , check "no encounter on the entrance" False
-      (isFighting (step Backward ({ encounterRate := 1, pos := MkPos 0 7 } start)))
+  , check "no encounter on the town" False
+      (isFighting (step Backward ({ encounterRate := 1, pos := MkPos 4 8, facing := North } town)))
   , check "moving is ignored in battle" (MkPos 0 8)
       (step Forward (fighting (MkBattle Slime [5] [] 1 []) start)).pos
   , check "back row cannot fight" [Fight, Fight, Fight]
@@ -281,7 +287,7 @@ battleTests =
                   in isDefeated g && take 1 g.notes == [Wiped]) seeds)
   , check "restart after a wipe" True
       (let g = step Restart ({ mode := Defeated, party := weakParty, pos := MkPos 3 3 } start)
-       in not (isDefeated g) && g.pos == MkPos 0 8 && map (.hp) g.party == map (.hp) (startingParty names))
+       in not (isDefeated g) && (g.floor, g.pos) == dun.town && map (.hp) g.party == map (.hp) (startingParty names))
   , check "running away works in some seed" True
       (any (\s => let g = step Run (fighting (MkBattle Skeleton [99] [] 1 []) ({ rng := fromSeed s } start))
                   in not (isFighting g) && take 1 g.notes == [Escaped]) seeds)
@@ -296,8 +302,8 @@ battleTests =
       (map show (untilWon 30 (fighting (MkBattle Kobold [9, 9] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
       (map show (untilWon 30 (fighting (MkBattle Kobold [9, 9] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
   , check "rest only at the entrance" [NoRestHere] (step Rest ({ pos := MkPos 0 7 } start)).notes
-  , check "rest at the entrance heals the living" (map (.maxHp) (startingParty names))
-      (map (.hp) (step Rest ({ party $= updateAt 0 ({ hp := 1 }) } start)).party)
+  , check "rest in the town heals the living" (map (.maxHp) (startingParty names))
+      (map (.hp) (step Rest ({ party $= updateAt 0 ({ hp := 1 }) } town)).party)
   , check "a level adds SP without refilling it" (2, 1)
       (let (c, _, _) = gainXp 60 (plainCharacter "a" Priest 1 8 8 0 0) (fromSeed 1) in (c.level, c.sp))
   , check "every sprite is 16 x 16" True
@@ -316,24 +322,59 @@ sameSet xs ys = all (\x => elem x ys) xs && all (\y => elem y xs) ys && length x
 dungeonTests : List Result
 dungeonTests =
   [ check "the dungeon parses" True (isRight dungeon)
-  , check "three floors" 3 (length dun.floors)
+  , check "six maps: the labyrinth, the world, the temple" 6 (length dun.floors)
   , check "every floor is fully reachable" [True, True, True]
       (map (\f => let lv = floorAt f
                       from = maybe (MkPos 0 0) id (head' (findAll UpStairs lv))
                    in length (reachable lv from) == lv.width * lv.height) [0, 1, 2])
-  , check "the entrance is the only up stairs of B1" [fst startAt] (findAll UpStairs (floorAt 0))
+  , check "the entrance is the only up stairs of B1" [MkPos 0 8] (findAll UpStairs (floorAt 0))
   , check "stairs line up between floors" [True, True]
       (map (\f => findAll DownStairs (floorAt f) == findAll UpStairs (floorAt (S f))
                    && length (findAll DownStairs (floorAt f)) == 1) [0, 1])
   , check "the key is reachable without a lock" True
-      (elem (MkPos 3 2) (withoutLocks (floorAt 0) (fst startAt)))
+      (elem (MkPos 3 2) (withoutLocks (floorAt 0) (MkPos 0 8)))
   , check "only the way down on B2 is behind the lock" [MkPos 0 8, MkPos 0 9]
       (let lv = floorAt 1
            free = withoutLocks lv (MkPos 9 0)
        in [ p | p <- reachable lv (MkPos 9 0), not (elem p free) ])
   , check "the orb chest is reachable" True (elem (MkPos 9 0) (reachable (floorAt 2) (MkPos 0 9)))
   , check "chest cells match the chest table" True
-      (sameSet (chestCells 0 ++ chestCells 1 ++ chestCells 2) (map (\(f, p, _) => (f, p)) dun.chests))
+      (sameSet (concatMap chestCells [0, 1, 2, 4, 5]) (map (\(f, p, _) => (f, p)) dun.chests))
+  ]
+
+||| Every map and cell the party can walk to from the town, through
+||| stairs and entrances (locks count as open).
+everywhere : List (Nat, Pos)
+everywhere = go 200 [dun.town] []
+  where
+    go : Nat -> List (Nat, Pos) -> List (Nat, Pos) -> List (Nat, Pos)
+    go Z _ seen = seen
+    go _ [] seen = seen
+    go (S k) ((f, p) :: todo) seen =
+      if elem (f, p) seen then go k todo seen else
+      let cells = map (\q => (f, q)) (reachable (floorAt f) p)
+          outs = mapMaybe (\(g, q) => linkFrom dun g q) cells
+      in go k (todo ++ outs) (seen ++ cells)
+
+linkTests : List Result
+linkTests =
+  [ check "every link goes both ways" True (all (\(a, b) => lookup b dun.links == Just a) dun.links)
+  , check "every link lands inside its map" True
+      (all (\(_, (f, p)) => f < length dun.floors && inside (floorAt f) p) dun.links)
+  , check "each dungeon is linked to the world once" [1, 1]
+      (map (\f => length (filter (\((g, _), (h, _)) => g == worldMap && h == f) dun.links)) [labyrinthB1, templeB1])
+  , check "every chest can be reached from the town" True
+      (all (\(f, p, _) => elem (f, p) everywhere) dun.chests)
+  , check "every map can be reached from the town" [0, 1, 2, 3, 4, 5]
+      (sort (nub (map fst everywhere)))
+  , check "the town is a walkable cell of the world" (worldMap, Meadow)
+      (fst dun.town, groundAt (floorAt worldMap) (snd dun.town))
+  , check "a new game starts in the town" (worldMap, snd dun.town) (let g = newGame dun names 1 in (g.floor, g.pos))
+  , check "the temple meets temple monsters" [Skeleton, Zombie, Ogre] (monstersOn dun (S templeB1))
+  , check "the places are named" [Depth Labyrinth 0, Overworld, Depth Temple 1]
+      (map (placeOf dun) [0, worldMap, S templeB1])
+  , check "the temple entrance leads out to its gate on the world map" (Just (worldMap, cellsOf '2' world))
+      (map (\(f, p) => (f, [p])) (linkFrom dun templeB1 (MkPos 0 5)))
   ]
 
 onFloor : Nat -> Pos -> Dir -> Game
@@ -351,10 +392,11 @@ noThief = kill 3
 
 exploreTests : List Result
 exploreTests =
-  [ check "down the stairs" (1, MkPos 9 0, [Descended 1])
+  [ check "down the stairs" (1, MkPos 9 0, [Entered (Depth Labyrinth 1)])
       (let g = step Interact (onFloor 0 (MkPos 9 0) North) in (g.floor, g.pos, g.notes))
   , check "up the stairs" (0, MkPos 9 0) (let g = step Interact (onFloor 1 (MkPos 9 0) North) in (g.floor, g.pos))
-  , check "the entrance stairs lead outside" [AtEntrance] (step Interact start).notes
+  , check "the entrance stairs lead outside" (worldMap, linkFrom dun 0 (MkPos 0 8))
+      (let g = step Interact start in (g.floor, Just (g.floor, g.pos)))
   , check "a lock stops a party without the key" (MkPos 0 7, [LockedDoor])
       (let g = step Forward (onFloor 1 (MkPos 0 7) South) in (g.pos, g.notes))
   , check "the key opens the lock" (MkPos 0 8, [Unlocked])
@@ -396,20 +438,20 @@ exploreTests =
        in (maybe False (\c => c.hp > 1) (memberAt 0 g.party), g.inventory))
   , check "no potion" [NoPotion] (step UsePotion start).notes
   , check "rest raises the dead for gold" (12, 50)
-      (let g = step Rest ({ gold := 100, party $= kill 0 } start)
+      (let g = step Rest ({ gold := 100, party $= kill 0 } town)
        in (maybe 0 (.hp) (memberAt 0 g.party), g.gold))
   , check "no gold, no raising" (0, True)
-      (let g = step Rest ({ gold := 10, party $= kill 0 } start)
+      (let g = step Rest ({ gold := 10, party $= kill 0 } town)
        in (maybe 1 (.hp) (memberAt 0 g.party), elem (CannotAfford "アルド" 50) g.notes))
-  , check "bringing the orb to the entrance wins" "Triumph"
-      (isMode (step Forward ({ inventory := [Orb] } (at (MkPos 0 7) South))))
+  , check "bringing the orb to the town wins" "Triumph"
+      (isMode (step Forward ({ inventory := [Orb], pos := MkPos 4 8, facing := South } town)))
   , check "restart keeps the generator and the encounter rate" True
       (let g0 = { encounterRate := 7, mode := Defeated, rng := fromSeed 99 } start
            g = step Restart g0
        in g.rng == g0.rng && g.encounterRate == 7)
   , check "restart restores the floors" Chest
       (let g = step Restart ({ mode := Defeated } (step Interact (at (MkPos 3 2) North)))
-       in featureAt (currentLevel g) (MkPos 3 2))
+       in featureAt (maybe emptyLevel id (memberAt 0 g.floors)) (MkPos 3 2))
   , check "B3 meets B3 monsters" True
       (all (\s => case inBattle (step Forward ({ encounterRate := 1, rng := fromSeed s } (onFloor 2 (MkPos 0 9) East))) of
                      Just b => elem b.kind [Skeleton, Bat, Zombie, Ogre]
@@ -418,12 +460,12 @@ exploreTests =
 
 gearTests : List Result
 gearTests =
-  [ check "buy at the entrance" (Just 80, [Gear Dagger])
-      (let g = step (Buy 1) ({ gold := 100 } start) in (Just g.gold, g.inventory))
-  , check "no shop away from the entrance" [ShopIsAtEntrance]
+  [ check "buy in the town" (Just 80, [Gear Dagger])
+      (let g = step (Buy 1) ({ gold := 100 } town) in (Just g.gold, g.inventory))
+  , check "no shop away from the town" [ShopIsInTown]
       (step (Buy 1) ({ gold := 100, pos := MkPos 0 7 } start)).notes
   , check "too poor" ([TooPoor 150], 100)
-      (let g = step (Buy 5) ({ gold := 100 } start) in (g.notes, g.gold))
+      (let g = step (Buy 5) ({ gold := 100 } town) in (g.notes, g.gold))
   , check "a sword makes a fighter hit harder" (5, 4)
       (let g = step (Equip Sword 0) ({ inventory := [Gear Sword] } start)
            c = maybe (plainCharacter "" Fighter 1 1 1 0 0) id (memberAt 0 g.party)
@@ -594,13 +636,17 @@ saveTests =
                    , featureAt (maybe emptyLevel id (memberAt 0 g.floors)) (MkPos 3 2) )) (loadText dun (saveText rich)))
   , check "the loaded game keeps the generator" (Just True) (map (\g => g.rng == fromSeed 99) (loadText dun (saveText rich)))
   , check "a new game round-trips" (Just (saveText start)) (map saveText (loadText dun (saveText start)))
+  , check "a game in the town round-trips with the world's look" (Just (saveText town, True))
+      (map (\g => (saveText g, isOutdoor (currentLevel g))) (loadText dun (saveText town)))
+  , check "a game in the temple keeps the sandstone look" (Just (SandstoneFloor, SandstoneWall))
+      (map (\g => (groundAt (currentLevel g) g.pos, barrierAt (currentLevel g) g.pos West)) (loadText dun (saveText ({ floor := templeB1, pos := MkPos 0 5 } start))))
   , check "the loaded game keeps wounds and spent SP" (Just (5, 1))
       (loadText dun (saveText rich) >>= \g => [| MkPair (map (.hp) (memberAt 0 g.party)) (map (.sp) (memberAt 2 g.party)) |])
   , check "a triumph is saved as a triumph" (Just True)
       (map (\g => case g.mode of { Triumph => True; _ => False }) (loadText dun (saveText ({ mode := Triumph } rich))))
   , check "a wipe is saved as a wipe" (Just True) (map isDefeated (loadText dun (saveText ({ mode := Defeated } rich))))
   , check "an empty save is refused" True (isNothing (loadText dun ""))
-  , check "another version is refused" True (isNothing (loadText dun (edited (\ls => "lambda-crawl save 2" :: drop 1 ls))))
+  , check "another version is refused" True (isNothing (loadText dun (edited (\ls => "lambda-crawl save 1" :: drop 1 ls))))
   , check "a map of another size is refused" True
       (isNothing (loadText dun (edited (\ls => take (length ls `minus` 1) ls))))
   , check "a position off the map is refused" True
@@ -665,7 +711,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ worldTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")
