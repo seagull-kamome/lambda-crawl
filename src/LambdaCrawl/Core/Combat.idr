@@ -145,8 +145,8 @@ melee k c st =
     (Nothing, st') => st'
     (Just j, st') =>
       let (d20, g1) = roll (MkDice 1 20 0) st'.gen
-      in if d20 + toHit c >= (stats k).ac
-            then let (dmg, g2) = roll (weapon c.cls) g1
+      in if d20 + attackBonus c >= (stats k).ac
+            then let (dmg, g2) = roll (damageDice c) g1
                      dmg' = max 1 dmg
                  in woundFoe k j dmg' (say (Hit c.name k dmg') ({ gen := g2 } st'))
             else say (Miss c.name k) ({ gen := g1 } st')
@@ -183,7 +183,7 @@ foeAttack k st =
        Nothing => { gen := g0 } st
        Just (t, c) =>
          let st0 = { gen := g0 } st
-             ac = baseAc c.cls + (if elem t st.parrying then 4 else 0)
+             ac = armourClass c + (if elem t st.parrying then 4 else 0)
              (d20, g1) = roll (MkDice 1 20 0) g0
          in if d20 + (stats k).toHit >= ac
                then let (dmg, g2) = roll (stats k).damage g1

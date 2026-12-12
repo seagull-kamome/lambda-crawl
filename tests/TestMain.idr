@@ -15,6 +15,7 @@ import LambdaCrawl.Core.Rng
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
+import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Render.Sprite
 import LambdaCrawl.Render.Automap
@@ -164,13 +165,13 @@ partyTests =
   , check "front row skips the dead" [0, 2, 3] (frontRow (kill 1 startingParty))
   , check "casters start with SP" [0, 0, 2, 0, 2, 2] (map (.sp) startingParty)
   , check "no level below the threshold" 1
-      (let (c, _, _) = gainXp 59 (MkCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in c.level)
+      (let (c, _, _) = gainXp 59 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in c.level)
   , check "several levels at once" (4, [LevelUp "a" 2, LevelUp "a" 3, LevelUp "a" 4])
-      (let (c, ns, _) = gainXp 300 (MkCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in (c.level, ns))
+      (let (c, ns, _) = gainXp 300 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in (c.level, ns))
   , check "a level raises max HP" True
-      (let (c, _, _) = gainXp 60 (MkCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in c.maxHp > 10)
-  , check "rest does not raise the dead" 0 (rest (MkCharacter "a" Fighter 1 0 10 0 0)).hp
-  , check "rest heals and refills SP" (8, 2) (let c = rest (MkCharacter "a" Priest 1 1 8 0 0) in (c.hp, c.sp))
+      (let (c, _, _) = gainXp 60 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in c.maxHp > 10)
+  , check "rest does not raise the dead" 0 (rest (plainCharacter "a" Fighter 1 0 10 0 0)).hp
+  , check "rest heals and refills SP" (8, 2) (let c = rest (plainCharacter "a" Priest 1 1 8 0 0) in (c.hp, c.sp))
   ]
 
 fighting : Battle -> Game -> Game
@@ -203,7 +204,7 @@ seeds : List Bits64
 seeds = [1 .. 30]
 
 weakParty : List Character
-weakParty = MkCharacter "z" Fighter 1 1 1 0 0 :: map ({ hp := 0 }) (drop 1 startingParty)
+weakParty = plainCharacter "z" Fighter 1 1 1 0 0 :: map ({ hp := 0 }) (drop 1 startingParty)
 
 ||| Run the battle for every seed; among those that end in a victory (not
 ||| in flight or a wipe), check the property.  Returns (some battle was won,
@@ -280,7 +281,7 @@ battleTests =
   , check "rest at the entrance heals the living" (map (.maxHp) startingParty)
       (map (.hp) (step Rest ({ party $= updateAt 0 ({ hp := 1 }) } start)).party)
   , check "a level adds SP without refilling it" (2, 1)
-      (let (c, _, _) = gainXp 60 (MkCharacter "a" Priest 1 8 8 0 0) (fromSeed 1) in (c.level, c.sp))
+      (let (c, _, _) = gainXp 60 (plainCharacter "a" Priest 1 8 8 0 0) (fromSeed 1) in (c.level, c.sp))
   , check "every sprite is 16 x 16" True
       (all (\k => length (sprite k) == 16 && all (\r => length r == 16) (sprite k)) [Slime, GiantRat, Kobold, Skeleton, Bat, Zombie, Ogre])
   ]
@@ -397,6 +398,37 @@ exploreTests =
                      Nothing => True) seeds)
   ]
 
+gearTests : List Result
+gearTests =
+  [ check "buy at the entrance" (Just 80, [Gear Dagger])
+      (let g = step (Buy 1) ({ gold := 100 } start) in (Just g.gold, g.inventory))
+  , check "no shop away from the entrance" [ShopIsAtEntrance]
+      (step (Buy 1) ({ gold := 100, pos := MkPos 0 7 } start)).notes
+  , check "too poor" ([TooPoor 150], 100)
+      (let g = step (Buy 5) ({ gold := 100 } start) in (g.notes, g.gold))
+  , check "a sword makes a fighter hit harder" (5, 4)
+      (let g = step (Equip Sword 0) ({ inventory := [Gear Sword] } start)
+           c = maybe (plainCharacter "" Fighter 1 1 1 0 0) id (memberAt 0 g.party)
+       in (attackBonus c, (damageDice c).bonus))
+  , check "the old weapon goes back to the inventory" [Gear Sword]
+      (let g = step (Equip Mace 0) (step (Equip Sword 0) ({ inventory := [Gear Sword, Gear Mace] } start))
+       in g.inventory)
+  , check "armour raises AC" 18
+      (let g = step (Equip ChainMail 0) ({ inventory := [Gear ChainMail] } start)
+       in maybe 0 armourClass (memberAt 0 g.party))
+  , check "a mage cannot wear chain mail" ([CannotEquip "ネロ" ChainMail], [Gear ChainMail])
+      (let g = step (Equip ChainMail 5) ({ inventory := [Gear ChainMail] } start) in (g.notes, g.inventory))
+  , check "the dead cannot be equipped" [CannotEquip "アルド" Dagger]
+      (step (Equip Dagger 0) ({ inventory := [Gear Dagger], party $= kill 0 } start)).notes
+  , check "gear you do not own cannot be equipped" [CannotEquip "アルド" Sword]
+      (step (Equip Sword 0) start).notes
+  , check "a potion on a chosen member" (True, [])
+      (let g = step (PotionOn 4) ({ inventory := [Potion], party $= updateAt 4 ({ hp := 1 }) } start)
+       in (maybe False (\c => c.hp > 1) (memberAt 4 g.party), g.inventory))
+  , check "no potion on the dead" [NoNeed]
+      (step (PotionOn 0) ({ inventory := [Potion], party $= kill 0 } start)).notes
+  ]
+
 goldenOn : Level -> String -> Pos -> Dir -> Maybe (List (List Char)) -> IO Result
 goldenOn lv file p d pic = do
   let path = "tests/golden/" ++ file ++ ".txt"
@@ -420,7 +452,7 @@ main = do
     , goldenWith "door-through-left-opening" (MkPos 2 3) East Nothing 
     , goldenWith "battle-slime" (MkPos 0 8) North (Just (sprite Slime)) 
     , goldenOn (floorAt 1) "lock-b2" (MkPos 0 6) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

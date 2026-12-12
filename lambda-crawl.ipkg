@@ -7,6 +7,7 @@ opts       = "--total"
 depends    = contrib, rc2base, termui
 modules    = LambdaCrawl.Core.Geometry,
              LambdaCrawl.Core.Rng,
+             LambdaCrawl.Core.Gear,
              LambdaCrawl.Core.Monster,
              LambdaCrawl.Core.Note,
              LambdaCrawl.Core.Party,

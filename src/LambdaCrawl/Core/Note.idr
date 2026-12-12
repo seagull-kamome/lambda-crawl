@@ -5,6 +5,7 @@ module LambdaCrawl.Core.Note
 
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Dungeon
+import LambdaCrawl.Core.Gear
 
 %default total
 
@@ -47,6 +48,11 @@ data Note
   | Revived String
   | CannotAfford String Nat
   | Triumphed
+  | Bought Item
+  | TooPoor Nat                       -- the price
+  | ShopIsAtEntrance
+  | Equipped String GearKind
+  | CannotEquip String GearKind
 
 
 public export
@@ -88,6 +94,11 @@ Show Note where
   show (Revived a) = "Revived " ++ a
   show (CannotAfford a n) = "CannotAfford " ++ a ++ " " ++ show n
   show Triumphed = "Triumphed"
+  show (Bought i) = "Bought " ++ show i
+  show (TooPoor n) = "TooPoor " ++ show n
+  show ShopIsAtEntrance = "ShopIsAtEntrance"
+  show (Equipped a k) = "Equipped " ++ a ++ " " ++ show k
+  show (CannotEquip a k) = "CannotEquip " ++ a ++ " " ++ show k
 
 public export
 Eq Note where

@@ -3,6 +3,7 @@ module LambdaCrawl.App.Text
 
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
+import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
@@ -21,10 +22,20 @@ monsterName Zombie = "屍人"
 monsterName Ogre = "オーガ"
 
 export
+gearName : GearKind -> String
+gearName Dagger = "短剣"
+gearName Mace = "戦槌"
+gearName Sword = "鋼の剣"
+gearName Leather = "革鎧"
+gearName ChainMail = "鎖帷子"
+gearName Cloak = "守りの外套"
+
+export
 itemName : Item -> String
 itemName Potion = "回復薬"
 itemName IronKey = "鉄の鍵"
 itemName Orb = "古の宝珠"
+itemName (Gear k) = gearName k
 
 ||| Floor 0 is the first floor below ground.
 export
@@ -83,6 +94,11 @@ noteText NoNeed = "傷ついた仲間はいない。"
 noteText (Revived a) = a ++ "が生き返った！"
 noteText (CannotAfford a n) = a ++ "の蘇生には " ++ show n ++ " G 要る。"
 noteText Triumphed = "古の宝珠を持ち帰った！ 探索成功！"
+noteText (Bought i) = itemName i ++ "を買った。"
+noteText (TooPoor n) = "金が足りない（" ++ show n ++ " G）。"
+noteText ShopIsAtEntrance = "店は入口にある。"
+noteText (Equipped a k) = a ++ "は" ++ gearName k ++ "を装備した。"
+noteText (CannotEquip a k) = a ++ "は" ++ gearName k ++ "を装備できない。"
 
 export
 dirName : Dir -> String

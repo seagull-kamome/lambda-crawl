@@ -4,6 +4,7 @@ module LambdaCrawl.Core.Game
 import Data.List
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
+import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Monster
@@ -18,7 +19,10 @@ data Command
   = Forward | Backward | StrafeLeft | StrafeRight | TurnLeft | TurnRight
   | Rest
   | Interact     -- use the stairs or open the chest underfoot
-  | UsePotion
+  | UsePotion          -- on the most wounded member
+  | PotionOn Nat        -- on this member
+  | Buy Nat             -- the n-th item of `shopStock`, at the entrance
+  | Equip GearKind Nat  -- give this gear to this member
   | Give Order   -- the order of the member whose turn it is to choose
   | Run          -- the whole party tries to flee
   | Undo         -- take back the last order
@@ -283,17 +287,48 @@ interact g =
     Chest => openChest g
     _ => addNotes [NothingHere] g
 
-usePotion : Game -> Game
-usePotion g =
+potionOn : Nat -> Game -> Game
+potionOn i g =
   if not (has Potion g) then addNotes [NoPotion] g else
-  case mostWounded g.party of
-    Nothing => addNotes [NoNeed] g
-    Just i =>
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      if not (alive c) || c.hp >= c.maxHp then addNotes [NoNeed] g else
       let (amount, r) = roll (MkDice 2 8 0) g.rng
-          c = maybe (MkCharacter "" Fighter 1 0 0 0 0) id (memberAt i g.party)
           healed = min amount (c.maxHp - c.hp)
       in addNotes [UsedPotion c.name healed]
            ({ party $= updateAt i ({ hp $= (+ healed) }), rng := r, inventory $= removeOne Potion } g)
+
+usePotion : Game -> Game
+usePotion g =
+  if not (has Potion g) then addNotes [NoPotion] g else
+  maybe (addNotes [NoNeed] g) (\i => potionOn i g) (mostWounded g.party)
+
+buy : Nat -> Game -> Game
+buy n g =
+  if not (atEntrance g) then addNotes [ShopIsAtEntrance] g else
+  case memberAt n shopStock of
+    Nothing => g
+    Just item =>
+      let price = itemPrice item
+      in if g.gold < price
+            then addNotes [TooPoor price] g
+            else addNotes [Bought item] ({ gold $= (`minus` price), inventory $= (++ [item]) } g)
+
+||| Equip a living member who may use the gear; what they had goes back to
+||| the inventory.
+equip : GearKind -> Nat -> Game -> Game
+equip k i g =
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      if not (has (Gear k) g) || not (alive c) || not (canUse c.cls k)
+         then addNotes [CannotEquip c.name k] g
+         else let old = if isWeapon k then c.wielded else c.worn
+                  c' : Character = if isWeapon k then { wielded := Just k } c else { worn := Just k } c
+              in addNotes [Equipped c.name k]
+                   ({ party $= updateAt i (const c')
+                    , inventory $= \inv => removeOne (Gear k) inv ++ maybe [] (\o => [Gear o]) old } g)
 
 explore : Command -> Game -> Game
 explore TurnLeft g = { facing $= turnLeft } g
@@ -301,6 +336,9 @@ explore TurnRight g = { facing $= turnRight } g
 explore Rest g = if atEntrance g then restAtEntrance g else addNotes [NoRestHere] g
 explore Interact g = interact g
 explore UsePotion g = usePotion g
+explore (PotionOn i) g = potionOn i g
+explore (Buy n) g = buy n g
+explore (Equip k i) g = equip k i g
 explore c g = maybe g (\d => move d g) (moveDir c g.facing)
 
 ||| Start again with a fresh party and fresh floors; only the generator and

@@ -5,6 +5,7 @@
 module LambdaCrawl.Core.Maps
 
 import LambdaCrawl.Core.Dungeon
+import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Level
 
@@ -51,7 +52,7 @@ floor2 =
   , "+ +-+ + +-+-+-+-+ + +"
   , "|. . .|. . . . . .|.|"
   , "+-+-+ +-+-+ +-+-+-+ +"
-  , "|. . . ^ .|. . . . .|"
+  , "|. . . ^ .|. . . . $|"
   , "+ +-+-+-+ +-+-+ +-+-+"
   , "|.|. . .|. .|. . . .|"
   , "+ + +-+ +-+ +-+-+-+ +"
@@ -86,7 +87,7 @@ floor3 =
   , "+ +-+ +-+-+ +-+ +-+ +"
   , "|. . .|. . . .|. . .|"
   , "+ +-+-+-+-+ +-+-+-+ +"
-  , "|< . . . . ^ . . . .|"
+  , "|< . . . . ^ . . . $|"
   , "+-+-+-+-+-+-+-+-+-+-+"
   ]
 
@@ -98,7 +99,9 @@ chestTable =
   , (1, MkPos 4 2, MkChest (Gold 60) False)
   , (1, MkPos 6 9, MkChest (Found Potion) True)
   , (2, MkPos 0 0, MkChest (Found Potion) False)
+  , (1, MkPos 9 5, MkChest (Found (Gear Cloak)) True)
   , (2, MkPos 9 0, MkChest (Found Orb) True)
+  , (2, MkPos 9 9, MkChest (Found (Gear Sword)) False)
   ]
 
 public export

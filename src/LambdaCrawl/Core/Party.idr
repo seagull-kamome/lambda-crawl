@@ -2,6 +2,7 @@
 module LambdaCrawl.Core.Party
 
 import Data.List
+import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Rng
 
@@ -28,6 +29,8 @@ record Character where
   maxHp : Int
   sp : Nat
   xp : Nat
+  wielded : Maybe GearKind
+  worn : Maybe GearKind
 
 public export
 alive : Character -> Bool
@@ -84,8 +87,38 @@ nextLevelAt 4 = 550
 nextLevelAt 5 = 900
 nextLevelAt n = 900 + 500 * (n `minus` 5)
 
+||| A character with nothing equipped.
+export
+plainCharacter : String -> Class -> (level : Nat) -> (hp, maxHp : Int) -> (sp, xp : Nat) -> Character
+plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing
+
+||| Which classes may use a piece of gear.
+export
+canUse : Class -> GearKind -> Bool
+canUse _ Dagger = True
+canUse c Mace = c == Fighter || c == Priest
+canUse c Sword = c == Fighter || c == Thief
+canUse c Leather = c /= Mage
+canUse c ChainMail = c == Fighter || c == Priest
+canUse _ Cloak = True
+
+||| Armour class with the armour worn.
+export
+armourClass : Character -> Int
+armourClass c = baseAc c.cls + maybe 0 acBonus c.worn
+
+||| The to-hit bonus with the weapon wielded.
+export
+attackBonus : Character -> Int
+attackBonus c = toHit c + maybe 0 hitBonus c.wielded
+
+||| The damage of a blow with the weapon wielded.
+export
+damageDice : Character -> Dice
+damageDice c = { bonus $= (+ maybe 0 damageBonus c.wielded) } (weapon c.cls)
+
 mkCharacter : String -> Class -> Int -> Character
-mkCharacter n c hp = let ch = MkCharacter n c 1 hp hp 0 0 in { sp := maxSp ch } ch
+mkCharacter n c hp = let ch = plainCharacter n c 1 hp hp 0 0 in { sp := maxSp ch } ch
 
 ||| The fixed starting party; the first three stand in front.
 export
