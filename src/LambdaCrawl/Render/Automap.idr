@@ -1,7 +1,7 @@
 ||| The automap: the cells the party has visited around its position, with
 ||| their walls and doors.
 |||
-||| A window of `2 * mapRadius + 1` cells square is drawn with four columns
+||| A window of `2 * radiusX + 1` by `2 * radiusY + 1` cells is drawn with four columns
 ||| and two rows per cell, so cell (i, j) of the window has its centre at
 ||| column `4i + 2`, row `2j + 1`, and its corners at even rows and columns
 ||| that are multiples of four.
@@ -18,17 +18,20 @@ import LambdaCrawl.Render.Raster
 public export
 data MapRole = MapWall | MapDoor | MapFloor | MapPlayer
 
+||| How many cells the window reaches east and west, and north and south,
+||| of the party.
 public export
-mapRadius : Int
-mapRadius = 3
+radiusX, radiusY : Int
+radiusX = 3
+radiusY = 2
 
 public export
 mapCols : Int
-mapCols = 4 * (2 * mapRadius + 1) + 1
+mapCols = 4 * (2 * radiusX + 1) + 1
 
 public export
 mapRows : Int
-mapRows = 2 * (2 * mapRadius + 1) + 1
+mapRows = 2 * (2 * radiusY + 1) + 1
 
 public export
 MapCell : Type
@@ -67,9 +70,9 @@ cellAt g p i j =
 export
 automap : Game -> List MapCell
 automap g =
-  concatMap cell [ (i, j) | j <- upTo (2 * mapRadius + 1), i <- upTo (2 * mapRadius + 1) ]
+  concatMap cell [ (i, j) | j <- upTo (2 * radiusY + 1), i <- upTo (2 * radiusX + 1) ]
   where
     cell : (Int, Int) -> List MapCell
     cell (i, j) =
-      let p = MkPos (g.pos.x + i - mapRadius) (g.pos.y + j - mapRadius)
+      let p = MkPos (g.pos.x + i - radiusX) (g.pos.y + j - radiusY)
       in if elem p g.visited then cellAt g p i j else []

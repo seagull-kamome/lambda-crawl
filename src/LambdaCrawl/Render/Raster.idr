@@ -15,6 +15,7 @@ module LambdaCrawl.Render.Raster
 import Data.List
 import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.View
+import LambdaCrawl.Render.Sprite
 
 %default total
 
@@ -64,6 +65,7 @@ data Surface
   | Front Nat Part  -- a wall facing the party
   | Side Nat Part   -- a wall along the line of sight
   | Void            -- beyond the last band
+  | Paint Char      -- a monster picture; the palette is in `Render.Theme`
 
 ceilOrFloor : Nat -> Int -> Surface
 ceilOrFloor d y = if y < viewH `div` 2 then Ceil d else Floor d
@@ -147,10 +149,20 @@ indexed = go 0
     go _ [] = []
     go i (x :: xs) = (i, x) :: go (i + 1) xs
 
-||| All pixels, top row first.
+||| All pixels, top row first, with a monster picture over the walls.
+export
+pixelRowsWith : List Band -> Maybe (List (List Char)) -> List (List Surface)
+pixelRowsWith bands pic =
+  map (\y => map (\x => pixel x y) (upTo viewW)) (upTo viewH)
+  where
+    pixel : Int -> Int -> Surface
+    pixel x y = case pic >>= \p => spriteAt p x y of
+                  Just c => Paint c
+                  Nothing => surfaceAt bands x y
+
 export
 pixelRows : List Band -> List (List Surface)
-pixelRows bands = map (\y => map (\x => surfaceAt bands x y) (upTo viewW)) (upTo viewH)
+pixelRows bands = pixelRowsWith bands Nothing
 
 ||| Pair each row with the one below it: a terminal cell shows two pixels,
 ||| the upper as the foreground of '▀' and the lower as its background.
@@ -171,7 +183,12 @@ surfaceChar (Side _ Rim) = '+'
 surfaceChar (Front _ DoorPanel) = 'D'
 surfaceChar (Side _ DoorPanel) = 'D'
 surfaceChar Void = ' '
+surfaceChar (Paint c) = c
+
+export
+asciiViewWith : List Band -> Maybe (List (List Char)) -> List String
+asciiViewWith bands pic = map (pack . map surfaceChar) (pixelRowsWith bands pic)
 
 export
 asciiView : List Band -> List String
-asciiView bands = map (pack . map surfaceChar) (pixelRows bands)
+asciiView bands = asciiViewWith bands Nothing

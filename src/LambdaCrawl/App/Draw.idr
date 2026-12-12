@@ -5,9 +5,11 @@
 module LambdaCrawl.App.Draw
 
 import LambdaCrawl.Core.Game
+import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.View
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
+import LambdaCrawl.Render.Sprite
 import LambdaCrawl.Render.Theme
 import TermUI.Canvas
 import TermUI.Len
@@ -18,7 +20,9 @@ import TermUI.Style
 export
 drawView : Canvas -> Game -> IO ()
 drawView c g =
-  for_ (indexed (pairRows (pixelRows (viewBands viewDepth g.level g.pos g.facing)))) $ \(y, row) =>
+  let pic = map (\b => sprite b.kind) (inBattle g)
+      bands = viewBands viewDepth g.level g.pos g.facing
+  in for_ (indexed (pairRows (pixelRowsWith bands pic))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
       putCell c (cast x) (cast y) '▀' (MkStyle (surfaceColor top) (surfaceColor bottom) 0 0)
 

@@ -13,6 +13,9 @@ import LambdaCrawl.Core.View
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Rng
 import LambdaCrawl.Core.Note
+import LambdaCrawl.Core.Combat
+import LambdaCrawl.Core.Monster
+import LambdaCrawl.Render.Sprite
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
 import System
@@ -35,13 +38,13 @@ level = case parseLevel "floor1" floor1 of
           Left _ => MkLevel "broken" 0 0 []
 
 start : Game
-start = newGame level floor1Start
+start = { encounterRate := 0 } (newGame level floor1Start 1)
 
 run : List Command -> Game -> Game
 run cs g = foldl (flip step) g cs
 
 at : Pos -> Dir -> Game
-at p d = newGame level (p, d)
+at p d = { encounterRate := 0 } (newGame level (p, d) 1)
 
 isPlayer : MapCell -> Bool
 isPlayer (_, _, _, MapPlayer) = True
@@ -98,7 +101,7 @@ viewTests =
   , check "picture is left-right symmetric in a closed corridor"
           True (let p = asciiView (replicate 4 (MkBand Open Wall Wall Wall Wall))
                 in map (pack . reverse . unpack) p == p)
-  , check "automap marks the player" [(14, 7, '^')]
+  , check "automap marks the player" [(14, 5, '^')]
           (map (\(x, y, c, _) => (x, y, c)) (filter isPlayer (automap start)))
   ]
 
@@ -157,25 +160,112 @@ partyTests =
   , check "rest heals and refills SP" (8, 2) (let c = rest (MkCharacter "a" Priest 1 1 8 0 0) in (c.hp, c.sp))
   ]
 
-golden : String -> Pos -> Dir -> IO Result
-golden file p d = do
+fighting : Battle -> Game -> Game
+fighting b = { mode := Fighting b }
+
+isFighting : Game -> Bool
+isFighting g = case g.mode of { Fighting _ => True; _ => False }
+
+isDefeated : Game -> Bool
+isDefeated g = case g.mode of { Defeated => True; _ => False }
+
+ordersOf : Game -> List Order
+ordersOf g = maybe [] (.orders) (inBattle g)
+
+||| Keep giving the same order until the battle ends, at most `n` commands.
+untilOver : Nat -> Command -> Game -> Game
+untilOver Z _ g = g
+untilOver (S k) c g = if isFighting g then untilOver k c (step c g) else g
+
+||| One round of orders: the front row fights, the back row parries.  An
+||| order a member may not give is ignored, so this also works after deaths.
+roundCmds : List Command
+roundCmds = [Give Fight, Give Fight, Give Fight, Give Parry, Give Parry, Give Parry]
+
+untilWon : Nat -> Game -> Game
+untilWon Z g = g
+untilWon (S k) g = if isFighting g then untilWon k (foldl (\h, c => if isFighting h then step c h else h) g roundCmds) else g
+
+seeds : List Bits64
+seeds = [1 .. 30]
+
+weakParty : List Character
+weakParty = MkCharacter "z" Fighter 1 1 1 0 0 :: map ({ hp := 0 }) (drop 1 startingParty)
+
+battleTests : List Result
+battleTests =
+  [ check "no encounter at rate 0" False (isFighting (run [Forward] start))
+  , check "certain encounter at rate 1" True (isFighting (step Forward ({ encounterRate := 1 } start)))
+  , check "encounter is noted" True
+      (case (step Forward ({ encounterRate := 1 } start)).notes of
+         (Encounter _ n :: _) => n > 0
+         _ => False)
+  , check "no encounter on the entrance" False
+      (isFighting (step Backward ({ encounterRate := 1, pos := MkPos 0 7 } start)))
+  , check "moving is ignored in battle" (MkPos 0 8)
+      (step Forward (fighting (MkBattle Slime [5] [] 1) start)).pos
+  , check "back row cannot fight" [Fight, Fight, Fight]
+      (ordersOf (step (Give Fight) (fighting (MkBattle Slime [5] [Fight, Fight, Fight] 1) start)))
+  , check "a fighter cannot cast" [] (ordersOf (step (Give Cast) (fighting (MkBattle Slime [5] [] 1) start)))
+  , check "a priest can cast" [Fight, Fight, Cast]
+      (ordersOf (step (Give Cast) (fighting (MkBattle Slime [5] [Fight, Fight] 1) start)))
+  , check "undo takes back an order" [Fight]
+      (ordersOf (step Undo (fighting (MkBattle Slime [5] [Fight, Fight] 1) start)))
+  , check "a front row member who falls lets the next one fight" [0, 2, 3]
+      (frontRow (updateAt 1 ({ hp := 0 }) startingParty))
+  , check "six orders resolve a round" True
+      (let g = foldl (flip step) (fighting (MkBattle Skeleton [99] [] 1) start) (replicate 6 (Give Parry))
+       in maybe False (\b => b.round == 2 && null b.orders) (inBattle g))
+  , check "a one-HP slime is beaten in some seed" True
+      (any (\s => let g = untilWon 5 (fighting (MkBattle Slime [1] [] 1) ({ rng := fromSeed s } start))
+                  in not (isFighting g) && g.gold == 3) seeds)
+  , check "victory shares experience" True
+      (any (\s => let g = untilWon 5 (fighting (MkBattle Skeleton [1] [] 1) ({ rng := fromSeed s } start))
+                  in not (isFighting g) && map (.xp) g.party == replicate 6 4) seeds)
+  , check "a lone weak fighter is wiped out" True
+      (any (\s => isDefeated (untilOver 50 (Give Parry)
+                     (fighting (MkBattle Skeleton [99, 99] [] 1) ({ rng := fromSeed s, party := weakParty } start)))) seeds)
+  , check "a wipe is noted" True
+      (any (\s => let g = untilOver 50 (Give Parry)
+                         (fighting (MkBattle Skeleton [99, 99] [] 1) ({ rng := fromSeed s, party := weakParty } start))
+                  in isDefeated g && take 1 g.notes == [Wiped]) seeds)
+  , check "restart after a wipe" True
+      (let g = step Restart ({ mode := Defeated, party := weakParty, pos := MkPos 3 3 } start)
+       in not (isDefeated g) && g.pos == MkPos 0 8 && map (.hp) g.party == map (.hp) startingParty)
+  , check "running away works in some seed" True
+      (any (\s => let g = step Run (fighting (MkBattle Skeleton [99] [] 1) ({ rng := fromSeed s } start))
+                  in not (isFighting g) && take 1 g.notes == [Escaped]) seeds)
+  , check "a failed escape gives the monsters a round" True
+      (any (\s => let g = step Run (fighting (MkBattle Skeleton [99] [] 1) ({ rng := fromSeed s } start))
+                  in isFighting g && elem NoEscape g.notes && maybe False (\b => b.round == 2) (inBattle g)) seeds)
+  , check "same seed, same battle"
+      (map show (untilWon 30 (fighting (MkBattle Kobold [9, 9] [] 1) ({ rng := fromSeed 5 } start))).notes)
+      (map show (untilWon 30 (fighting (MkBattle Kobold [9, 9] [] 1) ({ rng := fromSeed 5 } start))).notes)
+  , check "rest only at the entrance" [NoRestHere] (step Rest ({ pos := MkPos 0 7 } start)).notes
+  , check "every sprite is 16 x 16" True
+      (all (\k => length (sprite k) == 16 && all (\r => length r == 16) (sprite k)) [Slime, GiantRat, Kobold, Skeleton])
+  ]
+
+goldenWith : String -> Pos -> Dir -> Maybe (List (List Char)) -> IO Result
+goldenWith file p d pic = do
   let path = "tests/golden/" ++ file ++ ".txt"
   r <- readFile path
   pure $ case r of
     Left e => MkResult ("golden " ++ file) False ("cannot read " ++ path ++ ": " ++ show e)
     Right s =>
-      let actual = asciiView (viewBands viewDepth level p d)
+      let actual = asciiViewWith (viewBands viewDepth level p d) pic
       in MkResult ("golden " ++ file) (lines s == actual)
                   ("picture differs; actual:\n" ++ unlines actual)
 
 main : IO ()
 main = do
   goldens <- sequence
-    [ golden "start-north" (MkPos 0 8) North
-    , golden "start-east" (MkPos 0 8) East
-    , golden "door-east" (MkPos 2 2) East 
-    , golden "door-through-left-opening" (MkPos 2 3) East ]
-  let results = levelTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ viewTests ++ goldens
+    [ goldenWith "start-north" (MkPos 0 8) North Nothing
+    , goldenWith "start-east" (MkPos 0 8) East Nothing
+    , goldenWith "door-east" (MkPos 2 2) East Nothing 
+    , goldenWith "door-through-left-opening" (MkPos 2 3) East Nothing 
+    , goldenWith "battle-slime" (MkPos 0 8) North (Just (sprite Slime)) ]
+  let results = levelTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ viewTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

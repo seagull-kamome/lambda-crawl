@@ -50,23 +50,41 @@ echo "== tests =="
 ./build/exec/lambda-crawl-tests
 
 echo "== PTY smoke =="
-# Walk north into the wall (a bump), turn, strafe, then quit with Ctrl-C.
-# rc2 programs need a UTF-8 locale.
-log=build/smoke.typescript
-rm -f "$log"
-( sleep 1; printf 'ww'; sleep 0.3; printf 'dqe'; sleep 0.3; printf '\003' ) \
-  | LC_ALL="${SMOKE_LOCALE:-C.UTF-8}" timeout 15 \
-      script -qfec "stty cols 80 rows 24; ./build/exec/lambda-crawl" "$log" >/dev/null
+# rc2 programs need a UTF-8 locale.  The seeds are fixed so encounters
+# are predictable: seed 1 meets nothing on the first step, seed 20 meets
+# two slimes there.
+# smoke LOG SEED KEYS... : run the game, typing each KEYS argument after a
+# short pause, then quit with Ctrl-C.
+smoke() {
+  local log=$1 seed=$2
+  shift 2
+  rm -f "$log"
+  { sleep 1; for keys in "$@"; do printf '%s' "$keys"; sleep 0.3; done; printf '\003'; } \
+    | LC_ALL="${SMOKE_LOCALE:-C.UTF-8}" timeout 15 \
+        script -qfec "stty cols 80 rows 24; ./build/exec/lambda-crawl --seed $seed" "$log" >/dev/null
+}
 fail=0
 expect() {
-  if grep -aq -- "$1" "$log"; then echo "ok: $2"
-  else echo "FAIL: $2" >&2; fail=1; fi
+  if grep -aq -- "$2" "$1"; then echo "ok: $3"
+  else echo "FAIL: $3" >&2; fail=1; fi
 }
-expect '▀' "first-person view drawn"
-expect '地下1階' "status shows the floor"
-expect '壁にぶつかった' "bump message after walking into a wall"
+
+# Walk north into the wall (a bump), turn, strafe.
+log=build/smoke.typescript
+smoke "$log" 1 ww dqe
+expect "$log" '▀' "first-person view drawn"
+expect "$log" '地下1階' "status shows the floor"
+expect "$log" '壁にぶつかった' "bump message after walking into a wall"
 # termui writes only the cells that changed, so after the turn just '東'
 # replaces '北' in the status line.
-expect '東' "facing east after turning right"
-expect '迷宮を後にした' "clean exit"
+expect "$log" '東' "facing east after turning right"
+expect "$log" '迷宮を後にした' "clean exit"
+# Meet the slimes, then fight with the front row and parry with the back
+# row until they are beaten.
+blog=build/smoke-battle.typescript
+smoke "$blog" 20 w fffppp fffppp fffppp fffppp
+expect "$blog" '体現れた' "encounter on the first step"
+expect "$blog" 'の行動は' "asks for orders"
+expect "$blog" '勝利' "the battle is won"
+expect "$blog" '迷宮を後にした' "clean exit after a battle"
 exit "$fail"

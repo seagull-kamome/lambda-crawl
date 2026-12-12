@@ -37,3 +37,16 @@ surfaceColor (Floor d) = scaled (light d) (96, 80, 62)
 surfaceColor (Front d p) = scaled (light d) (wall True p)
 surfaceColor (Side d p) = scaled (light d) (wall False p)
 surfaceColor Void = RGB 0 0 0
+surfaceColor (Paint c) = paint c
+  where
+    paint : Char -> Color
+    paint 'g' = RGB 90 200 100
+    paint 'G' = RGB 40 120 55
+    paint 'w' = RGB 240 240 240
+    paint 'k' = RGB 12 12 12
+    paint 'b' = RGB 130 92 58
+    paint 'r' = RGB 180 86 64
+    paint 'p' = RGB 230 150 160
+    paint 'y' = RGB 176 136 60
+    paint 'W' = RGB 226 220 198
+    paint _ = RGB 255 0 255

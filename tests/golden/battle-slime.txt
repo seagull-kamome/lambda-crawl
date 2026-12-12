@@ -1,0 +1,40 @@
+++                                              
++=+                                             
++==+                                            
++===+                                           
++====+                                          
++=====+                                         
++======+                                        
++======+++                              ++++++++
++======++=+                             +#######
++======++==+                            +#######
++======++===+                           +#######
++======++====+                          +#######
++======++====++++++++++++++++++++++++++++#######
++======++====++##################++#####+#######
++======++====++##################++#####+#######
++======++====++##################++#####+#######
++======++====++#####gggggggg#####++#####+#######
++======++====++#####gggggggg#####++#####+#######
++======++====++#gggggggggggggggg#++#####+#######
++======++====++#gggggggggggggggg#++#####+#######
++======++====+gggggggggggggggggggg+#####+#######
++======++====+gggggggggggggggggggg+#####+#######
++======++===ggggwwkkggggggggwwkkgggggg##+#######
++======++===ggggwwkkggggggggwwkkgggggg##+#######
++======++===gggggggggggggggggggggggg####+#######
++======++===gggggggggggggggggggggggg####+#######
++======++=gggggggggggggggggggggggggggg##+#######
++======++=gggggggggggggggggggggggggggg+++#######
++======++=ggggggggGGGGGGGGGGGGgggggggg..+#######
++======++=ggggggggGGGGGGGGGGGGgggggggg..+#######
++======++=gggggggggggggggggggggggggggg..+#######
++======++=gggggggggggggggggggggggggggg..+#######
++======+GGGGGGggggggggggggggggggGGGGGGGG++++++++
++======+GGGGGGggggggggggggggggggGGGGGGGG........
++=====+...GGGGGGGGGGGGGGGGGGGGGGGGGGGG..........
++====+....GGGGGGGGGGGGGGGGGGGGGGGGGGGG..........
++===+...........................................
++==+............................................
++=+.............................................
+++..............................................
