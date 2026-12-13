@@ -73,10 +73,11 @@ atDoorOf c =
   let p = maybe (MkPos 0 0) id (head' (cellsOf c townRows))
   in { pos := p, visited := [(townMap, p)] } town
 
-inn, shop, chapel : Game
+inn, shop, chapel, tavern : Game
 inn = atDoorOf 'i'
 shop = atDoorOf 's'
 chapel = atDoorOf 't'
+tavern = atDoorOf 'p'
 
 ||| On the world map, at the gate of the town.
 townGate : Game
@@ -369,7 +370,10 @@ battleTests =
                   in isDefeated g && take 1 g.notes == [Wiped]) seeds)
   , check "restart after a wipe" True
       (let g = step Restart ({ mode := Defeated, party := weakParty, pos := MkPos 3 3 } start)
-       in not (isDefeated g) && (g.floor, g.pos) == dun.town && map (.hp) g.party == map (.hp) (startingParty names))
+       in not (isDefeated g) && (g.floor, g.pos) == dun.town
+          && map (\c => (c.name, c.hp, c.level)) g.party == map (\c => (c.name, startHp c.cls, the Nat 1)) weakParty)
+  , check "restart remakes the waiting characters at level 1 too" [("リナ", 1)]
+      (map (\c => (c.name, c.level)) (step Restart ({ mode := Defeated, roster := [{ level := 4 } (recruit "リナ" Mage)] } start)).roster)
   , check "running away works in some seed" True
       (any (\s => let g = step Run (fighting (MkBattle [MkGroup Skeleton [99] []] [] 1 []) ({ rng := fromSeed s } start))
                   in not (isFighting g) && take 1 g.notes == [Escaped]) seeds)
@@ -854,6 +858,46 @@ rich =
 edited : (List String -> List String) -> String
 edited f = unlines (f (lines (saveText rich)))
 
+tavernTests : List Result
+tavernTests =
+  [ check "a new character waits at the tavern" (6, ["リナ"], [Recruited "リナ"])
+      (let g = step (Recruit "リナ" Mage) tavern in (length g.party, map (.name) g.roster, take 1 g.notes))
+  , check "a new character is level 1 with the HP of the class" (Just (1, 11, 11, 0))
+      (map (\c => (c.level, c.hp, c.maxHp, c.sp)) (head' (step (Recruit "ガイ" Fighter) tavern).roster))
+  , check "a new mage has spell points" (Just True)
+      (map (\c => c.sp > 0) (head' (step (Recruit "リナ" Mage) tavern).roster))
+  , check "only at the tavern" [NotHere Tavern] (take 1 (step (Recruit "リナ" Mage) town).notes)
+  , check "names must be good" [[BadName], [BadName], [BadName], [BadName], [Recruited "abcdef"]]
+      (map (\n => take 1 (step (Recruit n Mage) tavern).notes) ["", "a|b", " ab", "abcdefg", "abcdef"])
+  , check "names are not used twice" [NameTaken "アルド"] (take 1 (step (Recruit "アルド" Thief) tavern).notes)
+  , check "the tavern holds 12" [TavernFull]
+      (take 1 (step (Recruit "x" Mage) ({ roster := map (\n => recruit n Thief) ["a", "b", "c", "d", "e", "f"] } tavern)).notes)
+  , check "the party is full at 6" [PartyFull]
+      (take 1 (step (Join 0) ({ roster := [recruit "リナ" Mage] } tavern)).notes)
+  , check "leaving and joining move a member" (["ベルカ", "ゴウ", "シオン", "ミラ", "ネロ", "アルド"], [])
+      (let g = step (Join 0) (step (Leave 0) tavern) in (map (.name) g.party, map (.name) g.roster))
+  , check "nobody able to act would be left" [LastMember]
+      (take 1 (step (Leave 0) (paralyse 1 ({ party := take 2 (startingParty names) } tavern))).notes)
+  , check "a party of one can explore" (1, True)
+      (let g = step Forward ({ party := take 1 (startingParty names) } start) in (length g.party, not (isDefeated g)))
+  , check "the waiting characters are saved" (Just ["リナ"])
+      (map (map (.name) . (.roster)) (loadText dun (saveText (step (Recruit "リナ" Mage) tavern))))
+  , check "a save of version 3 loads with nobody waiting" (Just 0)
+      (map (length . (.roster)) (loadText dun (unlines ("lambda-crawl save 3" :: drop 1 (lines (saveText start))))))
+  , check "the tavern menu leads to the classes, then the name" ((Nothing, ClassMenu), (Nothing, NameEntry Priest ""))
+      (pick start TavernMenu 0, pick start ClassMenu 2)
+  , check "the name is typed and accepted" (Just (Core (Recruit "ab" Thief)), TavernMenu)
+      (pick start (typeChar (const True) 'b' (typeChar (const True) 'a' (NameEntry Thief ""))) 0)
+  , check "spaces at the ends are dropped" (Just (Core (Recruit "ab" Thief)), TavernMenu)
+      (pick start (NameEntry Thief " ab ") 0)
+  , check "a name that would not fit is not typed" (NameEntry Thief "ab")
+      (typeChar (\s => length s <= 2) 'c' (NameEntry Thief "ab"))
+  , check "erasing a letter, then back to the classes" (NameEntry Thief "a", ClassMenu)
+      (erase (NameEntry Thief "ab"), erase (NameEntry Thief ""))
+  , check "join and leave by number" ((Just (Core (Join 1)), JoinMenu), (Just (Core (Leave 4)), LeaveMenu))
+      (pick start JoinMenu 1, pick start LeaveMenu 4)
+  ]
+
 saveTests : List Result
 saveTests =
   [ check "a save round-trips" (Just (saveText rich)) (map saveText (loadText dun (saveText rich)))
@@ -939,7 +983,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

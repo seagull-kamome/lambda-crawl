@@ -4,6 +4,7 @@ module LambdaCrawl.App.Text.Ja
 import Data.String
 import LambdaCrawl.App.Config
 import LambdaCrawl.App.Label
+import LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
@@ -68,6 +69,20 @@ label (ReviveFor n) = "蘇生 " ++ show n ++ " G"
 label (TreatFor n) = "治療 " ++ show n ++ " G"
 label Healthy = "-"
 label TakeOffEntry = "装備を外す"
+label (TavernTitle p w) = "酒場  パーティ " ++ show p ++ " 人・控え " ++ show w ++ " 人"
+label RecruitEntry = "仲間を作る"
+label JoinEntry = "パーティに入れる"
+label LeaveEntry = "パーティから外す"
+label (ClassFull Fighter) = "戦士"
+label (ClassFull Thief) = "盗賊"
+label (ClassFull Priest) = "僧侶"
+label (ClassFull Mage) = "魔術師"
+label ClassTitle = "職業は？"
+label NameTitle = "名前は？（全角 3 文字・半角 6 文字まで）"
+label NameGuide = "Enter 決定  BS 1 文字消す  Esc 閉じる"
+label JoinTitle = "誰をパーティに入れますか？"
+label NobodyWaiting = "（控えの仲間はいない）"
+label LeaveTitle = "誰をパーティから外しますか？"
 label TakeOffTitle = "誰の装備を外しますか？"
 label (TakeOffFrom a) = a ++ "の何を外しますか？"
 
@@ -153,6 +168,14 @@ noteText (Sold i n) = itemName i ++ "を " ++ show n ++ " G で売った。"
 noteText (TookOff a k) = a ++ "は" ++ gearName k ++ "を外した。"
 noteText (UsedAntidote a) = a ++ "は解毒薬を飲んだ。毒が消えた。"
 noteText (NotPoisoned a) = a ++ "は毒に冒されていない。"
+noteText (Recruited a) = a ++ "が酒場で仲間になった。"
+noteText (Joined a) = a ++ "がパーティに加わった。"
+noteText (LeftParty a) = a ++ "は酒場で待つことにした。"
+noteText BadName = "その名前は使えない。"
+noteText (NameTaken a) = a ++ "という仲間はもういる。"
+noteText TavernFull = "酒場はいっぱいだ（12 人まで）。"
+noteText PartyFull = "パーティは 6 人までだ。"
+noteText LastMember = "動ける仲間がいなくなってしまう。"
 noteText InTown = "町の通りだ。建物の入口で Enter を押すと中に入れる。"
 noteText (UsedPotion a d) = "回復薬で" ++ a ++ "が " ++ show d ++ " 回復"
 noteText NoPotion = "回復薬がない。"

@@ -2,6 +2,7 @@
 module LambdaCrawl.Core.Party
 
 import Data.List
+import Data.String
 import public LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Note
@@ -113,6 +114,28 @@ damageDice c = { bonus $= (+ maybe 0 damageBonus c.wielded) } (weapon c.cls)
 
 mkCharacter : String -> Class -> Int -> Character
 mkCharacter n c hp = let ch = plainCharacter n c 1 hp hp 0 0 in { sp := maxSp ch } ch
+
+||| A new character's HP, by class.
+export
+startHp : Class -> Int
+startHp Fighter = 11
+startHp Thief = 7
+startHp Priest = 8
+startHp Mage = 5
+
+||| A new level 1 character, as the tavern makes them.
+export
+recruit : String -> Class -> Character
+recruit n c = mkCharacter n c (startHp c)
+
+||| A name the save and the party panel can hold: 1 to 6 characters, no
+||| `|` (the save's separator), no control characters, and no spaces at
+||| either end.
+export
+goodName : String -> Bool
+goodName n =
+  let cs = unpack n
+  in not (null cs) && length cs <= 6 && all (\c => c /= '|' && ord c >= 32) cs && trim n == n
 
 ||| The fixed starting party; the first three stand in front.
 export

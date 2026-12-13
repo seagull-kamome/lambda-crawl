@@ -1,6 +1,8 @@
 ||| The words of the town's menus, named so each language can say them.
 module LambdaCrawl.App.Label
 
+import LambdaCrawl.Core.Class
+
 %default total
 
 public export
@@ -18,3 +20,14 @@ data Label
   | TakeOffEntry
   | TakeOffTitle
   | TakeOffFrom String    -- whose gear
+  | TavernTitle Nat Nat   -- in the party, waiting
+  | RecruitEntry
+  | JoinEntry
+  | LeaveEntry
+  | ClassTitle
+  | ClassFull Class      -- the class named in full
+  | NameTitle
+  | NameGuide
+  | JoinTitle
+  | NobodyWaiting
+  | LeaveTitle

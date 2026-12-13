@@ -4,6 +4,7 @@ module LambdaCrawl.App.Text.En
 import Data.String
 import LambdaCrawl.App.Config
 import LambdaCrawl.App.Label
+import LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
@@ -68,6 +69,17 @@ label (ReviveFor n) = "raise " ++ show n ++ " G"
 label (TreatFor n) = "cure " ++ show n ++ " G"
 label Healthy = "-"
 label TakeOffEntry = "Take off gear"
+label (TavernTitle p w) = "The tavern  Party " ++ show p ++ ", waiting " ++ show w
+label RecruitEntry = "Make a character"
+label JoinEntry = "Add to the party"
+label LeaveEntry = "Leave the party"
+label (ClassFull c) = show c
+label ClassTitle = "Which class?"
+label NameTitle = "Name? (up to 6 letters)"
+label NameGuide = "Enter done  BS erase  Esc close"
+label JoinTitle = "Who joins the party?"
+label NobodyWaiting = "(nobody is waiting)"
+label LeaveTitle = "Who leaves the party?"
 label TakeOffTitle = "Whose gear?"
 label (TakeOffFrom a) = "Take off which of " ++ a ++ "'s?"
 
@@ -153,6 +165,14 @@ noteText (Sold i n) = "Sold " ++ itemName i ++ " for " ++ show n ++ " G."
 noteText (TookOff a k) = a ++ " takes off the " ++ gearName k ++ "."
 noteText (UsedAntidote a) = a ++ " drinks an antidote. The poison is gone."
 noteText (NotPoisoned a) = a ++ " is not poisoned."
+noteText (Recruited a) = a ++ " is ready at the tavern."
+noteText (Joined a) = a ++ " joins the party."
+noteText (LeftParty a) = a ++ " waits at the tavern."
+noteText BadName = "That name will not do."
+noteText (NameTaken a) = "There is already a " ++ a ++ "."
+noteText TavernFull = "The tavern is full (12 at most)."
+noteText PartyFull = "A party has at most 6."
+noteText LastMember = "Nobody able to act would be left."
 noteText InTown = "A street of the town. Press Enter at a door to go in."
 noteText (UsedPotion a d) = "A potion heals " ++ a ++ " " ++ show d
 noteText NoPotion = "No potions."

@@ -59,6 +59,14 @@ data Note
   | TookOff String GearKind
   | UsedAntidote String
   | NotPoisoned String
+  | Recruited String
+  | Joined String
+  | LeftParty String
+  | BadName
+  | NameTaken String
+  | TavernFull                       -- the party and the waiting room hold 12
+  | PartyFull
+  | LastMember                       -- leaving would leave nobody able to act
   | UsedPotion String Int
   | NoPotion
   | NoNeed
@@ -120,6 +128,14 @@ Show Note where
   show (TookOff a k) = "TookOff " ++ a ++ " " ++ show k
   show (UsedAntidote a) = "UsedAntidote " ++ a
   show (NotPoisoned a) = "NotPoisoned " ++ a
+  show (Recruited a) = "Recruited " ++ a
+  show (Joined a) = "Joined " ++ a
+  show (LeftParty a) = "LeftParty " ++ a
+  show BadName = "BadName"
+  show (NameTaken a) = "NameTaken " ++ a
+  show TavernFull = "TavernFull"
+  show PartyFull = "PartyFull"
+  show LastMember = "LastMember"
   show (UsedPotion a d) = "UsedPotion " ++ a ++ " " ++ show d
   show NoPotion = "NoPotion"
   show NoNeed = "NoNeed"

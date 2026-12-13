@@ -20,7 +20,7 @@ import LambdaCrawl.Core.Rng
 
 export
 header : String
-header = "lambda-crawl save 3"
+header = "lambda-crawl save 4"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -135,6 +135,7 @@ saveText g = unlines $
   , "known " ++ unwords (map cellCode g.known)
   , "items " ++ unwords (map itemCode g.inventory)
   ] ++ map (("member " ++) . memberCode) g.party
+  ++ map (("reserve " ++) . memberCode) g.roster
   ++ concatMap levelLines (numbered g.floors)
   where
     levelLines : (Nat, Level) -> List String
@@ -145,6 +146,7 @@ record Parts where
   constructor MkParts
   fields : List (String, String)
   members : List String
+  reserves : List String
   ||| The rows of each map, in order.
   maps : List (List String)
 
@@ -154,6 +156,7 @@ sortLine ps ln =
       rest = pack (drop 1 (unpack r))
   in case k of
        "member" => { members $= (++ [rest]) } ps
+       "reserve" => { reserves $= (++ [rest]) } ps
        "map" => { maps $= (++ [[]]) } ps
        "row" => { maps $= addRow rest } ps
        _ => { fields $= (++ [(k, rest)]) } ps
@@ -170,9 +173,10 @@ loadText : Dungeon -> String -> Maybe Game
 loadText d text = do
   (h :: rest) <- Just (lines text)
     | [] => Nothing
-  -- Version 2 differs only in having no poison or paralysis.
-  if h /= header && h /= "lambda-crawl save 2" then Nothing else Just ()
-  let ps = foldl sortLine (MkParts [] [] []) rest
+  -- Version 3 has nobody waiting at the tavern; version 2 also has no
+  -- poison or paralysis.
+  if not (elem h [header, "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
+  let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
   floor <- field "floor" >>= parseNat
@@ -191,6 +195,7 @@ loadText d text = do
   known <- field "known" >>= traverse parseCell . words
   items <- field "items" >>= traverse parseItem . words
   party <- traverse parseMember ps.members
+  roster <- traverse parseMember ps.reserves
   if null party then Nothing else Just ()
   -- A save made before a map was added lacks it; only maps that never
   -- change (the outdoor ones) may be missing.
@@ -198,7 +203,7 @@ loadText d text = do
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
-  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate)
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster)
   where
     ||| The world never changes in play, so it always comes from the
     ||| definition: its walls must match its terrain.

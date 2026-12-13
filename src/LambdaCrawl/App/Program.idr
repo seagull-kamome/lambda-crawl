@@ -89,6 +89,12 @@ update' (Failed e) m = ({ alert := Just (m.text.writeFailed e) } m, NoCmd)
 update' (Open menu) m = ({ menu := menu } m, NoCmd)
 update' Close m = ({ menu := NoMenu } m, NoCmd)
 update' Back m = ({ menu $= back m.game } m, NoCmd)
+update' (TypeChar c) m = ({ menu $= typeChar fits c } m, NoCmd)
+  where
+    -- The party panel keeps 6 columns for a name.
+    fits : String -> Bool
+    fits s = cast (stringWidth s) <= the Int 6 && all (\c => c /= '|' && ord c >= 32) (unpack s)
+update' Erase m = ({ menu $= erase } m, NoCmd)
 update' (Pick n) m =
   let (action, menu) = pick m.game m.menu n
       m' : Model = { menu := menu } m
@@ -274,6 +280,20 @@ parameters (t : Catalog, cm : ColorMode)
       usable _ = False
   menuLines g UnequipMenu =
     (t.label TakeOffTitle, memberEntries (\c => isJust c.wielded || isJust c.worn) gearText g)
+  menuLines g TavernMenu =
+    ( t.label (TavernTitle (length g.party) (length g.roster))
+    , [entry 0 True (t.label RecruitEntry), entry 1 True (t.label JoinEntry), entry 2 True (t.label LeaveEntry)] )
+  menuLines g ClassMenu =
+    (t.label ClassTitle, map (\(n, c) => entry n True (padTo 8 (t.label (ClassFull c)) ++ "HP" ++ show (startHp c))) (numbered allClasses))
+  menuLines g (NameEntry c s) = (t.label NameTitle, [text (t.label (ClassFull c)), text ("> " ++ s ++ "_")])
+  menuLines g JoinMenu =
+    ( t.label JoinTitle
+    , case g.roster of
+        [] => [styled dim (t.label NobodyWaiting)]
+        cs => map (\(n, c) => entry n (length g.party < partyLimit)
+                                 (padTo 7 c.name ++ t.className c.cls ++ " L" ++ show c.level ++ " " ++ hpText c))
+                  (numbered cs) )
+  menuLines g LeaveMenu = (t.label LeaveTitle, memberEntries (const (length g.party > 1)) hpText g)
   menuLines g (SlotMenu i) =
     case memberAt i g.party of
       Nothing => ("", [])
@@ -310,7 +330,8 @@ parameters (t : Catalog, cm : ColorMode)
   menuBox : Game -> Menu -> Node Msg
   menuBox g menu =
     let (title, entries) = menuLines g menu
-    in column [] ([styled (withAttr Bold plain) title, text ""] ++ entries ++ [text "", styled dim t.menuGuide])
+        guide = if typing menu then t.label NameGuide else t.menuGuide
+    in column [] ([styled (withAttr Bold plain) title, text ""] ++ entries ++ [text "", styled dim guide])
 
   export
   view : Model -> Node Msg
@@ -321,7 +342,9 @@ parameters (t : Catalog, cm : ColorMode)
                 [if m.menu == NoMenu then canvas m.view else menuBox m.game m.menu]
           , column [width (Cells (cast panelW))]
               ([topPanel m] ++ map line (status m.game)
-               ++ map (memberLine (chooserOf m.game)) (numbered m.game.party))
+               ++ map (memberLine (chooserOf m.game)) (numbered m.game.party)
+               -- A smaller party keeps the rows below in place.
+               ++ replicate (partyLimit `minus` length m.game.party) (text ""))
           ]
       , column [] (bottom m)
       ]
@@ -370,6 +393,14 @@ menuKey (Press (KChar c) _) =
   if c >= '1' && c <= '9' then Just (Pick (cast (ord c - ord '1'))) else Nothing
 menuKey _ = Nothing
 
+||| Keys while typing a name: letters are typed, Enter accepts.
+nameKey : Input -> Maybe Msg
+nameKey (Press KEscape _) = Just Close
+nameKey (Press KBackspace _) = Just Erase
+nameKey (Press KEnter _) = Just (Pick 0)
+nameKey (Press (KChar c) mods) = if mods.ctrl || mods.alt then Nothing else Just (TypeChar c)
+nameKey _ = Nothing
+
 battleKey : Input -> Maybe Command
 battleKey (Press KBackspace _) = Just Undo
 battleKey (Press (KChar 'p') _) = Just (Give Parry)
@@ -386,11 +417,12 @@ facilityMsg : Facility -> Maybe Msg
 facilityMsg Shop = Just (Open ShopMenu)
 facilityMsg Inn = Just (Open InnMenu)
 facilityMsg Chapel = Just (Open TempleMenu)
-facilityMsg Tavern = Just (Act Interact)
+facilityMsg Tavern = Just (Open TavernMenu)
 
 keyMsg : Model -> Input -> Maybe Msg
 keyMsg m i =
   if isCtrlC i then Just Exit else
+  if typing m.menu then nameKey i else
   if m.menu /= NoMenu then menuKey i else
   case i of
     Press KEscape _ => Just Exit

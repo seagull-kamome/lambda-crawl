@@ -8,6 +8,7 @@ module LambdaCrawl.App.Menu
 
 import Data.List
 import Data.Maybe
+import Data.String
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Game
@@ -31,6 +32,11 @@ data Menu
   | SpellMenu Nat         -- the spells of this member
   | SpellTarget Nat Spell -- the ally this member's spell is aimed at
   | FoeTarget Nat (Maybe Spell) -- the group this member fights or casts at
+  | TavernMenu
+  | ClassMenu             -- the class of a new character
+  | NameEntry Class String  -- typing the new character's name
+  | JoinMenu              -- who waiting joins the party
+  | LeaveMenu             -- which member goes to wait
   | UnequipMenu           -- whose gear to take off
   | SlotMenu Nat          -- this member's weapon or armour
   | OptionsMenu
@@ -49,6 +55,11 @@ Eq Menu where
   SpellMenu a == SpellMenu b = a == b
   SpellTarget a s == SpellTarget b t = a == b && s == t
   FoeTarget a s == FoeTarget b t = a == b && s == t
+  TavernMenu == TavernMenu = True
+  ClassMenu == ClassMenu = True
+  NameEntry c s == NameEntry d t = c == d && s == t
+  JoinMenu == JoinMenu = True
+  LeaveMenu == LeaveMenu = True
   UnequipMenu == UnequipMenu = True
   SlotMenu a == SlotMenu b = a == b
   OptionsMenu == OptionsMenu = True
@@ -68,6 +79,11 @@ Show Menu where
   show (SpellMenu i) = "SpellMenu " ++ show i
   show (SpellTarget i s) = "SpellTarget " ++ show i ++ " " ++ show s
   show (FoeTarget i s) = "FoeTarget " ++ show i ++ " " ++ show s
+  show TavernMenu = "TavernMenu"
+  show ClassMenu = "ClassMenu"
+  show (NameEntry c s) = "NameEntry " ++ show c ++ " " ++ show s
+  show JoinMenu = "JoinMenu"
+  show LeaveMenu = "LeaveMenu"
   show UnequipMenu = "UnequipMenu"
   show (SlotMenu i) = "SlotMenu " ++ show i
   show OptionsMenu = "OptionsMenu"
@@ -173,6 +189,14 @@ pick g (FoeTarget i s) n =
   case getAt n (groupsStanding g) of
     Nothing => (Nothing, FoeTarget i s)
     Just j => (Just (Core (Give (maybe (Fight j) (\sp => Cast sp (Just j)) s))), NoMenu)
+pick g TavernMenu 0 = (Nothing, ClassMenu)
+pick g TavernMenu 1 = (Nothing, JoinMenu)
+pick g TavernMenu 2 = (Nothing, LeaveMenu)
+pick g TavernMenu _ = (Nothing, TavernMenu)
+pick g ClassMenu n = (Nothing, maybe ClassMenu (\c => NameEntry c "") (getAt n allClasses))
+pick g (NameEntry c s) _ = (Just (Core (Recruit (trim s) c)), TavernMenu)
+pick g JoinMenu n = (Just (Core (Join n)), JoinMenu)
+pick g LeaveMenu n = (Just (Core (Leave n)), LeaveMenu)
 pick g UnequipMenu n =
   case memberAt n g.party of
     Just c => if isJust c.wielded || isJust c.worn then (Nothing, SlotMenu n) else (Nothing, UnequipMenu)
@@ -191,8 +215,34 @@ back _ (ItemTarget _) = ItemMenu
 back _ BuyMenu = ShopMenu
 back _ SellMenu = ShopMenu
 back _ UnequipMenu = ItemMenu
+back _ ClassMenu = TavernMenu
+back _ JoinMenu = TavernMenu
+back _ LeaveMenu = TavernMenu
+back _ (NameEntry _ _) = ClassMenu
 back _ (SlotMenu _) = UnequipMenu
 back _ (SpellTarget i _) = SpellMenu i
 back _ (FoeTarget i (Just _)) = SpellMenu i
 back g (SpellMenu _) = if fighting g then NoMenu else CasterMenu
 back _ _ = NoMenu
+
+||| Typing a name: the keys are letters, not choices.
+export
+typing : Menu -> Bool
+typing (NameEntry _ _) = True
+typing _ = False
+
+||| Add a typed character to the name, if the longer name still `fits`.
+export
+typeChar : (String -> Bool) -> Char -> Menu -> Menu
+typeChar fits c (NameEntry k s) =
+  let s' = s ++ pack [c] in if fits s' then NameEntry k s' else NameEntry k s
+typeChar _ _ m = m
+
+||| Backspace while typing: one character back, or back to the classes.
+export
+erase : Menu -> Menu
+erase (NameEntry k s) =
+  case unpack s of
+    [] => ClassMenu
+    cs => NameEntry k (pack (reverse (drop 1 (reverse cs))))
+erase m = m

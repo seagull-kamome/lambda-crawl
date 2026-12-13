@@ -13,3 +13,15 @@ Eq Class where
   Priest == Priest = True
   Mage == Mage = True
   _ == _ = False
+
+public export
+Show Class where
+  show Fighter = "Fighter"
+  show Thief = "Thief"
+  show Priest = "Priest"
+  show Mage = "Mage"
+
+||| Every class, in the order the tavern offers them.
+export
+allClasses : List Class
+allClasses = [Fighter, Thief, Priest, Mage]

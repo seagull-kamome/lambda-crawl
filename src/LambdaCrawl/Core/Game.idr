@@ -27,6 +27,9 @@ data Command
   | Lodge               -- a night at the inn
   | Care Nat            -- the temple raises or cures this member
   | Unequip Nat Bool    -- take off this member's weapon (True) or armour
+  | Recruit String Class  -- the tavern makes a new character, who waits there
+  | Join Nat            -- the n-th waiting character joins the party
+  | Leave Nat           -- this member goes to wait at the tavern
   | Equip GearKind Nat  -- give this gear to this member
   | CastOutside Nat Spell (Maybe Nat)  -- caster, spell, ally target
   | Give Order   -- the order of the member whose turn it is to choose
@@ -51,6 +54,9 @@ Show Command where
   show Lodge = "Lodge"
   show (Care i) = "Care " ++ show i
   show (Unequip i w) = "Unequip " ++ show i ++ " " ++ show w
+  show (Recruit n c) = "Recruit " ++ show n ++ " " ++ show c
+  show (Join i) = "Join " ++ show i
+  show (Leave i) = "Leave " ++ show i
   show (Equip k i) = "Equip " ++ show k ++ " " ++ show i
   show (CastOutside i s t) = "CastOutside " ++ show i ++ " " ++ show s ++ " " ++ show t
   show (Give o) = "Give (" ++ show o ++ ")"
@@ -90,6 +96,8 @@ record Game where
   mode : Mode
   ||| One encounter in this many steps on average; 0 for none.
   encounterRate : Nat
+  ||| The characters waiting at the tavern.
+  roster : List Character
 
 noteLimit : Nat
 noteLimit = 20
@@ -116,7 +124,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12 []
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -439,6 +447,50 @@ antidoteOn i g =
     cure' : Character -> Character
     cure' m = { poisoned := False } m
 
+||| The tavern holds at most this many characters, in the party and
+||| waiting together; a party has at most `partyLimit`.
+export
+tavernLimit, partyLimit : Nat
+tavernLimit = 12
+partyLimit = 6
+
+recruitAt : String -> Class -> Game -> Game
+recruitAt n c g =
+  if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
+  if not (goodName n) then addNotes [BadName] g else
+  if any (\m => m.name == n) (g.party ++ g.roster) then addNotes [NameTaken n] g else
+  if length g.party + length g.roster >= tavernLimit then addNotes [TavernFull] g else
+  addNotes [Recruited n] ({ roster $= (++ [recruit n c]) } g)
+
+join : Nat -> Game -> Game
+join i g =
+  if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
+  case getAt i g.roster of
+    Nothing => g
+    Just c =>
+      if length g.party >= partyLimit then addNotes [PartyFull] g
+      else addNotes [Joined c.name] ({ party $= (++ [c]), roster $= deleteAt i } g)
+  where
+    deleteAt : Nat -> List Character -> List Character
+    deleteAt _ [] = []
+    deleteAt Z (_ :: xs) = xs
+    deleteAt (S k) (x :: xs) = x :: deleteAt k xs
+
+leave : Nat -> Game -> Game
+leave i g =
+  if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
+  case getAt i g.party of
+    Nothing => g
+    Just c =>
+      let rest = dropAt i g.party
+      in if null (actingIndices rest) then addNotes [LastMember] g
+         else addNotes [LeftParty c.name] ({ party := rest, roster $= (++ [c]) } g)
+  where
+    dropAt : Nat -> List Character -> List Character
+    dropAt _ [] = []
+    dropAt Z (_ :: xs) = xs
+    dropAt (S k) (x :: xs) = x :: dropAt k xs
+
 ||| Equip a living member who may use the gear; what they had goes back to
 ||| the inventory.
 equip : GearKind -> Nat -> Game -> Game
@@ -502,6 +554,9 @@ explore (Sell n) g = sell n g
 explore Lodge g = lodge g
 explore (Care i) g = care i g
 explore (Unequip i w) g = unequip i w g
+explore (Recruit n c) g = recruitAt n c g
+explore (Join i) g = join i g
+explore (Leave i) g = leave i g
 explore (Equip k i) g = equip k i g
 explore (CastOutside i s t) g = castOutside i s t g
 explore c g = maybe g (\d => move d g) (moveDir c g.facing)
@@ -509,7 +564,12 @@ explore c g = maybe g (\d => move d g) (moveDir c g.facing)
 ||| Start again with a fresh party and fresh floors; only the generator and
 ||| the encounter rate carry over.
 restart : Game -> Game
-restart g = { rng := g.rng, encounterRate := g.encounterRate } (newGame g.dungeon (map (.name) g.party) 0)
+restart g =
+  { rng := g.rng, encounterRate := g.encounterRate, party := map again g.party, roster := map again g.roster }
+    (newGame g.dungeon [] 0)
+  where
+    again : Character -> Character
+    again c = recruit c.name c.cls
 
 export
 step : Command -> Game -> Game

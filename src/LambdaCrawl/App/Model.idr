@@ -20,6 +20,8 @@ data Msg
   | Close        -- Esc in a menu
   | Back         -- Backspace in a menu
   | Pick Nat     -- a digit in a menu, 0-based
+  | TypeChar Char  -- a letter of a name being typed
+  | Erase        -- Backspace while typing a name
   | Failed String  -- writing a file failed
 
 public export
