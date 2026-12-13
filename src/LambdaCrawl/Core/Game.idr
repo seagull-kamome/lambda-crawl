@@ -476,6 +476,16 @@ join i g =
     deleteAt Z (_ :: xs) = xs
     deleteAt (S k) (x :: xs) = x :: deleteAt k xs
 
+||| Member `i` may go to wait if someone able to act stays.
+export
+canLeave : Nat -> List Character -> Bool
+canLeave i cs = not (null (actingIndices (dropAt i cs)))
+  where
+    dropAt : Nat -> List Character -> List Character
+    dropAt _ [] = []
+    dropAt Z (_ :: xs) = xs
+    dropAt (S k) (x :: xs) = x :: dropAt k xs
+
 leave : Nat -> Game -> Game
 leave i g =
   if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
@@ -483,7 +493,7 @@ leave i g =
     Nothing => g
     Just c =>
       let rest = dropAt i g.party
-      in if null (actingIndices rest) then addNotes [LastMember] g
+      in if not (canLeave i g.party) then addNotes [LastMember] g
          else addNotes [LeftParty c.name] ({ party := rest, roster $= (++ [c]) } g)
   where
     dropAt : Nat -> List Character -> List Character

@@ -129,13 +129,14 @@ recruit : String -> Class -> Character
 recruit n c = mkCharacter n c (startHp c)
 
 ||| A name the save and the party panel can hold: 1 to 6 characters, no
-||| `|` (the save's separator), no control characters, and no spaces at
-||| either end.
+||| `|` (the save's separator), no control characters (C0, DEL or C1),
+||| and no spaces at either end.  The width on screen (6 columns) is
+||| checked where the name is typed.
 export
 goodName : String -> Bool
 goodName n =
   let cs = unpack n
-  in not (null cs) && length cs <= 6 && all (\c => c /= '|' && ord c >= 32) cs && trim n == n
+  in not (null cs) && length cs <= 6 && all (\c => c /= '|' && ord c >= 32 && (ord c < 127 || ord c > 159)) cs && trim n == n
 
 ||| The fixed starting party; the first three stand in front.
 export

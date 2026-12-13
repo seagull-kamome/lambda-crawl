@@ -246,3 +246,8 @@ erase (NameEntry k s) =
     [] => ClassMenu
     cs => NameEntry k (pack (reverse (drop 1 (reverse cs))))
 erase m = m
+
+||| The key of the n-th entry (0-based) of a menu: 1 to 9, then a to z.
+export
+pickKey : Nat -> String
+pickKey n = if n < 9 then show (S n) else pack [chr (ord 'a' + cast n - 9)]

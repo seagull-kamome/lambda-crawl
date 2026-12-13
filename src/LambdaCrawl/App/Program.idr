@@ -93,7 +93,7 @@ update' (TypeChar c) m = ({ menu $= typeChar fits c } m, NoCmd)
   where
     -- The party panel keeps 6 columns for a name.
     fits : String -> Bool
-    fits s = cast (stringWidth s) <= the Int 6 && all (\c => c /= '|' && ord c >= 32) (unpack s)
+    fits s = cast (stringWidth s) <= the Int 6 && all (\c => c /= '|' && ord c >= 32 && (ord c < 127 || ord c > 159)) (unpack s)
 update' Erase m = ({ menu $= erase } m, NoCmd)
 update' (Pick n) m =
   let (action, menu) = pick m.game m.menu n
@@ -223,7 +223,7 @@ parameters (t : Catalog, cm : ColorMode)
 
   ||| A numbered entry of a menu, dim when it cannot be chosen.
   entry : Nat -> Bool -> String -> Node Msg
-  entry n ok s = truncated (if ok then plain else dim) (show (S n) ++ " " ++ s)
+  entry n ok s = truncated (if ok then plain else dim) (pickKey n ++ " " ++ s)
 
   memberEntries : (Character -> Bool) -> (Character -> String) -> Game -> List (Node Msg)
   memberEntries ok detail g =
@@ -293,7 +293,10 @@ parameters (t : Catalog, cm : ColorMode)
         cs => map (\(n, c) => entry n (length g.party < partyLimit)
                                  (padTo 7 c.name ++ t.className c.cls ++ " L" ++ show c.level ++ " " ++ hpText c))
                   (numbered cs) )
-  menuLines g LeaveMenu = (t.label LeaveTitle, memberEntries (const (length g.party > 1)) hpText g)
+  menuLines g LeaveMenu =
+    ( t.label LeaveTitle
+    , map (\(i, c) => entry i (canLeave i g.party) (padTo 7 c.name ++ t.className c.cls ++ " " ++ hpText c))
+          (numbered g.party) )
   menuLines g (SlotMenu i) =
     case memberAt i g.party of
       Nothing => ("", [])
@@ -390,7 +393,8 @@ menuKey : Input -> Maybe Msg
 menuKey (Press KEscape _) = Just Close
 menuKey (Press KBackspace _) = Just Back
 menuKey (Press (KChar c) _) =
-  if c >= '1' && c <= '9' then Just (Pick (cast (ord c - ord '1'))) else Nothing
+  if c >= '1' && c <= '9' then Just (Pick (cast (ord c - ord '1')))
+  else if c >= 'a' && c <= 'z' then Just (Pick (cast (ord c - ord 'a' + 9))) else Nothing
 menuKey _ = Nothing
 
 ||| Keys while typing a name: letters are typed, Enter accepts.
@@ -430,6 +434,7 @@ keyMsg m i =
            Exploring =>
              case (i, facilityHere m.game) of
                (Press KEnter _, Just f) => facilityMsg f
+               (Press (KChar 'x') _, Just f) => facilityMsg f
                _ => maybe (map Act (exploreKey i)) (Just . Open) (exploreMenu i)
            Fighting b =>
              case (i, chooser m.game.party b) of

@@ -894,6 +894,10 @@ tavernTests =
       (typeChar (\s => length s <= 2) 'c' (NameEntry Thief "ab"))
   , check "erasing a letter, then back to the classes" (NameEntry Thief "a", ClassMenu)
       (erase (NameEntry Thief "ab"), erase (NameEntry Thief ""))
+  , check "DEL is not a letter of a name" [BadName] (take 1 (step (Recruit "a\DEL" Mage) tavern).notes)
+  , check "menu keys go on past 9 with letters" ["1", "9", "a", "c"] (map pickKey [0, 8, 9, 11])
+  , check "who may leave: someone able to act must stay" [False, True]
+      (map (\i => canLeave i (kill 1 (take 2 (startingParty names)))) [0, 1])
   , check "join and leave by number" ((Just (Core (Join 1)), JoinMenu), (Just (Core (Leave 4)), LeaveMenu))
       (pick start JoinMenu 1, pick start LeaveMenu 4)
   ]
