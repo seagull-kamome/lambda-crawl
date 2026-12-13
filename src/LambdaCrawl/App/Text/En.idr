@@ -249,7 +249,7 @@ noSpells = "(no spell to cast now)"
 
 export
 defeatGuide : String
-defeatGuide = "n new game  Esc quit"
+defeatGuide = "n new game  m log  Esc quit"
 
 ||| The inventory in a few cells: counts of potions and keys, and the orb.
 export
@@ -303,7 +303,7 @@ fightKey = "f fight"
 parryKey = "p parry"
 castKey = "c cast"
 runKey = "r run"
-battleHelp = "BS undo  Esc quit"
+battleHelp = "BS undo  ? keys"
 
 export
 partyNames : List String

@@ -255,7 +255,7 @@ noSpells = "（いま唱えられる呪文はない）"
 
 export
 defeatGuide : String
-defeatGuide = "n 最初から  Esc 終了"
+defeatGuide = "n 最初から  m 履歴  Esc 終了"
 
 ||| The inventory in a few cells: counts of potions and keys, and the orb.
 export
@@ -309,7 +309,7 @@ fightKey = "f 戦う"
 parryKey = "p 防御"
 castKey = "c 呪文"
 runKey = "r 逃げる"
-battleHelp = "BS 取消  Esc 終了"
+battleHelp = "BS 取消  ? 操作説明"
 
 export
 partyNames : List String

@@ -161,11 +161,12 @@ parameters (t : Catalog, cm : ColorMode)
              else if canAct c then plain else dim
         front = show (S i) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " L" ++ show c.level ++ " "
         sp = if casts c.cls then " SP" ++ show c.sp else ""
+        hp = pack [hpGauge c.hp c.maxHp] ++ "HP" ++ show c.hp ++ "/" ++ show c.maxHp
+        rest = statusMarks c ++ sp
     in if not (alive c) then truncated st (front ++ t.dead) else
-       row []
-         [ styled st front
-         , styled (hpStyle st c) (pack [hpGauge c.hp c.maxHp] ++ "HP" ++ show c.hp ++ "/" ++ show c.maxHp)
-         , truncated st (statusMarks c ++ sp) ]
+       -- A row too wide for the panel would wrap; it is cut, uncoloured.
+       if cast (stringWidth (front ++ hp ++ rest)) > panelW then truncated st (front ++ hp ++ rest) else
+       row [] [styled st front, styled (hpStyle st c) hp, styled st rest]
 
   numbered : List a -> List (Nat, a)
   numbered = go 0
@@ -443,14 +444,18 @@ exploreKey (Press (KChar c) _) =
     _ => Nothing
 exploreKey _ = Nothing
 
+||| The screens that only show things, open in battle and after the end too.
+lookMenu : Input -> Maybe Menu
+lookMenu (Press (KChar 'v') _) = Just DetailPick
+lookMenu (Press (KChar 'm') _) = Just (History 0)
+lookMenu (Press (KChar '?') _) = Just HelpMenu
+lookMenu _ = Nothing
+
 exploreMenu : Input -> Maybe Menu
 exploreMenu (Press (KChar 'i') _) = Just ItemMenu
 exploreMenu (Press (KChar 'c') _) = Just CasterMenu
 exploreMenu (Press (KChar 'o') _) = Just OptionsMenu
-exploreMenu (Press (KChar 'v') _) = Just DetailPick
-exploreMenu (Press (KChar 'm') _) = Just (History 0)
-exploreMenu (Press (KChar '?') _) = Just HelpMenu
-exploreMenu _ = Nothing
+exploreMenu i = lookMenu i
 
 ||| Keys while a menu is open: digits choose, Esc closes, Backspace goes back.
 menuKey : Input -> Maybe Msg
@@ -509,7 +514,7 @@ facilityMsg Tavern = Just (Open TavernMenu)
 keyMsg : Model -> Input -> Maybe Msg
 keyMsg m i =
   if isCtrlC i then Just Exit else
-  if m.hidden > 0 then Just Skip else
+  if m.hidden > 0 then (case i of { Press _ _ => Just Skip; _ => Nothing }) else
   if typing m.menu then nameKey i else
   if isHistory m.menu then historyKey i else
   if m.menu /= NoMenu then menuKey i else
@@ -527,8 +532,8 @@ keyMsg m i =
                (Press (KChar 'f') _, Just who) =>
                  if not (canOrder m.game.party who (Fight 0)) then Nothing
                  else Just (either Open Act (fightChoice m.game who))
-               _ => map Act (battleKey i)
-           _ => map Act (defeatKey i)
+               _ => maybe (map Act (battleKey i)) (Just . Open) (lookMenu i)
+           _ => maybe (map Act (defeatKey i)) (Just . Open) (lookMenu i)
 
 export
 subs : Model -> List (Sub Msg)
