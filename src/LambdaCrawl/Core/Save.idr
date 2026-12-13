@@ -188,8 +188,11 @@ loadText d text = do
   if inside level pos then Just () else Nothing
   pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate)
   where
+    ||| The world never changes in play, so it always comes from the
+    ||| definition: its walls must match its terrain.
     fitLevel : (List String, Level) -> Maybe Level
     fitLevel (rows, orig) =
+      if isOutdoor orig then Just orig else
       case parseLevel orig.name rows of
         Right l => if l.width == orig.width && l.height == orig.height
                       then Just ({ look := orig.look } l) else Nothing

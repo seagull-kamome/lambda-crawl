@@ -5,7 +5,7 @@
 |||     =  boardwalk    ~  deep water
 |||     :  sand         A  dune rock
 |||                     M  mountain
-|||     H  the town, 1-9 dungeon entrances (meadow underfoot)
+|||     H  the town, 1 and 2 the dungeon entrances (meadow underfoot)
 |||
 ||| It is turned into the edge grid of `Core.Level`: every edge next to a
 ||| blocked cell or the end of the world is a wall, so moving and the
@@ -30,7 +30,9 @@ cellOf ':' = Just (Walk Sand)
 cellOf 'A' = Just (Block Dune)
 cellOf 'M' = Just (Block Mountain)
 cellOf 'H' = Just (Walk Meadow)
-cellOf c = if c >= '1' && c <= '9' then Just (Walk Meadow) else Nothing
+cellOf '1' = Just (Walk Meadow)
+cellOf '2' = Just (Walk Meadow)
+cellOf _ = Nothing
 
 blocked : List (List Cell) -> Int -> Int -> Bool
 blocked cells x y =
