@@ -126,7 +126,7 @@ pick g (ItemTarget Potion) n = (Just (Core (PotionOn n)), ItemMenu)
 pick g (ItemTarget (Gear k)) n = (Just (Core (Equip k n)), ItemMenu)
 pick g (ItemTarget _) _ = (Nothing, ItemMenu)
 pick g CasterMenu n =
-  if not (maybe False alive (memberAt n g.party)) || null (spellsFor g n) then (Nothing, CasterMenu) else (Nothing, SpellMenu n)
+  if not (maybe False canAct (memberAt n g.party)) || null (spellsFor g n) then (Nothing, CasterMenu) else (Nothing, SpellMenu n)
 pick g (SpellMenu i) n =
   case memberAt n (spellsFor g i) of
     Nothing => (Nothing, SpellMenu i)

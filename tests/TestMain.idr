@@ -688,6 +688,7 @@ statusTests =
                             (lines (saveText start)))
        in map saveText (loadText dun v2) == Just (saveText start))
   , check "the party panel marks poison" " 毒" (catalog Japanese).poisonMark
+  , check "a paralysed caster cannot be chosen" (Nothing, CasterMenu) (pick (paralyse 2 start) CasterMenu 2)
   , check "a level 4 mage knows the return" [FireBolt, IronSkin, Sleep, Thunder, Return] (knownSpells Mage 4)
   , check "the return takes the party from B3 to the town for 3 SP" (Just (fst dun.town, snd dun.town, Just 1))
       (let g = step (CastOutside 5 Return Nothing) (trained 5 4 4 (onFloor 2 (MkPos 9 9) North))

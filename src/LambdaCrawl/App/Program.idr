@@ -186,7 +186,7 @@ parameters (t : Catalog, cm : ColorMode)
   orderLines : Game -> Battle -> List String
   orderLines g b =
     take 2 (wrapWords 80 (zipWith (\i, o => maybe "?" (.name) (memberAt i g.party) ++ ":" ++ t.orderName o)
-                                  (livingIndices g.party) b.orders))
+                                  (actingIndices g.party) b.orders))
 
   battleGuide : Game -> Nat -> List (Node Msg)
   battleGuide g i =

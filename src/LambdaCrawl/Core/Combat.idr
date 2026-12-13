@@ -1,6 +1,6 @@
 ||| Turn-based battles against one to three groups of monsters.
 |||
-||| The party gives one order per living member; when every member has
+||| The party gives one order per member able to act; when every member has
 ||| one, `fightRound` resolves the round.  Every actor rolls initiative
 ||| (members: level + 1d6, monsters: speed + 1d6) and acts from highest to
 ||| lowest, members first on a tie and then in party order.  An order
