@@ -101,4 +101,4 @@ idris2-rc2 --codegen rc2 --build lambda-crawl.ipkg
 
 ## 今後の予定
 
-計画した M1〜M8 は済みました。キャラクター作成、店での売却などを、`doc/design.md` の TODO に積んであります。
+計画した M1〜M8 は済みました。種族と能力値の割り振りなどを、`doc/design.md` の TODO に積んであります。
