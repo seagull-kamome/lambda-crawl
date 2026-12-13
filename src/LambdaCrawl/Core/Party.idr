@@ -21,6 +21,10 @@ record Character where
   xp : Nat
   wielded : Maybe GearKind
   worn : Maybe GearKind
+  ||| Poison takes 1 HP a step and a round, never the last one.
+  poisoned : Bool
+  ||| A paralysed member takes no orders until cured.
+  paralyzed : Bool
 
 public export
 alive : Character -> Bool
@@ -80,7 +84,7 @@ nextLevelAt n = 900 + 500 * (n `minus` 5)
 ||| A character with nothing equipped.
 export
 plainCharacter : String -> Class -> (level : Nat) -> (hp, maxHp : Int) -> (sp, xp : Nat) -> Character
-plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing
+plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing False False
 
 ||| Which classes may use a piece of gear.
 export
@@ -126,6 +130,30 @@ livingIndices = go 0
     go _ [] = []
     go i (c :: cs) = if alive c then i :: go (S i) cs else go (S i) cs
 
+||| Alive and not paralysed: able to take an order.
+export
+canAct : Character -> Bool
+canAct c = alive c && not c.paralyzed
+
+||| Indices of the members who can act, in party order.
+export
+actingIndices : List Character -> List Nat
+actingIndices = go 0
+  where
+    go : Nat -> List Character -> List Nat
+    go _ [] = []
+    go i (c :: cs) = if canAct c then i :: go (S i) cs else go (S i) cs
+
+||| One step or round of poison: 1 HP, but never the last one.
+export
+poisonTick : Character -> Character
+poisonTick c = if alive c && c.poisoned then { hp := max 1 (c.hp - 1) } c else c
+
+||| Rid a member of poison and paralysis.
+export
+cure : Character -> Character
+cure c = { poisoned := False, paralyzed := False } c
+
 ||| The first three living members: the ones who fight and are fought.
 export
 frontRow : List Character -> List Nat
@@ -163,7 +191,7 @@ gainXp amount c g = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
 ||| Rest: living members recover all HP and SP; the dead stay dead.
 export
 rest : Character -> Character
-rest c = if alive c then { hp := c.maxHp, sp := maxSp c } c else c
+rest c = if alive c then cure ({ hp := c.maxHp, sp := maxSp c } c) else c
 
 ||| The living member who lacks the most HP; `Nothing` if nobody is hurt.
 export

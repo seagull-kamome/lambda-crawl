@@ -132,7 +132,7 @@ startBattle ks g =
 ||| The member whose order is asked for next, while orders are missing.
 export
 chooser : List Character -> Battle -> Maybe Nat
-chooser party b = memberAt (length b.orders) (livingIndices party)
+chooser party b = memberAt (length b.orders) (actingIndices party)
 
 ||| Whether member `i` may take this order now.
 export
@@ -278,6 +278,7 @@ castSpell i c s t st =
        Heal => onAlly (\j, _ => healMember heal j st0)
        Prayer => say (PartyWarded 2)
                    ({ shields $= \ws => foldl (\acc, j => setWard j 2 acc) ws (livingIndices st0.crew) } st0)
+       Cure => onAlly (\j, who => say (Cured who) ({ crew $= updateAt j cure } st0))
        GreatHeal => foldl (\acc, j => healMember heal j acc) st0 (livingIndices st0.crew)
   where
     lull : RoundState -> RoundState
@@ -297,6 +298,21 @@ castSpell i c s t st =
         Just (j, m) => if alive m then f j m.name else say (Fizzled c.name) (spendSp i (spellCost s) st)
         Nothing => say (Fizzled c.name) (spendSp i (spellCost s) st)
 
+||| A giant rat's bite may poison and a zombie's touch may paralyse, one
+||| time in four, a member who is not already so.
+afflict : MonsterKind -> Nat -> RoundState -> RoundState
+afflict k t st =
+  case (k, memberAt t st.crew) of
+    (GiantRat, Just c) => if c.poisoned then st else
+                          let (yes, g) = chance 1 4 st.gen
+                              st' : RoundState = { gen := g } st
+                          in if yes then say (Poisoned c.name) ({ crew $= updateAt t ({ poisoned := True }) } st') else st'
+    (Zombie, Just c) => if c.paralyzed then st else
+                        let (yes, g) = chance 1 4 st.gen
+                            st' : RoundState = { gen := g } st
+                        in if yes then say (Paralyzed c.name) ({ crew $= updateAt t ({ paralyzed := True }) } st') else st'
+    _ => st
+
 foeAttack : MonsterKind -> RoundState -> RoundState
 foeAttack k st =
   let (target, g0) = pick (frontRow st.crew) st.gen
@@ -312,7 +328,7 @@ foeAttack k st =
                         hp' = max 0 (c.hp - dmg')
                         st1 = say (FoeHit k c.name dmg')
                                 ({ gen := g2, crew $= updateAt t ({ hp := hp' }) } st0)
-                    in if hp' == 0 then say (Fallen c.name) st1 else st1
+                    in if hp' == 0 then say (Fallen c.name) st1 else afflict k t st1
                else say (FoeMiss k c.name) ({ gen := g1 } st0)
 
 act : RoundState -> Actor -> RoundState
@@ -320,7 +336,7 @@ act st (Member i o) =
   case memberAt i st.crew of
     Nothing => st
     Just c =>
-      if not (alive c) || null (standing st.pack) then st else
+      if not (canAct c) || null (standing st.pack) then st else
       case o of
         Fight j => melee j c st
         Parry => st
@@ -356,7 +372,7 @@ initiative members groups party g =
 outcomeOf : List Character -> List Group -> Outcome
 outcomeOf party groups =
   if null (standing groups) then Won
-  else if null (livingIndices party) then Lost
+  else if null (actingIndices party) then Lost
   else Ongoing
 
 parryingOf : List (Nat, Order) -> List Nat
@@ -388,12 +404,12 @@ runRound members party b g pre =
       outcome = outcomeOf st.crew st.pack
       notes = if outcome == Lost then st.log ++ [Wiped] else st.log
       (groups', g2) = wakeUp st.pack st.gen
-  in (st.crew, { groups := groups', orders := [], round $= S, wards := st.shields } b, g2, notes, outcome)
+  in (map poisonTick st.crew, { groups := groups', orders := [], round $= S, wards := st.shields } b, g2, notes, outcome)
 
 ||| Resolve a round once every living member has an order.
 export
 fightRound : List Character -> Battle -> Rng -> (List Character, Battle, Rng, List Note, Outcome)
-fightRound party b g = runRound (zip (livingIndices party) b.orders) party b g []
+fightRound party b g = runRound (zip (actingIndices party) b.orders) party b g []
 
 ||| Try to run: two chances in three.  On a failure the monsters get a round
 ||| to themselves.

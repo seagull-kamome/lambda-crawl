@@ -23,6 +23,9 @@ data Note
   | Warded String Int                -- a member's AC rises for the battle
   | PartyWarded Int
   | Slept MonsterKind Nat            -- this many of a group fell asleep
+  | Poisoned String
+  | Paralyzed String
+  | Cured String
   | Fizzled String                   -- the target had fallen
   | CannotCast String Spell
   | Slain MonsterKind
@@ -74,6 +77,9 @@ Show Note where
   show (Warded a w) = "Warded " ++ a ++ " " ++ show w
   show (PartyWarded w) = "PartyWarded " ++ show w
   show (Slept k n) = "Slept " ++ show k ++ " " ++ show n
+  show (Poisoned a) = "Poisoned " ++ a
+  show (Paralyzed a) = "Paralyzed " ++ a
+  show (Cured a) = "Cured " ++ a
   show (Fizzled a) = "Fizzled " ++ a
   show (CannotCast a s) = "CannotCast " ++ a ++ " " ++ show s
   show (Slain k) = "Slain " ++ show k

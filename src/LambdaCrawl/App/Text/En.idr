@@ -66,6 +66,7 @@ spellName Sleep = "Sleep Mist"
 spellName Thunder = "Thunder"
 spellName Heal = "Heal"
 spellName Prayer = "Prayer"
+spellName Cure = "Cure"
 spellName GreatHeal = "Great Heal"
 
 export
@@ -88,6 +89,9 @@ noteText (Warded a w) = a ++ "'s AC +" ++ show w
 noteText (PartyWarded w) = "Party AC +" ++ show w
 noteText (Slept k 0) = monsterName k ++ " stay awake."
 noteText (Slept k n) = show n ++ " " ++ monsterName k ++ " fall asleep."
+noteText (Poisoned a) = a ++ " is poisoned"
+noteText (Paralyzed a) = a ++ " is paralysed"
+noteText (Cured a) = a ++ " is cured"
 noteText (Fizzled a) = a ++ "'s spell fizzles"
 noteText (CannotCast a s) = a ++ " cannot cast " ++ spellName s ++ "."
 noteText (Slain k) = monsterName k ++ " is slain"
@@ -198,6 +202,14 @@ heading d steps = dirName d ++ "  Steps " ++ show steps
 export
 dead : String
 dead = "dead"
+
+export
+poisonMark : String
+poisonMark = " Psn"
+
+export
+paralysisMark : String
+paralysisMark = " Par"
 
 export
 roundTitle : Nat -> String

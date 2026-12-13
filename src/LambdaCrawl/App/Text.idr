@@ -47,6 +47,8 @@ record Catalog where
   place : Place -> Int -> Int -> String
   heading : Dir -> Nat -> String
   dead : String
+  poisonMark : String
+  paralysisMark : String
   roundTitle : Nat -> String
   ||| A group on the screen: its number from 1, kind, standing and asleep.
   groupLine : Nat -> MonsterKind -> Nat -> Nat -> String
@@ -96,6 +98,8 @@ en = MkCatalog
   En.place
   En.heading
   En.dead
+  En.poisonMark
+  En.paralysisMark
   En.roundTitle
   En.groupLine
   En.groupTitle
@@ -144,6 +148,8 @@ ja = MkCatalog
   Ja.place
   Ja.heading
   Ja.dead
+  Ja.poisonMark
+  Ja.paralysisMark
   Ja.roundTitle
   Ja.groupLine
   Ja.groupTitle

@@ -580,7 +580,7 @@ spellTests =
        in (any (\s => after s == [[]]) seeds, any (\s => after s == [[0]]) seeds))
   , check "the panel counts the sleepers" "1 スライム ×3（2 体が眠り）" ((catalog Japanese).groupLine 1 Slime 3 2)
   , check "a level 1 mage knows the fire bolt" [FireBolt] (knownSpells Mage 1)
-  , check "a level 4 priest knows three prayers" [Heal, Prayer, GreatHeal] (knownSpells Priest 4)
+  , check "a level 4 priest knows four prayers" [Heal, Prayer, Cure, GreatHeal] (knownSpells Priest 4)
   , check "thunder hurts every foe and costs 2 SP" (True, Just 2)
       (let g = spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) (trained 5 3 4 start)
        in (maybe False (\b => all (all (< 99) . (.hp)) b.groups) (inBattle g), map (.sp) (memberAt 5 g.party)))
@@ -624,6 +624,64 @@ spellTests =
   , check "the new chests hold the cloak and the sword" (True, True)
       (( elem (Gear Cloak) (step Interact ({ party $= map ({ hp := 99, maxHp := 99 }) } (onFloor 1 (MkPos 9 5) North))).inventory
        , elem (Gear Sword) (step Interact (onFloor 2 (MkPos 9 9) North)).inventory ))
+  ]
+
+poison, paralyse : Nat -> Game -> Game
+poison i = { party $= updateAt i ({ poisoned := True }) }
+paralyse i = { party $= updateAt i ({ paralyzed := True }) }
+
+||| `n` rounds in which everyone parries, or as many as the battle lasts.
+parryRounds : Nat -> Game -> Game
+parryRounds Z g = g
+parryRounds (S n) g = if isFighting g then parryRounds n (foldl (\acc, c => step c acc) g (replicate 6 (Give Parry))) else g
+
+statusTests : List Result
+statusTests =
+  [ check "poison takes 1 HP a step" (MkPos 0 7, Just 11)
+      (let g = step Forward (poison 0 start) in (g.pos, map (.hp) (memberAt 0 g.party)))
+  , check "poison never takes the last HP" (Just 1)
+      (map (.hp) (memberAt 0 (step Forward (poison 0 ({ party $= updateAt 0 ({ hp := 1 }) } start))).party))
+  , check "poison takes 1 HP a round" (Just 11)
+      (map (.hp) (memberAt 0 (parryRounds 1 (fighting (MkBattle [MkGroup Ogre [999] [0]] [] 1 []) (poison 0 start))).party))
+  , check "a paralysed member is not asked for orders" (Just 1)
+      (chooser (paralyse 0 start).party (MkBattle [MkGroup Slime [5] []] [] 1 []))
+  , check "with no one able to act the party is lost" True
+      (let gs = map (\s => parryRounds 30 (fighting (MkBattle [MkGroup Zombie [999] []] [] 1 [])
+                                             ({ rng := fromSeed s }
+                                               (paralyse 0 ({ party $= \cs => foldl (flip kill) cs [1, 2, 3, 4] } start)))))
+                    seeds
+       in any isDefeated gs && all (\g => isDefeated g || not (null (actingIndices g.party))) gs)
+  , check "a giant rat poisons in some seed" True
+      (any (\s => any (.poisoned) (parryRounds 6 (fighting (MkBattle [MkGroup GiantRat [999] []] [] 1 [])
+                                                         ({ rng := fromSeed s } start))).party) seeds)
+  , check "a zombie paralyses in some seed" True
+      (any (\s => any (.paralyzed) (parryRounds 6 (fighting (MkBattle [MkGroup Zombie [999] []] [] 1 [])
+                                                          ({ rng := fromSeed s } start))).party) seeds)
+  , check "a slime neither poisons nor paralyses" True
+      (all (\s => not (any (\c => c.poisoned || c.paralyzed)
+                           (parryRounds 6 (fighting (MkBattle [MkGroup Slime [999] []] [] 1 [])
+                                                    ({ rng := fromSeed s } start))).party)) seeds)
+  , check "the poison needle poisons" True
+      (let g = step Interact ({ party $= kill 3 } (at (MkPos 8 5) North))
+       in elem (Poisoned "アルド") g.notes && maybe False (.poisoned) (memberAt 0 g.party))
+  , check "a level 3 priest cures outside battle" (Just False, Just False)
+      (let g = step (CastOutside 2 Cure (Just 0)) (trained 2 3 1 (paralyse 0 (poison 0 start)))
+       in (map (.poisoned) (memberAt 0 g.party), map (.paralyzed) (memberAt 0 g.party)))
+  , check "a paralysed priest cannot cast" [CannotCast "ゴウ" Cure]
+      (step (CastOutside 2 Cure (Just 0)) (trained 2 3 1 (paralyse 2 (poison 0 start)))).notes
+  , check "the cure works in battle" (Just False)
+      (let g = spellRound [Parry, Parry, Cast Cure (Just 0), Parry, Parry, Parry] (trained 2 3 1 (poison 0 start))
+       in map (.poisoned) (memberAt 0 g.party))
+  , check "resting in the town cures" (Just (False, False))
+      (map (\c => (c.poisoned, c.paralyzed)) (memberAt 0 (step Rest (paralyse 0 (poison 0 town))).party))
+  , check "a poisoned and paralysed member round-trips the save" (Just (True, True))
+      (loadText dun (saveText (paralyse 0 (poison 0 start))) >>= \g => map (\c => (c.poisoned, c.paralyzed)) (memberAt 0 g.party))
+  , check "a version 2 save is read as unafflicted" True
+      (let v2 = unlines (map (\l => if l == "lambda-crawl save 3" then "lambda-crawl save 2"
+                                    else if isPrefixOf "member " l then pack (reverse (drop 4 (reverse (unpack l)))) else l)
+                            (lines (saveText start)))
+       in map saveText (loadText dun v2) == Just (saveText start))
+  , check "the party panel marks poison" " 毒" (catalog Japanese).poisonMark
   ]
 
 menuTests : List Result
@@ -784,7 +842,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

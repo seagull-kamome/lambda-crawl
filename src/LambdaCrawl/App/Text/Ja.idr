@@ -66,6 +66,7 @@ spellName Sleep = "眠りの霧"
 spellName Thunder = "雷撃"
 spellName Heal = "癒し"
 spellName Prayer = "守りの祈り"
+spellName Cure = "治療"
 spellName GreatHeal = "大いなる癒し"
 
 export
@@ -89,6 +90,9 @@ noteText (Warded a w) = a ++ "の AC が " ++ show w ++ " 上がった"
 noteText (PartyWarded w) = "全員の AC が " ++ show w ++ " 上がった"
 noteText (Slept k 0) = monsterName k ++ "は眠らなかった"
 noteText (Slept k n) = monsterName k ++ "が " ++ show n ++ " 体眠った"
+noteText (Poisoned a) = a ++ "は毒に冒された"
+noteText (Paralyzed a) = a ++ "は麻痺した"
+noteText (Cured a) = a ++ "は治った"
 noteText (Fizzled a) = a ++ "の呪文は空振りした"
 noteText (CannotCast a s) = a ++ "は" ++ spellName s ++ "を唱えられない。"
 noteText (Slain k) = monsterName k ++ "を倒した"
@@ -199,6 +203,14 @@ heading d steps = dirName d ++ "向き  歩数 " ++ show steps
 export
 dead : String
 dead = "死亡"
+
+export
+poisonMark : String
+poisonMark = " 毒"
+
+export
+paralysisMark : String
+paralysisMark = " 麻"
 
 export
 roundTitle : Nat -> String

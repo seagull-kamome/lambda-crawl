@@ -124,12 +124,15 @@ parameters (t : Catalog, cm : ColorMode)
 
   memberLine : Maybe Nat -> (Nat, Character) -> Node Msg
   memberLine current (i, c) =
-    let hp = if alive c then "HP" ++ show c.hp ++ "/" ++ show c.maxHp else t.dead
+    let hp = if alive c then "HP" ++ show c.hp ++ "/" ++ show c.maxHp
+                             ++ (if c.poisoned then t.poisonMark else "")
+                             ++ (if c.paralyzed then t.paralysisMark else "")
+             else t.dead
         sp = if casts c.cls then " SP" ++ show c.sp else ""
         txt = show (S i) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " L"
               ++ show c.level ++ " " ++ hp ++ sp
         st = if current == Just i then withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)
-             else if alive c then plain else dim
+             else if canAct c then plain else dim
     in truncated st txt
 
   numbered : List a -> List (Nat, a)

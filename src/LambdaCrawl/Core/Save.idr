@@ -20,7 +20,7 @@ import LambdaCrawl.Core.Rng
 
 export
 header : String
-header = "lambda-crawl save 2"
+header = "lambda-crawl save 3"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -89,16 +89,23 @@ parseCell s =
 memberCode : Character -> String
 memberCode c =
   joinBy "|" [ c.name, classCode c.cls, show c.level, show c.hp, show c.maxHp, show c.sp, show c.xp
-             , maybe "-" show c.wielded, maybe "-" show c.worn ]
+             , maybe "-" show c.wielded, maybe "-" show c.worn
+             , if c.poisoned then "poisoned" else "-", if c.paralyzed then "paralyzed" else "-" ]
 
 parseMember : String -> Maybe Character
 parseMember s =
   case forget (split (== '|') s) of
     [n, c, l, hp, m, sp, xp, w, a] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
-                     (parseNat sp) (parseNat xp) (gear w) (gear a) |]
+                     (parseNat sp) (parseNat xp) (gear w) (gear a) (Just False) (Just False) |]
+    [n, c, l, hp, m, sp, xp, w, a, p, z] =>
+      [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
+                     (parseNat sp) (parseNat xp) (gear w) (gear a) (flag "poisoned" p) (flag "paralyzed" z) |]
     _ => Nothing
   where
+    flag : String -> String -> Maybe Bool
+    flag word v = if v == word then Just True else if v == "-" then Just False else Nothing
+
     gear : String -> Maybe (Maybe GearKind)
     gear "-" = Just Nothing
     gear g = map Just (parseGear g)
@@ -161,7 +168,8 @@ loadText : Dungeon -> String -> Maybe Game
 loadText d text = do
   (h :: rest) <- Just (lines text)
     | [] => Nothing
-  if h /= header then Nothing else Just ()
+  -- Version 2 differs only in having no poison or paralysis.
+  if h /= header && h /= "lambda-crawl save 2" then Nothing else Just ()
   let ps = foldl sortLine (MkParts [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields

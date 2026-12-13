@@ -142,7 +142,7 @@ moveDir _ _ = Nothing
 ||| After damage outside battle: note the fallen and end the run on a wipe.
 checkWipe : Game -> Game
 checkWipe g =
-  if null (livingIndices g.party) then addNotes [Wiped] ({ mode := Defeated } g) else g
+  if null (actingIndices g.party) then addNotes [Wiped] ({ mode := Defeated } g) else g
 
 ||| Hurt each living member by a fresh roll of `dice`.
 hurtAll : Dice -> Game -> Game
@@ -214,7 +214,8 @@ move d g =
      case passEdge d g of
        Nothing => addNotes [if edgeAt lv g.pos d == Locked then LockedDoor else Bumped] g
        Just (g', ns) =>
-         arrive (addNotes ns ({ pos := target, steps $= S, visited $= add (g.floor, target) } g'))
+         arrive (addNotes ns ({ pos := target, steps $= S, visited $= add (g.floor, target)
+                              , party $= map poisonTick } g'))
 
 ||| Share out the experience among the survivors and take the gold.
 reward : Battle -> Game -> Game
@@ -299,8 +300,9 @@ openChest g =
                    [i] => let (dmg, r') = roll (MkDice 2 4 0) g'.rng
                               (party', fell) = hurt i dmg g.party
                               name = maybe "" (.name) (memberAt i g.party)
-                          in checkWipe (addNotes (NeedleHurt name dmg :: (if fell then [Fallen name] else []))
-                                          ({ party := party', rng := r' } g'))
+                              poisoned = updateAt i (\c => if alive c then { poisoned := True } c else c) party'
+                          in checkWipe (addNotes (NeedleHurt name dmg :: (if fell then [Fallen name] else [Poisoned name]))
+                                          ({ party := poisoned, rng := r' } g'))
                    _ => g'
 
     takeLoot : Loot -> Game -> Game
@@ -374,13 +376,13 @@ healOutside dice g t =
                    ({ party $= updateAt t ({ hp $= (+ healed) }), rng := r } g)
     Nothing => g
 
-||| Cast a healing spell while exploring.
+||| Cast a healing or curing spell while exploring.
 castOutside : Nat -> Spell -> Maybe Nat -> Game -> Game
 castOutside i s t g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (alive c) || not (outsideBattle s) || not (elem s (knownSpells c.cls c.level))
+      if not (canAct c) || not (outsideBattle s) || not (elem s (knownSpells c.cls c.level))
          || c.sp < spellCost s
          then addNotes [CannotCast c.name s] g
          else let g0 = addNotes [SpellCast c.name s]
@@ -388,6 +390,10 @@ castOutside i s t g =
                   dice = MkDice 1 8 (cast c.level)
               in case s of
                    GreatHeal => foldl (healOutside dice) g0 (livingIndices g0.party)
+                   Cure => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
+                             Just (j, m) => if alive m then addNotes [Cured m.name] ({ party $= updateAt j cure } g0)
+                                            else addNotes [Fizzled c.name] g0
+                             Nothing => addNotes [Fizzled c.name] g0
                    _ => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
                           Just (j, m) => if alive m then healOutside dice g0 j
                                          else addNotes [Fizzled c.name] g0

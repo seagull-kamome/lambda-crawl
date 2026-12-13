@@ -6,7 +6,7 @@ import LambdaCrawl.Core.Class
 %default total
 
 public export
-data Spell = FireBolt | IronSkin | Sleep | Thunder | Heal | Prayer | GreatHeal
+data Spell = FireBolt | IronSkin | Sleep | Thunder | Heal | Prayer | Cure | GreatHeal
 
 public export
 Eq Spell where
@@ -16,6 +16,7 @@ Eq Spell where
   Thunder == Thunder = True
   Heal == Heal = True
   Prayer == Prayer = True
+  Cure == Cure = True
   GreatHeal == GreatHeal = True
   _ == _ = False
 
@@ -27,6 +28,7 @@ Show Spell where
   show Thunder = "Thunder"
   show Heal = "Heal"
   show Prayer = "Prayer"
+  show Cure = "Cure"
   show GreatHeal = "GreatHeal"
 
 ||| Whom a spell is aimed at.  `OneFoe` is aimed at a group (the fire
@@ -51,6 +53,7 @@ aim Sleep = OneFoe
 aim Thunder = AllFoes
 aim Heal = OneAlly
 aim Prayer = AllAllies
+aim Cure = OneAlly
 aim GreatHeal = AllAllies
 
 export
@@ -69,6 +72,7 @@ spellLevel Sleep = 2
 spellLevel Thunder = 3
 spellLevel Heal = 1
 spellLevel Prayer = 2
+spellLevel Cure = 3
 spellLevel GreatHeal = 4
 
 export
@@ -82,11 +86,12 @@ export
 outsideBattle : Spell -> Bool
 outsideBattle Heal = True
 outsideBattle GreatHeal = True
+outsideBattle Cure = True
 outsideBattle _ = False
 
 export
 allSpells : List Spell
-allSpells = [FireBolt, IronSkin, Sleep, Thunder, Heal, Prayer, GreatHeal]
+allSpells = [FireBolt, IronSkin, Sleep, Thunder, Heal, Prayer, Cure, GreatHeal]
 
 ||| The spells a member of this class and level knows, in menu order.
 export
