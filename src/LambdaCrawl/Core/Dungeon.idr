@@ -10,8 +10,9 @@ import LambdaCrawl.Core.Monster
 
 %default total
 
+||| `DragonFang` is the proof of the dragon's fall: coming home with it wins.
 public export
-data Item = Potion | Antidote | IronKey | Orb | Gear GearKind
+data Item = Potion | Antidote | IronKey | Orb | DragonFang | Gear GearKind
 
 public export
 Eq Item where
@@ -19,6 +20,7 @@ Eq Item where
   Antidote == Antidote = True
   IronKey == IronKey = True
   Orb == Orb = True
+  DragonFang == DragonFang = True
   Gear a == Gear b = a == b
   _ == _ = False
 
@@ -28,6 +30,7 @@ Show Item where
   show Antidote = "Antidote"
   show IronKey = "IronKey"
   show Orb = "Orb"
+  show DragonFang = "DragonFang"
   show (Gear k) = "Gear " ++ show k
 
 export

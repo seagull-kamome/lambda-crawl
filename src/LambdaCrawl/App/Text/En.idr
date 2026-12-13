@@ -26,6 +26,11 @@ monsterName Skeleton = "Skeleton"
 monsterName Bat = "Giant Bat"
 monsterName Zombie = "Zombie"
 monsterName Ogre = "Ogre"
+monsterName Wraith = "Wraith"
+monsterName Troll = "Troll"
+monsterName Salamander = "Salamander"
+monsterName DarkMage = "Dark Mage"
+monsterName Dragon = "Dragon"
 
 export
 gearName : GearKind -> String
@@ -34,6 +39,9 @@ gearName Mace = "Mace"
 gearName Sword = "Steel Sword"
 gearName Leather = "Leather Armour"
 gearName ChainMail = "Chain Mail"
+gearName FlameSword = "Flame Sword"
+gearName HolyMace = "Holy Mace"
+gearName Mithril = "Mithril Mail"
 gearName Cloak = "Ward Cloak"
 
 export
@@ -41,6 +49,7 @@ itemName : Item -> String
 itemName Potion = "Potion"
 itemName Antidote = "Antidote"
 itemName IronKey = "Iron Key"
+itemName DragonFang = "Dragon Fang"
 itemName Orb = "Ancient Orb"
 itemName (Gear k) = gearName k
 
@@ -131,6 +140,9 @@ spellName Heal = "Heal"
 spellName Prayer = "Prayer"
 spellName Cure = "Cure"
 spellName GreatHeal = "Great Heal"
+spellName Blizzard = "Blizzard"
+spellName Raise = "Raise"
+spellName HolyLight = "Holy Light"
 
 export
 orderName : Order -> String
@@ -170,6 +182,16 @@ noteText (LevelUp a l) = a ++ " reaches Lv" ++ show l ++ "!"
 noteText Wiped = "The party is wiped out..."
 noteText Unlocked = "The iron key opens the door."
 noteText LockedDoor = "The door is locked."
+noteText SealedDoor = "A strange seal holds the door shut."
+noteText Unsealed = "The Ancient Orb shines and the seal breaks."
+noteText DragonRoars = "The dragon wakes in its lair!"
+noteText NoFleeing = "There is no running from the dragon!"
+noteText (Breath k) = monsterName k ++ " breathes fire!"
+noteText (Burned a d) = a ++ " is burned for " ++ show d
+noteText (FoeBolt k a d) = monsterName k ++ "'s fire bolt hits " ++ a ++ " for " ++ show d
+noteText (Regenerated k) = monsterName k ++ "'s wounds close"
+noteText DragonSlain = "The dragon is slain! You take its fang."
+noteText (Raised a) = a ++ " lives again."
 noteText (TrapAvoided a) = a ++ " spots a trap and avoids it."
 noteText TrapSprung = "A trap!"
 noteText (TrapHurt a d) = a ++ " takes " ++ show d
@@ -206,7 +228,7 @@ noteText NoPotion = "No potions."
 noteText NoNeed = "Nobody is hurt."
 noteText (Revived a) = a ++ " lives again!"
 noteText (CannotAfford a n) = "Reviving " ++ a ++ " costs " ++ show n ++ " G."
-noteText Triumphed = "You brought back the Ancient Orb! Victory!"
+noteText Triumphed = "You slew the dragon and brought back its fang! Victory!"
 noteText (Bought i) = "Bought " ++ itemName i ++ "."
 noteText (TooPoor n) = "Not enough gold (" ++ show n ++ " G)."
 noteText (Equipped a k) = a ++ " equips " ++ gearName k ++ "."

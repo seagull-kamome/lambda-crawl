@@ -386,7 +386,7 @@ parameters (t : Catalog) (cm : ColorMode)
         ss => map (\(n, s) => entry n (maybe False (\c => c.sp >= spellCost s) (memberAt i g.party))
                                      (padTo 14 (t.spellName s) ++ "SP" ++ show (spellCost s)))
                   (numbered ss) )
-  menuLines g (SpellTarget _ s) = (t.targetTitle s, memberEntries alive hpText g)
+  menuLines g (SpellTarget _ s) = (t.targetTitle s, memberEntries (fitTarget s) hpText g)
   menuLines g (FoeTarget _ _) =
     ( t.groupTitle
     , maybe [] (\b => zipWith (\n, j => case getAt j b.groups of

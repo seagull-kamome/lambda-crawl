@@ -1,4 +1,4 @@
-||| The hand-made world: the outside, the Old Labyrinth (three floors) and
+||| The hand-made world: the outside, the Old Labyrinth (five floors) and
 ||| the Sand Temple (two floors), with the contents of their chests.
 |||
 ||| Inside a dungeon, the down stairs of a floor and the up stairs of the
@@ -74,7 +74,7 @@ public export
 floor3 : List String
 floor3 =
   [ "+-+-+-+-+-+-+-+-+-+-+"
-  , "|$ . . .|. . . . .D$|"
+  , "|$ . . .|> . . . .D$|"
   , "+ +-+-+ +-+-+-+ +-+-+"
   , "|.|. . . .|. . .|. .|"
   , "+ + +-+-+ +-+ + +-+ +"
@@ -96,6 +96,60 @@ floor3 =
   , "+-+-+-+-+-+-+-+-+-+-+"
   ]
 
+||| The fourth floor: the way down is sealed; only the orb opens it.
+public export
+floor4 : List String
+floor4 =
+  [ "+-+-+-+-+-+-+-+-+-+-+"
+  , "|$ . . .|< . . . . .|"
+  , "+ +-+-+ + +-+-+-+-+ +"
+  , "|. ^ $|. . . . .|. .|"
+  , "+-+-+ +-+-+-+-+ + + +"
+  , "|. . . . . .|. .|.|.|"
+  , "+ +-+-+ +-+ + +-+ + +"
+  , "|.|. .|. .|. . . .|.|"
+  , "+ + + + + +-+-+-+ + +"
+  , "|.|.|$|. .|. ^ . .|.|"
+  , "+ + +D+-+-+-+-+ +-+ +"
+  , "|. .|. . . . .|. . .|"
+  , "+-+ +-+ +-+-+ +-+-+ +"
+  , "|. . .|. . .|. . .|.|"
+  , "+ +-+ +-+ + +-+-+ + +"
+  , "|.|>S. . .|. . . . .|"
+  , "+ +-+-+-+-+-+ +-+-+ +"
+  , "|. . . ^ . . . .|. .|"
+  , "+ +-+-+-+-+-+-+ + + +"
+  , "|. . . . . . . . .|$|"
+  , "+-+-+-+-+-+-+-+-+-+-+"
+  ]
+
+||| The fifth floor: the dragon's lair `W` is the only way into the vault.
+public export
+floor5 : List String
+floor5 =
+  [ "+-+-+-+-+-+-+-+-+-+-+"
+  , "|. . . . . . .|. . $|"
+  , "+ +-+-+-+-+-+ + + + +"
+  , "|.|. . . . .|.|. . .|"
+  , "+ + +-+-+-+ + + + + +"
+  , "|.|.|. ^ .|.|.|. . .|"
+  , "+ + + +-+ + + + + + +"
+  , "|. .|.|$|.|. .|. . .|"
+  , "+-+ + +D+ +-+ + + + +"
+  , "|. .|. . . . . W . .|"
+  , "+ +-+-+-+-+-+ + + + +"
+  , "|. . . . ^ .|.|. . .|"
+  , "+-+-+-+-+ + + + + + +"
+  , "|. . . .|.|. .|. . .|"
+  , "+ +-+-+ + +-+ + + + +"
+  , "|.|< . .|. . .|. . .|"
+  , "+ +-+-+-+-+-+ + + + +"
+  , "|. . . . . . .|. . .|"
+  , "+ +-+-+-+-+ + + + + +"
+  , "|. . . . . .|.|. . $|"
+  , "+-+-+-+-+-+-+-+-+-+-+"
+  ]
+
 public export
 chestTable : List (Nat, Pos, ChestSpec)
 chestTable =
@@ -107,6 +161,13 @@ chestTable =
   , (1, MkPos 9 5, MkChest (Found (Gear Cloak)) True)
   , (2, MkPos 9 0, MkChest (Found Orb) True)
   , (2, MkPos 9 9, MkChest (Found (Gear Sword)) False)
+  , (7, MkPos 0 0, MkChest (Found Potion) False)
+  , (7, MkPos 2 1, MkChest (Gold 150) True)
+  , (7, MkPos 2 4, MkChest (Found (Gear FlameSword)) True)
+  , (7, MkPos 9 9, MkChest (Found Antidote) False)
+  , (8, MkPos 3 3, MkChest (Found Potion) True)
+  , (8, MkPos 9 0, MkChest (Found (Gear Mithril)) False)
+  , (8, MkPos 9 9, MkChest (Found (Gear HolyMace)) False)
   ]
 
 
@@ -183,11 +244,13 @@ townRows =
 
 ||| The numbers of the maps.
 public export
-labyrinthB1, worldMap, templeB1, townMap : Nat
+labyrinthB1, worldMap, templeB1, townMap, labyrinthB4, labyrinthB5 : Nat
 labyrinthB1 = 0
 worldMap = 3
 templeB1 = 4
 townMap = 6
+labyrinthB4 = 7
+labyrinthB5 = 8
 
 export
 templeChests : List (Nat, Pos, ChestSpec)
@@ -201,13 +264,13 @@ templeChests =
 both : (Nat, Pos) -> (Nat, Pos) -> List ((Nat, Pos), (Nat, Pos))
 both a b = [(a, b), (b, a)]
 
-||| The stairs between floor `f` and `f + 1` of a dungeon: each down stair
-||| of `f` with the up stair on the same cell of `f + 1`.
-stairs : List Level -> Nat -> List ((Nat, Pos), (Nat, Pos))
-stairs floors f =
-  case (getAt f floors, getAt (S f) floors) of
+||| The stairs from map `f` down to map `f'`: each down stair of `f` with
+||| the up stair on the same cell of `f'`.
+stairs : List Level -> Nat -> Nat -> List ((Nat, Pos), (Nat, Pos))
+stairs floors f f' =
+  case (getAt f floors, getAt f' floors) of
     (Just upper, Just lower) =>
-      concatMap (\p => if elem p (findAll UpStairs lower) then both (f, p) (S f, p) else [])
+      concatMap (\p => if elem p (findAll UpStairs lower) then both (f, p) (f', p) else [])
                 (findAll DownStairs upper)
     _ => []
 
@@ -239,6 +302,8 @@ dungeon = do
   t1 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "T1" temple1)
   t2 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "T2" temple2)
   tw <- parseWorld "town" townRows
+  f4 <- parseLevel "B4" floor4
+  f5 <- parseLevel "B5" floor5
   townGate <- worldCell 'H'
   gate <- townCell 'E'
   inn <- townCell 'i'
@@ -249,17 +314,21 @@ dungeon = do
   gate2 <- worldCell '2'
   in1 <- upStair "B1" f1
   in2 <- upStair "T1" t1
-  let floors = [f1, f2, f3, w, t1, t2, tw]
+  let floors = [f1, f2, f3, w, t1, t2, tw, f4, f5]
       links = both (worldMap, gate1) (labyrinthB1, in1) ++ both (worldMap, gate2) (templeB1, in2)
               ++ both (worldMap, townGate) (townMap, gate)
-              ++ stairs floors 0 ++ stairs floors 1 ++ stairs floors 4
+              ++ stairs floors 0 1 ++ stairs floors 1 2 ++ stairs floors 2 labyrinthB4
+              ++ stairs floors labyrinthB4 labyrinthB5 ++ stairs floors 4 5
       doors = [((townMap, inn), Inn), ((townMap, shop), Shop), ((townMap, chapel), Chapel), ((townMap, tavern), Tavern)]
   pure (MkDungeon floors (chestTable ++ templeChests) (townMap, gate, North) (townMap, gate) doors links
-          [Depth Labyrinth 0, Depth Labyrinth 1, Depth Labyrinth 2, Overworld, Depth Temple 0, Depth Temple 1, Town]
+          [ Depth Labyrinth 0, Depth Labyrinth 1, Depth Labyrinth 2, Overworld, Depth Temple 0, Depth Temple 1, Town
+          , Depth Labyrinth 3, Depth Labyrinth 4 ]
           [ [Slime, GiantRat, Kobold, Skeleton]
           , [Kobold, Skeleton, Bat, Zombie]
           , [Skeleton, Bat, Zombie, Ogre]
           , [Slime, GiantRat, Bat, Kobold]
           , [Kobold, Skeleton, Bat, Zombie]
           , [Skeleton, Zombie, Ogre]
-          , [] ])
+          , []
+          , [Skeleton, Ogre, Wraith, Troll, Salamander]
+          , [Wraith, Troll, Salamander, DarkMage] ])

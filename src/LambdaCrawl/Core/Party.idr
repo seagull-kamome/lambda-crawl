@@ -80,7 +80,9 @@ nextLevelAt 2 = 150
 nextLevelAt 3 = 300
 nextLevelAt 4 = 550
 nextLevelAt 5 = 900
-nextLevelAt n = 900 + 500 * (n `minus` 5)
+nextLevelAt 6 = 1400
+nextLevelAt 7 = 2000
+nextLevelAt n = 2000 + 700 * (n `minus` 7)
 
 ||| A character with nothing equipped.
 export
@@ -96,6 +98,9 @@ canUse c Sword = c == Fighter || c == Thief
 canUse c Leather = c /= Mage
 canUse c ChainMail = c == Fighter || c == Priest
 canUse _ Cloak = True
+canUse c FlameSword = c == Fighter || c == Thief
+canUse c HolyMace = c == Fighter || c == Priest
+canUse c Mithril = c /= Mage
 
 ||| Armour class with the armour worn.
 export
@@ -211,6 +216,11 @@ gainXp amount c g = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
                   ch' = { level $= S, maxHp $= (+ gain), hp $= (+ gain) } ch
                   ch'' = { sp $= (+ (maxSp ch' `minus` maxSp ch)) } ch'
               in levelUps fuel ch'' (ns ++ [LevelUp ch''.name ch''.level]) g'
+
+||| Back from the dead with 1 HP, free of poison and paralysis.
+export
+revive : Character -> Character
+revive c = { hp := 1, poisoned := False, paralyzed := False } c
 
 ||| A tenth of the HP, at least 1: what a night in the open heals or,
 ||| with poison, costs.

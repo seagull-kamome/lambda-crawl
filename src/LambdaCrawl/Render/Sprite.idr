@@ -147,6 +147,106 @@ ogre =
   , "................"
   ]
 
+wraith : List String
+wraith =
+  [ "................"
+  , "......BBBB......"
+  , ".....BBBBBB....."
+  , "....BBkBBkBB...."
+  , "....BBBBBBBB...."
+  , "....BBBkkBBB...."
+  , "...BBBBBBBBBB..."
+  , "..BBwBBBBBBwBB.."
+  , ".BBw.BBBBBB.wBB."
+  , ".Bw..BBBBBB..wB."
+  , "....BBBBBBBB...."
+  , "....BBBBBBBB...."
+  , "...BBB.BB.BBB..."
+  , "...BB..BB..BB..."
+  , "..B....B....B..."
+  , "................"
+  ]
+
+troll : List String
+troll =
+  [ "................"
+  , ".....zzzzzz....."
+  , "....zzkzzkzz...."
+  , "....zzzzzzzz...."
+  , "....zzwzzwzz...."
+  , "...GzzzzzzzzG..."
+  , "..GGzzzzzzzzGG.."
+  , ".zzGGzzzzzzGGzz."
+  , ".zz.GGzzzzGG.zz."
+  , ".zz..zzzzzz..zz."
+  , ".kk..zzzzzz..kk."
+  , ".....GGGGGG....."
+  , ".....zz..zz....."
+  , ".....zz..zz....."
+  , "....zzz..zzz...."
+  , "................"
+  ]
+
+salamander : List String
+salamander =
+  [ "................"
+  , "................"
+  , "..........O....."
+  , ".........OyO...."
+  , "........OyyyO..."
+  , "..rrr...OOyOO..."
+  , ".rkrrr...OOO...."
+  , "rrrrrrr.....r..."
+  , ".rrrrrrrrrrrr..."
+  , "..rrrrrrrrrrr..."
+  , "...rrrrrrrrr...."
+  , "...r.r...r.r...."
+  , "..rr.rr.rr.rr..."
+  , "................"
+  , "................"
+  , "................"
+  ]
+
+darkMage : List String
+darkMage =
+  [ "................"
+  , "......VVVV......"
+  , ".....VVVVVV....."
+  , "....VVkkkkVV..O."
+  , "....VkOkkOkV.OyO"
+  , "....VVkkkkVV..O."
+  , ".....VVVVVV...y."
+  , "....vVVVVVVv..y."
+  , "...vvVVVVVVvv.y."
+  , "..vv.VVVVVV.vvy."
+  , "..v..VVVVVV...y."
+  , ".....VVVVVV...y."
+  , "....VVVVVVVV..y."
+  , "....VVVVVVVV..y."
+  , "...VVVVVVVVVV.y."
+  , "................"
+  ]
+
+dragon : List String
+dragon =
+  [ "................"
+  , "..R..........R.."
+  , "..RR...RR...RR.."
+  , "...RRRRRRRRRR..."
+  , "..RRkRRRRRRkRR.."
+  , "..RRRRRRRRRRRR.."
+  , "RR.RRwRRRRwRR.RR"
+  , "RRR.RRRRRRRR.RRR"
+  , "RRRRRRRRRRRRRRRR"
+  , ".RRRRrrrrrrRRRR."
+  , "..RRrrrrrrrrRR.."
+  , "...RrrOOOOrrR..."
+  , "...RRrrrrrrRR..."
+  , "..RR.RR..RR.RR.."
+  , ".RR..RR..RR..RR."
+  , "................"
+  ]
+
 export
 sprite : MonsterKind -> List (List Char)
 sprite k = map unpack (rows k)
@@ -159,6 +259,11 @@ sprite k = map unpack (rows k)
     rows Bat = bat
     rows Zombie = zombie
     rows Ogre = ogre
+    rows Wraith = wraith
+    rows Troll = troll
+    rows Salamander = salamander
+    rows DarkMage = darkMage
+    rows Dragon = dragon
 
 nth : Nat -> List a -> Maybe a
 nth _ [] = Nothing

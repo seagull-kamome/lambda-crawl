@@ -26,6 +26,11 @@ monsterName Skeleton = "骸骨兵"
 monsterName Bat = "大コウモリ"
 monsterName Zombie = "屍人"
 monsterName Ogre = "オーガ"
+monsterName Wraith = "亡霊"
+monsterName Troll = "トロル"
+monsterName Salamander = "火蜥蜴"
+monsterName DarkMage = "闇の魔術師"
+monsterName Dragon = "魔竜"
 
 export
 gearName : GearKind -> String
@@ -35,6 +40,9 @@ gearName Sword = "鋼の剣"
 gearName Leather = "革鎧"
 gearName ChainMail = "鎖帷子"
 gearName Cloak = "守りの外套"
+gearName FlameSword = "炎の剣"
+gearName HolyMace = "聖なる鎚矛"
+gearName Mithril = "ミスリルの鎖帷子"
 
 export
 itemName : Item -> String
@@ -42,6 +50,7 @@ itemName Potion = "回復薬"
 itemName Antidote = "解毒薬"
 itemName IronKey = "鉄の鍵"
 itemName Orb = "古の宝珠"
+itemName DragonFang = "竜の牙"
 itemName (Gear k) = gearName k
 
 export
@@ -137,6 +146,9 @@ spellName Heal = "癒し"
 spellName Prayer = "守りの祈り"
 spellName Cure = "治療"
 spellName GreatHeal = "大いなる癒し"
+spellName Blizzard = "吹雪"
+spellName Raise = "蘇生"
+spellName HolyLight = "聖光"
 
 export
 orderName : Order -> String
@@ -176,6 +188,16 @@ noteText (LevelUp a l) = a ++ "は Lv" ++ show l ++ " になった！"
 noteText Wiped = "パーティは全滅した…"
 noteText Unlocked = "鉄の鍵で扉を開けた。"
 noteText LockedDoor = "鍵が掛かっている。"
+noteText SealedDoor = "不思議な封印が扉を閉ざしている。"
+noteText Unsealed = "古の宝珠が輝き、封印が解けた。"
+noteText DragonRoars = "巣の奥で魔竜が目を覚ました！"
+noteText NoFleeing = "魔竜からは逃げられない！"
+noteText (Breath k) = monsterName k ++ "が炎を吐いた！"
+noteText (Burned a d) = a ++ "は炎で " ++ show d
+noteText (FoeBolt k a d) = monsterName k ++ "の炎の矢が" ++ a ++ "に " ++ show d
+noteText (Regenerated k) = monsterName k ++ "の傷がふさがっていく"
+noteText DragonSlain = "魔竜を倒した！ 竜の牙を手に入れた。"
+noteText (Raised a) = a ++ "が生き返った。"
 noteText (TrapAvoided a) = a ++ "が罠に気づいて避けた。"
 noteText TrapSprung = "罠だ！"
 noteText (TrapHurt a d) = a ++ "に " ++ show d ++ " の傷"
@@ -212,7 +234,7 @@ noteText NoPotion = "回復薬がない。"
 noteText NoNeed = "傷ついた仲間はいない。"
 noteText (Revived a) = a ++ "が生き返った！"
 noteText (CannotAfford a n) = a ++ "の蘇生には " ++ show n ++ " G 要る。"
-noteText Triumphed = "古の宝珠を持ち帰った！ 探索成功！"
+noteText Triumphed = "魔竜を討ち、竜の牙を持ち帰った！ 探索成功！"
 noteText (Bought i) = itemName i ++ "を買った。"
 noteText (TooPoor n) = "金が足りない（" ++ show n ++ " G）。"
 noteText (Equipped a k) = a ++ "は" ++ gearName k ++ "を装備した。"

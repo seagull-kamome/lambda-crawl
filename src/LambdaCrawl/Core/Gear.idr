@@ -5,7 +5,7 @@ module LambdaCrawl.Core.Gear
 %default total
 
 public export
-data GearKind = Dagger | Mace | Sword | Leather | ChainMail | Cloak
+data GearKind = Dagger | Mace | Sword | Leather | ChainMail | Cloak | FlameSword | HolyMace | Mithril
 
 public export
 Eq GearKind where
@@ -15,6 +15,9 @@ Eq GearKind where
   Leather == Leather = True
   ChainMail == ChainMail = True
   Cloak == Cloak = True
+  FlameSword == FlameSword = True
+  HolyMace == HolyMace = True
+  Mithril == Mithril = True
   _ == _ = False
 
 public export
@@ -25,18 +28,30 @@ Show GearKind where
   show Leather = "Leather"
   show ChainMail = "ChainMail"
   show Cloak = "Cloak"
+  show FlameSword = "FlameSword"
+  show HolyMace = "HolyMace"
+  show Mithril = "Mithril"
+
+||| Everything there is, in the order the save lists it.
+export
+allGear : List GearKind
+allGear = [Dagger, Mace, Sword, Leather, ChainMail, Cloak, FlameSword, HolyMace, Mithril]
 
 export
 isWeapon : GearKind -> Bool
 isWeapon Dagger = True
 isWeapon Mace = True
 isWeapon Sword = True
+isWeapon FlameSword = True
+isWeapon HolyMace = True
 isWeapon _ = False
 
 export
 hitBonus : GearKind -> Int
 hitBonus Mace = 1
 hitBonus Sword = 2
+hitBonus FlameSword = 3
+hitBonus HolyMace = 2
 hitBonus _ = 0
 
 export
@@ -44,6 +59,8 @@ damageBonus : GearKind -> Int
 damageBonus Dagger = 1
 damageBonus Mace = 2
 damageBonus Sword = 3
+damageBonus FlameSword = 5
+damageBonus HolyMace = 3
 damageBonus _ = 0
 
 export
@@ -51,6 +68,7 @@ acBonus : GearKind -> Int
 acBonus Leather = 2
 acBonus ChainMail = 4
 acBonus Cloak = 3
+acBonus Mithril = 6
 acBonus _ = 0
 
 export
@@ -61,3 +79,6 @@ gearPrice Sword = 120
 gearPrice Leather = 40
 gearPrice ChainMail = 150
 gearPrice Cloak = 300
+gearPrice FlameSword = 800
+gearPrice HolyMace = 600
+gearPrice Mithril = 1000

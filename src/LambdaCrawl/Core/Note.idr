@@ -70,6 +70,16 @@ data Note
   | Camped Nat                       -- the day that has begun
   | PoisonAche String                -- poison worked through the night
   | Ambushed                         -- monsters came in the night
+  | SealedDoor                       -- the seal holds without the orb
+  | Unsealed                         -- the orb opens the seal
+  | DragonRoars                      -- the dragon wakes in its lair
+  | NoFleeing                        -- there is no running from the dragon
+  | Breath MonsterKind               -- fire over the front row
+  | Burned String Int
+  | FoeBolt MonsterKind String Int    -- a monster's spell hurts a member
+  | Regenerated MonsterKind          -- trolls' wounds close
+  | DragonSlain                      -- and its fang is taken
+  | Raised String                    -- a dead member lives again
   | UsedPotion String Int
   | NoPotion
   | NoNeed
@@ -142,6 +152,16 @@ Show Note where
   show (Camped d) = "Camped " ++ show d
   show (PoisonAche a) = "PoisonAche " ++ a
   show Ambushed = "Ambushed"
+  show SealedDoor = "SealedDoor"
+  show Unsealed = "Unsealed"
+  show DragonRoars = "DragonRoars"
+  show NoFleeing = "NoFleeing"
+  show (Breath k) = "Breath " ++ show k
+  show (Burned a n) = "Burned " ++ a ++ " " ++ show n
+  show (FoeBolt k a n) = "FoeBolt " ++ show k ++ " " ++ a ++ " " ++ show n
+  show (Regenerated k) = "Regenerated " ++ show k
+  show DragonSlain = "DragonSlain"
+  show (Raised a) = "Raised " ++ a
   show (UsedPotion a d) = "UsedPotion " ++ a ++ " " ++ show d
   show NoPotion = "NoPotion"
   show NoNeed = "NoNeed"

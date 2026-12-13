@@ -29,7 +29,7 @@ import public LambdaCrawl.Core.Terrain
 %default total
 
 public export
-data Edge = Open | Wall | Door | Locked
+data Edge = Open | Wall | Door | Locked | Sealed
 
 public export
 Eq Edge where
@@ -37,6 +37,7 @@ Eq Edge where
   Wall == Wall = True
   Door == Door = True
   Locked == Locked = True
+  Sealed == Sealed = True
   _ == _ = False
 
 public export
@@ -45,6 +46,7 @@ Show Edge where
   show Wall = "Wall"
   show Door = "Door"
   show Locked = "Locked"
+  show Sealed = "Sealed"
 
 public export
 record Level where
@@ -85,6 +87,7 @@ edgeOf : Char -> Edge
 edgeOf ' ' = Open
 edgeOf 'D' = Door
 edgeOf 'L' = Locked
+edgeOf 'S' = Sealed
 edgeOf _ = Wall
 
 ||| The edge of cell `p` on side `d`.  Everything outside the level is
@@ -112,7 +115,7 @@ parseLevel name rows@(first :: _) =
 
 ||| What lies on a cell.
 public export
-data Feature = Plain | UpStairs | DownStairs | Chest | Trap
+data Feature = Plain | UpStairs | DownStairs | Chest | Trap | Lair
 
 public export
 Eq Feature where
@@ -121,6 +124,7 @@ Eq Feature where
   DownStairs == DownStairs = True
   Chest == Chest = True
   Trap == Trap = True
+  Lair == Lair = True
   _ == _ = False
 
 public export
@@ -130,12 +134,14 @@ Show Feature where
   show DownStairs = "DownStairs"
   show Chest = "Chest"
   show Trap = "Trap"
+  show Lair = "Lair"
 
 featureOf : Char -> Feature
 featureOf '<' = UpStairs
 featureOf '>' = DownStairs
 featureOf '$' = Chest
 featureOf '^' = Trap
+featureOf 'W' = Lair
 featureOf _ = Plain
 
 export
@@ -153,12 +159,21 @@ setChar gx gy c lv =
   if gx < 0 || gy < 0 then lv
   else { grid $= setNth (cast gy) (setNth (cast gx) (const c)) } lv
 
-||| Turn a locked edge into an ordinary door, seen from both sides.
+||| Turn an edge of this kind into an ordinary door, seen from both sides.
+openAs : Edge -> Pos -> Dir -> Level -> Level
+openAs e p d lv =
+  let (dx, dy) = vec d
+  in if edgeAt lv p d == e then setChar (2 * p.x + 1 + dx) (2 * p.y + 1 + dy) 'D' lv else lv
+
+||| Turn a locked edge into an ordinary door.
 export
 unlock : Pos -> Dir -> Level -> Level
-unlock p d lv =
-  let (dx, dy) = vec d
-  in if edgeAt lv p d == Locked then setChar (2 * p.x + 1 + dx) (2 * p.y + 1 + dy) 'D' lv else lv
+unlock = openAs Locked
+
+||| Turn a sealed edge into an ordinary door.
+export
+unseal : Pos -> Dir -> Level -> Level
+unseal = openAs Sealed
 
 ||| Make a cell plain, e.g. after its chest is opened.
 export

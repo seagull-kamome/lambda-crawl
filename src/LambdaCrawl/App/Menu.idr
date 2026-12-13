@@ -175,6 +175,13 @@ gearChoices g w = nub (mapMaybe slot g.inventory)
     slot (Gear k) = if isWeapon k == w then Just k else Nothing
     slot _ = Nothing
 
+||| Whom a spell aimed at one member can touch: the dead for the raising,
+||| the living otherwise.
+export
+fitTarget : Spell -> Character -> Bool
+fitTarget Raise c = not (alive c)
+fitTarget _ c = alive c
+
 castCommand : Game -> Nat -> Spell -> Maybe Nat -> Action
 castCommand g i s t = Core (if fighting g then Give (Cast s t) else CastOutside i s t)
 
@@ -215,7 +222,7 @@ pick g (SpellMenu i) n =
               if aim s == OneFoe && length (groupsStanding g) > 1 then (Nothing, FoeTarget i (Just s)) else
               (Just (castCommand g i s Nothing), afterCast g)
 pick g (SpellTarget i s) n =
-  if maybe False alive (memberAt n g.party)
+  if maybe False (fitTarget s) (memberAt n g.party)
      then (Just (castCommand g i s (Just n)), afterCast g)
      else (Nothing, SpellTarget i s)
 pick g (FoeTarget i s) n =

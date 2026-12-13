@@ -48,7 +48,7 @@ boundY _ = 17
 
 ||| Which part of a wall a pixel is on.  `Rim` outlines the wall.
 public export
-data Part = Face | Rim | DoorPanel | LockPanel
+data Part = Face | Rim | DoorPanel | LockPanel | SealPanel
 
 public export
 Eq Part where
@@ -56,6 +56,7 @@ Eq Part where
   Rim == Rim = True
   DoorPanel == DoorPanel = True
   LockPanel == LockPanel = True
+  SealPanel == SealPanel = True
   _ == _ = False
 
 ||| A surface and the band it belongs to (0 = nearest).  Walls carry the
@@ -73,11 +74,13 @@ data Surface
 isDoor : Edge -> Bool
 isDoor Door = True
 isDoor Locked = True
+isDoor Sealed = True
 isDoor _ = False
 
-||| The panel of a door: wood, or iron for a locked one.
+||| The panel of a door: wood, iron for a locked one, and the seal.
 panel : Edge -> Part
 panel Locked = LockPanel
+panel Sealed = SealPanel
 panel _ = DoorPanel
 
 horizon : Int
@@ -247,6 +250,8 @@ surfaceChar (Front _ _ DoorPanel) = 'D'
 surfaceChar (Side _ _ DoorPanel) = 'D'
 surfaceChar (Front _ _ LockPanel) = 'L'
 surfaceChar (Side _ _ LockPanel) = 'L'
+surfaceChar (Front _ _ SealPanel) = 'S'
+surfaceChar (Side _ _ SealPanel) = 'S'
 surfaceChar Void = ' '
 surfaceChar (Paint c) = c
 

@@ -397,7 +397,8 @@ battleTests =
   , check "a level adds SP without refilling it" (2, 1)
       (let (c, _, _) = gainXp 60 (plainCharacter "a" Priest 1 8 8 0 0) (fromSeed 1) in (c.level, c.sp))
   , check "every sprite is 16 x 16" True
-      (all (\k => length (sprite k) == 16 && all (\r => length r == 16) (sprite k)) [Slime, GiantRat, Kobold, Skeleton, Bat, Zombie, Ogre])
+      (all (\k => length (sprite k) == 16 && all (\r => length r == 16) (sprite k))
+           [Slime, GiantRat, Kobold, Skeleton, Bat, Zombie, Ogre, Wraith, Troll, Salamander, DarkMage, Dragon])
   ]
 
 floorAt : Nat -> Level
@@ -412,11 +413,12 @@ sameSet xs ys = all (\x => elem x ys) xs && all (\y => elem y xs) ys && length x
 dungeonTests : List Result
 dungeonTests =
   [ check "the dungeon parses" True (isRight dungeon)
-  , check "seven maps: the labyrinth, the world, the temple, the town" 7 (length dun.floors)
-  , check "every floor is fully reachable" [True, True, True]
+  , check "nine maps: the labyrinth, the world, the temple, the town, the deep floors" 9 (length dun.floors)
+  , check "every map has its place and its monsters" (9, 9) (length dun.places, length dun.monsters)
+  , check "every floor is fully reachable" [True, True, True, True, True]
       (map (\f => let lv = floorAt f
                       from = maybe (MkPos 0 0) id (head' (findAll UpStairs lv))
-                   in length (reachable lv from) == lv.width * lv.height) [0, 1, 2])
+                   in length (reachable lv from) == lv.width * lv.height) [0, 1, 2, labyrinthB4, labyrinthB5])
   , check "the entrance is the only up stairs of B1" [MkPos 0 8] (findAll UpStairs (floorAt 0))
   , check "stairs line up between floors" [True, True]
       (map (\f => findAll DownStairs (floorAt f) == findAll UpStairs (floorAt (S f))
@@ -429,7 +431,7 @@ dungeonTests =
        in [ p | p <- reachable lv (MkPos 9 0), not (elem p free) ])
   , check "the orb chest is reachable" True (elem (MkPos 9 0) (reachable (floorAt 2) (MkPos 0 9)))
   , check "chest cells match the chest table" True
-      (sameSet (concatMap chestCells [0, 1, 2, 4, 5]) (map (\(f, p, _) => (f, p)) dun.chests))
+      (sameSet (concatMap chestCells [0, 1, 2, 4, 5, labyrinthB4, labyrinthB5]) (map (\(f, p, _) => (f, p)) dun.chests))
   ]
 
 ||| Every map and cell the party can walk to from the town, through
@@ -455,7 +457,7 @@ linkTests =
       (map (\f => length (filter (\((g, _), (h, _)) => g == worldMap && h == f) dun.links)) [labyrinthB1, templeB1])
   , check "every chest can be reached from the town" True
       (all (\(f, p, _) => elem (f, p) everywhere) dun.chests)
-  , check "every map can be reached from the town" [0, 1, 2, 3, 4, 5, 6]
+  , check "every map can be reached from the town" [0, 1, 2, 3, 4, 5, 6, 7, 8]
       (sort (nub (map fst everywhere)))
   , check "the town is paved and has no monsters" (townMap, Cobble, Town, [])
       (fst dun.town, groundAt (floorAt townMap) (snd dun.town), placeOf dun townMap, monstersOn dun townMap)
@@ -540,7 +542,9 @@ exploreTests =
   , check "no gold, no raising" (0, True)
       (let g = step (Care 0) ({ gold := 10, party $= kill 0 } chapel)
        in (maybe 1 (.hp) (memberAt 0 g.party), elem (CannotAfford "アルド" 50) g.notes))
-  , check "bringing the orb into the town wins" "Triumph"
+  , check "bringing the dragon's fang into the town wins" "Triumph"
+      (isMode (step Interact ({ inventory := [DragonFang] } townGate)))
+  , check "the orb alone no longer wins" "Exploring"
       (isMode (step Interact ({ inventory := [Orb] } townGate)))
   , check "the world gate leads into the town" (townMap, snd dun.town, False)
       (let g = step Interact townGate in (g.floor, g.pos, isMode g == "Triumph"))
@@ -761,8 +765,8 @@ statusTests =
   , check "the return takes the party from B3 to the town for 3 SP" (Just (fst dun.town, snd dun.town, Just 1))
       (let g = step (CastOutside 5 Return Nothing) (trained 5 4 4 (onFloor 2 (MkPos 9 9) North))
        in Just (g.floor, g.pos, map (.sp) (memberAt 5 g.party)))
-  , check "returning with the orb wins" True
-      (case (step (CastOutside 5 Return Nothing) ({ inventory := [Orb] } (trained 5 4 4 (onFloor 2 (MkPos 9 9) North)))).mode of
+  , check "returning with the fang wins" True
+      (case (step (CastOutside 5 Return Nothing) ({ inventory := [DragonFang] } (trained 5 4 4 (onFloor 2 (MkPos 9 9) North)))).mode of
          Triumph => True
          _ => False)
   , check "a level 3 mage cannot return" [CannotCast "ネロ" Return]
@@ -869,6 +873,122 @@ rich =
 ||| The save of `rich` with the lines changed by `f`.
 edited : (List String -> List String) -> String
 edited f = unlines (f (lines (saveText rich)))
+
+||| A round in which every member parries: only the monsters act.
+foesOnly : List Group -> Bits64 -> (List Character, Battle, Rng, List Note, Outcome)
+foesOnly gs s = fightRound start.party (MkBattle gs (replicate 6 Parry) 1 []) (fromSeed s)
+
+roundNotes : (List Character, Battle, Rng, List Note, Outcome) -> List Note
+roundNotes (_, _, _, ns, _) = ns
+
+roundGroups : (List Character, Battle, Rng, List Note, Outcome) -> List Group
+roundGroups (_, b, _, _, _) = b.groups
+
+hitBy : String -> Note -> Maybe Int
+hitBy a (Hit b _ d) = if a == b then Just d else Nothing
+hitBy _ _ = Nothing
+
+hurtKind : Note -> Maybe MonsterKind
+hurtKind (FoeHurt k _) = Just k
+hurtKind _ = Nothing
+
+||| Standing next to the dragon's lair on B5, facing it.
+byTheLair : Game
+byTheLair = onFloor labyrinthB5 (MkPos 6 4) East
+
+||| Give these orders one by one.
+orders : List Order -> Game -> Game
+orders os g = foldl (\acc, o => step (Give o) acc) g os
+
+deepTests : List Result
+deepTests =
+  [ check "B3 leads down to B4, and B4 to B5" (Just (labyrinthB4, MkPos 4 0), Just (labyrinthB5, MkPos 1 7))
+      (linkFrom dun 2 (MkPos 4 0), linkFrom dun labyrinthB4 (MkPos 1 7))
+  , check "the way down on B4 is only through the seal" (False, True)
+      (let lv = floorAt labyrinthB4
+           down = MkPos 1 7
+       in (elem down (reachableBy (\e => e /= Wall && e /= Sealed) lv (MkPos 4 0)), elem down (reachable lv (MkPos 4 0))))
+  , check "the seal holds without the orb" (MkPos 2 7, [SealedDoor])
+      (let g = step Forward (onFloor labyrinthB4 (MkPos 2 7) West) in (g.pos, take 1 g.notes))
+  , check "the orb breaks the seal for good" (MkPos 1 7, True, Door)
+      (let g = step Forward ({ inventory := [Orb] } (onFloor labyrinthB4 (MkPos 2 7) West))
+       in (g.pos, elem Unsealed g.notes, edgeAt (currentLevel g) (MkPos 2 7) West))
+  , check "one lair, on B5" [MkPos 7 4] (findAll Lair (floorAt labyrinthB5))
+  , check "the dragon roams nowhere" False (any (elem Dragon) dun.monsters)
+  , check "the lair wakes the dragon" ("Fighting", [Dragon], True)
+      (let g = step Forward byTheLair
+       in (isMode g, maybe [] (map (.kind) . (.groups)) (inBattle g), elem DragonRoars g.notes))
+  , check "there is no running from the dragon" ("Fighting", [NoFleeing])
+      (let g = step Run (step Forward byTheLair) in (isMode g, take 1 g.notes))
+  , check "the fallen dragon leaves its fang and an empty lair" True
+      (any (\s => let g0 = step Forward ({ rng := fromSeed s } byTheLair)
+                      g1 = { mode := Fighting (MkBattle [MkGroup Dragon [1] []] [] 1 []) } g0
+                      g = orders [Fight 0, Fight 0, Fight 0, Parry, Parry, Parry] g1
+                  in isMode g == "Exploring" && has DragonFang g && elem DragonSlain g.notes
+                     && featureAt (currentLevel g) (MkPos 7 4) == Plain) seeds)
+  , check "a won battle elsewhere takes no fang" False
+      (any (\s => let g = orders [Fight 0, Fight 0, Fight 0, Parry, Parry, Parry]
+                            ({ rng := fromSeed s, mode := Fighting (MkBattle [MkGroup Dragon [1] []] [] 1 []) } start)
+                  in has DragonFang g) seeds)
+  , check "wraiths and the dragon never sleep; wraiths are undead" (False, False, True, False)
+      (sleepy Wraith, sleepy Dragon, undead Wraith, undead Troll)
+  , check "a salamander breathes fire some rounds" True
+      (any (\s => elem (Breath Salamander) (roundNotes (foesOnly [MkGroup Salamander [30] []] s))) seeds)
+  , check "the fire burns only the front row" True
+      (all (\s => all (\n => case n of
+                               Burned a _ => elem a (take 3 names)
+                               _ => True) (roundNotes (foesOnly [MkGroup Dragon [90] []] s))) seeds)
+  , check "a dark mage casts at the back row too" True
+      (any (\s => any (\n => case n of
+                               FoeBolt _ a _ => elem a (drop 3 names)
+                               _ => False) (roundNotes (foesOnly [MkGroup DarkMage [20, 20] []] s))) seeds)
+  , check "trolls regrow, the dead do not" True
+      (all (\s => map (.hp) (roundGroups (foesOnly [MkGroup Troll [0, 10] []] s)) == [[0, 13]]) seeds)
+  , check "a wraith's touch may paralyse" True
+      (any (\s => any (\n => case n of
+                               Paralyzed _ => True
+                               _ => False) (roundNotes (foesOnly [MkGroup Wraith [20, 20, 20] []] s))) seeds)
+  , check "the holy mace strikes the undead harder" True
+      (let p = updateAt 0 ({ wielded := Just HolyMace }) start.party
+           hits = concatMap (\s => let (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Skeleton [99] []] [Fight 0, Parry, Parry, Parry, Parry, Parry] 1 []) (fromSeed s)
+                                   in mapMaybe (hitBy "アルド") ns) seeds
+       in not (null hits) && all (>= 9) hits)
+  , check "the deep spells" [(Mage, 5, 3, False, True), (Priest, 5, 4, True, False), (Priest, 6, 3, False, True)]
+      (map (\s => (spellClass s, spellLevel s, spellCost s, outsideBattle s, battleSpell s)) [Blizzard, Raise, HolyLight])
+  , check "a level 6 priest knows them" True
+      (all (\s => elem s (knownSpells Priest 6)) [Raise, HolyLight])
+  , check "the holy light touches only the undead" True
+      (all (\s => let p = updateAt 2 ({ level := 6, sp := 7 }) start.party
+                      (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Skeleton [99] [], MkGroup Slime [99] []]
+                                                    [Parry, Parry, Cast HolyLight Nothing, Parry, Parry, Parry] 1 []) (fromSeed s)
+                  in elem (SpellCast "ゴウ" HolyLight) ns && all (\n => case n of
+                                                                     FoeHurt k _ => k == Skeleton
+                                                                     _ => True) ns) seeds)
+  , check "the blizzard reaches every group" True
+      (all (\s => let p = updateAt 5 ({ level := 5, sp := 6 }) start.party
+                      (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Ogre [99] [], MkGroup Slime [99] []]
+                                                    [Parry, Parry, Parry, Parry, Parry, Cast Blizzard Nothing] 1 []) (fromSeed s)
+                  in all (\k => elem k (mapMaybe hurtKind ns)) [Ogre, Slime]) seeds)
+  , check "the raising brings back the dead with 1 HP" (Just (1, False), [Raised "アルド"])
+      (let g = step (CastOutside 2 Raise (Just 0)) (trained 2 5 6 (poison 0 ({ party $= kill 0 } start)))
+       in (map (\c => (c.hp, c.poisoned)) (memberAt 0 g.party), take 1 g.notes))
+  , check "the raising is only for the dead" (Nothing, SpellTarget 2 Raise)
+      (pick (trained 2 5 6 start) (SpellTarget 2 Raise) 0)
+  , check "and picks the dead" (Just (Core (CastOutside 2 Raise (Just 0))), CampMenu)
+      (pick (trained 2 5 6 ({ party $= kill 0 } start)) (SpellTarget 2 Raise) 0)
+  , check "the deep gear" [(True, 3, 5, 0), (True, 2, 3, 0), (False, 0, 0, 6)]
+      (map (\k => (isWeapon k, hitBonus k, damageBonus k, acBonus k)) [FlameSword, HolyMace, Mithril])
+  , check "who may use it" [True, False, True, False, True, False]
+      [ canUse Thief FlameSword, canUse Priest FlameSword, canUse Priest HolyMace, canUse Thief HolyMace
+      , canUse Thief Mithril, canUse Mage Mithril ]
+  , check "the deep gear and the fang are saved" (Just [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang])
+      (map (.inventory) (loadText dun (saveText ({ inventory := [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang] } start))))
+  , check "a save from before the deep floors gets them fresh" (Just (9, True))
+      (map (\g => (length g.floors, map (.grid) (getAt labyrinthB5 g.floors) == Just (floorAt labyrinthB5).grid))
+           (loadText dun (unlines (takeWhile (/= "map 7") (lines (saveText start))))))
+  , check "levels past 5 take longer" [900, 1400, 2000, 2700] (map nextLevelAt [5, 6, 7, 8])
+  , check "the dragon's names" ("魔竜", "Dragon Fang") ((catalog Japanese).monsterName Dragon, (catalog English).itemName DragonFang)
+  ]
 
 campTests : List Result
 campTests =
@@ -1049,7 +1169,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

@@ -154,9 +154,9 @@ export
 has : Item -> Game -> Bool
 has i g = elem i g.inventory
 
-||| Coming into the town with the orb wins.
+||| Coming into the town with the dragon's fang wins.
 homecoming : Game -> Game
-homecoming g = if atTown g && has Orb g then addNotes [Triumphed] ({ mode := Triumph } g) else g
+homecoming g = if atTown g && has DragonFang g then addNotes [Triumphed] ({ mode := Triumph } g) else g
 
 removeOne : Item -> List Item -> List Item
 removeOne _ [] = []
@@ -231,14 +231,22 @@ bivouac g =
     (|>) : Game -> (Game -> Game) -> Game
     x |> f = f x
 
-||| What happens on arriving at a cell: the win, a door of the town, a
-||| trap, then perhaps a battle.
+||| The dragon waits in its lair until it falls.
+lairBattle : Game -> Game
+lairBattle g =
+  let (b, r) = startBattle [Dragon] g.rng
+  in addNotes [DragonRoars, Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)]
+       ({ rng := r, mode := Fighting b } g)
+
+||| What happens on arriving at a cell: the win, a door of the town, the
+||| dragon's lair, a trap, then perhaps a battle.
 arrive : Game -> Game
 arrive g =
-  if atTown g && has Orb g then homecoming g else
+  if atTown g && has DragonFang g then homecoming g else
   case facilityHere g of
     Just f => addNotes [AtDoor f] g
     Nothing =>
+      if featureAt (currentLevel g) g.pos == Lair then lairBattle g else
       let g' = if featureAt (currentLevel g) g.pos == Trap then springTrap g else g
       in case g'.mode of
            Exploring => maybeEncounter g'
@@ -252,8 +260,17 @@ passEdge d g =
     Locked => if has IronKey g
                  then Just (updateLevel (unlock g.pos d) g, [Unlocked])
                  else Nothing
+    Sealed => if has Orb g
+                 then Just (updateLevel (unseal g.pos d) g, [Unsealed])
+                 else Nothing
     Door => Just (g, [ThroughDoor])
     Open => Just (g, [])
+
+||| The note for an edge the party cannot pass.
+shut : Edge -> Note
+shut Locked = LockedDoor
+shut Sealed = SealedDoor
+shut _ = Bumped
 
 move : Dir -> Game -> Game
 move d g =
@@ -261,7 +278,7 @@ move d g =
       lv = currentLevel g
   in if not (inside lv target) then addNotes [Bumped] g else
      case passEdge d g of
-       Nothing => addNotes [if edgeAt lv g.pos d == Locked then LockedDoor else Bumped] g
+       Nothing => addNotes [shut (edgeAt lv g.pos d)] g
        Just (g', ns) =>
          arrive (addNotes ns ({ pos := target, steps $= S, visited $= add (g.floor, target)
                               , party $= map poisonTick } g'))
@@ -284,12 +301,19 @@ reward b g =
         Just c => let (c', ns', r') = gainXp share c r
                   in (updateAt i (const c') cs, ns ++ ns', r')
 
+||| After a won battle in the lair: the lair is empty and the fang taken.
+slay : Battle -> Game -> Game
+slay b g =
+  if any (\gr => gr.kind == Dragon) b.groups && featureAt (currentLevel g) g.pos == Lair
+     then addNotes [DragonSlain] ({ inventory $= (++ [DragonFang]) } (updateLevel (clearCell g.pos) g))
+     else g
+
 settle : (List Character, Battle, Rng, List Note, Outcome) -> Game -> Game
 settle (party, b, r, ns, outcome) g =
   let g' = addNotes ns ({ party := party, rng := r } g)
   in case outcome of
        Ongoing => { mode := Fighting b } g'
-       Won => reward b g'
+       Won => slay b (reward b g')
        Lost => { mode := Defeated } g'
        Fled => { mode := Exploring } g'
 
@@ -300,7 +324,9 @@ fight (Give o) b g =
     Just b' => case chooser g.party b' of
                  Just _ => { mode := Fighting b' } g
                  Nothing => settle (fightRound g.party b' g.rng) g
-fight Run b g = settle (fleeRound g.party b g.rng) g
+fight Run b g =
+  if elem Dragon (standingKinds b.groups) then addNotes [NoFleeing] g
+  else settle (fleeRound g.party b g.rng) g
 fight Undo b g = { mode := Fighting (undoOrder b) } g
 fight _ _ g = g
 
@@ -565,6 +591,10 @@ castOutside i s t g =
                    GreatHeal => foldl (healOutside dice) g0 (livingIndices g0.party)
                    Return => let (f, p) = g0.dungeon.town
                              in arrive (addNotes [Returned] ({ floor := f, pos := p, visited $= add (f, p) } g0))
+                   Raise => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
+                              Just (j, m) => if alive m then addNotes [Fizzled c.name] g0
+                                             else addNotes [Raised m.name] ({ party $= updateAt j revive } g0)
+                              Nothing => addNotes [Fizzled c.name] g0
                    Cure => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
                              Just (j, m) => if alive m then addNotes [Cured m.name] ({ party $= updateAt j cure } g0)
                                             else addNotes [Fizzled c.name] g0

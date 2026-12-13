@@ -50,12 +50,14 @@ horizontal cx y Open = []
 horizontal cx y Wall = [(cx - 1, y, '-', MapWall), (cx, y, '-', MapWall), (cx + 1, y, '-', MapWall)]
 horizontal cx y Door = [(cx - 1, y, '-', MapWall), (cx, y, 'D', MapDoor), (cx + 1, y, '-', MapWall)]
 horizontal cx y Locked = [(cx - 1, y, '-', MapWall), (cx, y, 'L', MapLock), (cx + 1, y, '-', MapWall)]
+horizontal cx y Sealed = [(cx - 1, y, '-', MapWall), (cx, y, 'S', MapLock), (cx + 1, y, '-', MapWall)]
 
 vertical : Int -> Int -> Edge -> List MapCell
 vertical x cy Open = []
 vertical x cy Wall = [(x, cy, '|', MapWall)]
 vertical x cy Door = [(x, cy, 'D', MapDoor)]
 vertical x cy Locked = [(x, cy, 'L', MapLock)]
+vertical x cy Sealed = [(x, cy, 'S', MapLock)]
 
 ||| What the inside of a visited cell shows; a trap only once it is known.
 ||| Stairs take two columns, so they never look like the one-column arrow
@@ -65,6 +67,7 @@ feature UpStairs _ cx cy = [(cx - 1, cy, '<', MapFeature), (cx, cy, '<', MapFeat
 feature DownStairs _ cx cy = [(cx - 1, cy, '>', MapFeature), (cx, cy, '>', MapFeature)]
 feature Chest _ cx cy = [(cx, cy, '$', MapFeature)]
 feature Trap True cx cy = [(cx, cy, '^', MapTrap)]
+feature Lair _ cx cy = [(cx, cy, 'W', MapTrap)]
 feature _ _ cx cy = [(cx, cy, '.', MapFloor)]
 
 ||| Outdoors a blocked edge shows what blocks it.

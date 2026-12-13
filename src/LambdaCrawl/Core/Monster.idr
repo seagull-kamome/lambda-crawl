@@ -7,6 +7,7 @@ import LambdaCrawl.Core.Rng
 
 public export
 data MonsterKind = Slime | GiantRat | Kobold | Skeleton | Bat | Zombie | Ogre
+                 | Wraith | Troll | Salamander | DarkMage | Dragon
 
 public export
 Eq MonsterKind where
@@ -17,6 +18,11 @@ Eq MonsterKind where
   Bat == Bat = True
   Zombie == Zombie = True
   Ogre == Ogre = True
+  Wraith == Wraith = True
+  Troll == Troll = True
+  Salamander == Salamander = True
+  DarkMage == DarkMage = True
+  Dragon == Dragon = True
   _ == _ = False
 
 public export
@@ -28,6 +34,11 @@ Show MonsterKind where
   show Bat = "Bat"
   show Zombie = "Zombie"
   show Ogre = "Ogre"
+  show Wraith = "Wraith"
+  show Troll = "Troll"
+  show Salamander = "Salamander"
+  show DarkMage = "DarkMage"
+  show Dragon = "Dragon"
 
 public export
 record MonsterStats where
@@ -51,3 +62,16 @@ stats Skeleton = MkMonsterStats (MkDice 2 8 0) 13 4 (MkDice 1 8 0) 2 1 2 25 12
 stats Bat = MkMonsterStats (MkDice 1 8 0) 13 3 (MkDice 1 4 0) 7 2 5 14 1
 stats Zombie = MkMonsterStats (MkDice 3 6 0) 10 3 (MkDice 1 8 0) 0 1 4 22 6
 stats Ogre = MkMonsterStats (MkDice 4 8 0) 13 5 (MkDice 2 6 0) 2 1 2 60 40
+stats Wraith = MkMonsterStats (MkDice 3 8 0) 14 5 (MkDice 1 6 0) 5 1 3 70 20
+stats Troll = MkMonsterStats (MkDice 5 8 0) 13 6 (MkDice 2 6 0) 2 1 2 110 50
+stats Salamander = MkMonsterStats (MkDice 4 8 0) 14 5 (MkDice 1 8 0) 4 1 3 90 30
+stats DarkMage = MkMonsterStats (MkDice 3 6 0) 12 3 (MkDice 1 4 0) 6 1 2 100 80
+stats Dragon = MkMonsterStats (MkDice 12 10 20) 16 8 (MkDice 2 8 0) 5 1 1 1200 500
+
+||| The undead: they never sleep, and holy things hurt them more.
+export
+undead : MonsterKind -> Bool
+undead Skeleton = True
+undead Zombie = True
+undead Wraith = True
+undead _ = False

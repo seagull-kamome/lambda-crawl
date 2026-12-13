@@ -41,13 +41,14 @@ parseClass : String -> Maybe Class
 parseClass s = find (\c => classCode c == s) [Fighter, Thief, Priest, Mage]
 
 parseGear : String -> Maybe GearKind
-parseGear s = find (\k => show k == s) [Dagger, Mace, Sword, Leather, ChainMail, Cloak]
+parseGear s = find (\k => show k == s) allGear
 
 itemCode : Item -> String
 itemCode Potion = "potion"
 itemCode Antidote = "antidote"
 itemCode IronKey = "key"
 itemCode Orb = "orb"
+itemCode DragonFang = "fang"
 itemCode (Gear k) = "gear:" ++ show k
 
 parseItem : String -> Maybe Item
@@ -55,6 +56,7 @@ parseItem "potion" = Just Potion
 parseItem "antidote" = Just Antidote
 parseItem "key" = Just IronKey
 parseItem "orb" = Just Orb
+parseItem "fang" = Just DragonFang
 parseItem s = if isPrefixOf "gear:" s then map Gear (parseGear (pack (drop 5 (unpack s)))) else Nothing
 
 modeCode : Mode -> String
@@ -199,8 +201,8 @@ loadText d text = do
   party <- traverse parseMember ps.members
   roster <- traverse parseMember ps.reserves
   if null party then Nothing else Just ()
-  -- A save made before a map was added lacks it; only maps that never
-  -- change (the outdoor ones) may be missing.
+  -- A save made before a map was added lacks it; such a map starts as
+  -- it is defined.
   if length ps.maps > length d.floors then Nothing else Just ()
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
@@ -211,7 +213,7 @@ loadText d text = do
     ||| definition: its walls must match its terrain.
     fitLevel : (List String, Level) -> Maybe Level
     fitLevel (rows, orig) =
-      if isOutdoor orig then Just orig else
+      if isOutdoor orig || null rows then Just orig else
       case parseLevel orig.name rows of
         Right l => if l.width == orig.width && l.height == orig.height
                       then Just ({ look := orig.look } l) else Nothing

@@ -29,6 +29,7 @@ wall : Bool -> Part -> (Int, Int, Int)
 wall _ Rim = (52, 46, 40)
 wall _ DoorPanel = (150, 96, 48)
 wall _ LockPanel = (98, 104, 118)
+wall _ SealPanel = (120, 70, 150)
 wall True Face = (176, 166, 146)
 wall False Face = (134, 126, 110)
 
@@ -109,6 +110,7 @@ wallRGB : Bool -> Barrier -> Part -> Int -> Int -> (Int, Int, Int)
 wallRGB facing StoneWall p _ _ = wall facing p
 wallRGB _ _ DoorPanel _ _ = (150, 96, 48)
 wallRGB _ _ LockPanel _ _ = (98, 104, 118)
+wallRGB _ _ SealPanel _ _ = (120, 70, 150)
 wallRGB facing k Rim x y = shade (if indoor k then 55 else 85) (barrierRGB k x y)
 wallRGB facing k Face x y = if facing then barrierRGB k x y else shade 80 (barrierRGB k x y)
 
@@ -142,6 +144,9 @@ surfaceColorAt _ _ (Paint c) = paint c
     paint 'z' = RGB 122 142 100
     paint 'c' = RGB 82 72 92
     paint 'o' = RGB 172 132 84
+    paint 'R' = RGB 196 44 36
+    paint 'O' = RGB 244 160 44
+    paint 'B' = RGB 164 190 228
     paint _ = RGB 255 0 255
 
 -------------------------------------------------------------------------------
