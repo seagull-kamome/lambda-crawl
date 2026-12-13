@@ -68,7 +68,18 @@ label (TempleTitle g) = "The temple  Gold " ++ show g
 label (ReviveFor n) = "raise " ++ show n ++ " G"
 label (TreatFor n) = "cure " ++ show n ++ " G"
 label Healthy = "-"
-label TakeOffEntry = "Take off gear"
+label (CampTitle d) = "Camp  day " ++ show d
+label CampItems = "Items"
+label CampSpells = "Spells"
+label CampMembers = "Members (status and gear)"
+label CampSleep = "Sleep out (a day)"
+label CampBreak = "Break camp"
+label ChangeWeapon = "Change weapon"
+label ChangeArmour = "Change armour"
+label TakeOffWeapon = "Take off weapon"
+label TakeOffArmour = "Take off armour"
+label (GearPickTitle a w) = (if w then "Weapon" else "Armour") ++ " for " ++ a ++ "?"
+label NoGearToUse = "(nothing to change to)"
 label (TavernTitle p w) = "The tavern  Party " ++ show p ++ ", waiting " ++ show w
 label RecruitEntry = "Make a character"
 label JoinEntry = "Add to the party"
@@ -89,14 +100,12 @@ label (DetailStatus "") = "Status well"
 label (DetailStatus m) = "Status" ++ m
 label DetailSpells = "Spells"
 label NoSpellsKnown = "(casts no spells)"
-label DetailGuide = "digit another  BS back  Esc close"
+label DetailGuide = "BS back  Esc close"
 label HistoryTitle = "Messages"
 label HistoryGuide = "Up/Down scroll  Esc close"
 label NoHistory = "(nothing yet)"
 label HelpTitle = "Keys"
-label HelpText = "w s Up Down  forward, back\na d L R      turn\nq e          step aside\nEnter x      look, go in\nu            potion (most wounded)\ni            items and gear\nv            a member's details\nc            spells\nm            messages\no            options\nin battle    f fight p parry c cast r run\n             BS take back\nEsc          quit"
-label TakeOffTitle = "Whose gear?"
-label (TakeOffFrom a) = "Take off which of " ++ a ++ "'s?"
+label HelpText = "w s Up Down  forward, back\na d L R      turn\nq e          step aside\nEnter x      look, go in\nc            camp (items, spells, members, sleep)\nm            messages\no            options\nin battle    f fight p parry c cast r run\n             BS take back  v details\nEsc          quit"
 
 export
 placeName : Place -> String
@@ -188,6 +197,9 @@ noteText (NameTaken a) = "There is already a " ++ a ++ "."
 noteText TavernFull = "The tavern is full (12 at most)."
 noteText PartyFull = "A party has at most 6."
 noteText LastMember = "Nobody able to act would be left."
+noteText (Camped d) = "A night in the open. Morning of day " ++ show d ++ "."
+noteText (PoisonAche a) = "The poison keeps " ++ a ++ " awake; " ++ a ++ " weakens."
+noteText Ambushed = "Monsters come in the night!"
 noteText InTown = "A street of the town. Press Enter at a door to go in."
 noteText (UsedPotion a d) = "A potion heals " ++ a ++ " " ++ show d
 noteText NoPotion = "No potions."
@@ -209,7 +221,7 @@ dirName West = "West"
 
 export
 exploreGuide : String
-exploreGuide = "wasd move Enter look/enter i items c cast m log ? keys"
+exploreGuide = "wasd move Enter look/enter c camp m log ? keys"
 
 export
 menuGuide : String
@@ -266,8 +278,8 @@ place : Place -> Int -> Int -> String
 place f x y = placeName f ++ "  Pos " ++ show x ++ "," ++ show y
 
 export
-heading : Dir -> Nat -> String
-heading d steps = dirName d ++ "  Steps " ++ show steps
+heading : Dir -> Nat -> Nat -> String
+heading d steps day = dirName d ++ "  Steps " ++ show steps ++ "  Day " ++ show day
 
 export
 dead : String

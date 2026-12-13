@@ -786,19 +786,31 @@ menuTests =
   , check "back from buying is the shop" ShopMenu (back start BuyMenu)
   , check "the inn has one choice" (Just (Core Lodge), NoMenu) (pick start InnMenu 0)
   , check "the temple cares for the member chosen" (Just (Core (Care 3)), TempleMenu) (pick start TempleMenu 3)
-  , check "the last entry of the items takes off gear" (Nothing, UnequipMenu) (pick ({ inventory := [Potion] } start) ItemMenu 1)
-  , check "only members with gear are asked" ((Nothing, UnequipMenu), (Nothing, SlotMenu 0))
-      (pick start UnequipMenu 0, pick ({ party $= updateAt 0 ({ wielded := Just Sword }) } start) UnequipMenu 0)
-  , check "then weapon or armour" (Just (Core (Unequip 2 False)), SlotMenu 2) (pick start (SlotMenu 2) 1)
+  , check "the camp leads to items, spells, members, sleep and away"
+      [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Just (Core Bivouac), CampMenu), (Nothing, NoMenu)]
+      (map (pick start CampMenu) [0, 1, 2, 3, 4])
+  , check "back from the camp's lists is the camp" [CampMenu, CampMenu, CampMenu]
+      (map (back start) [ItemMenu, CasterMenu, DetailPick])
+  , check "gear in the items is not used from there" (Nothing, ItemMenu) (pick ({ inventory := [Gear Sword] } start) ItemMenu 0)
+  , check "a member's screen changes and takes off gear while camping"
+      [(Nothing, GearPick 1 True), (Nothing, GearPick 1 False), (Just (Core (Unequip 1 True)), Detail 1), (Just (Core (Unequip 1 False)), Detail 1)]
+      (map (pick start (Detail 1)) [0, 1, 2, 3])
+  , check "the gear to change to, by kind" (Just (Core (Equip Mace 2)), Detail 2)
+      (pick ({ inventory := [Gear Leather, Gear Sword, Gear Mace, Gear Sword] } start) (GearPick 2 True) 1)
+  , check "weapons and armour are offered apart" ([Sword, Mace], [Leather])
+      (let g = { inventory := [Gear Leather, Gear Sword, Gear Mace, Gear Sword] } start in (gearChoices g True, gearChoices g False))
+  , check "in battle the member's screen only shows" (Nothing, Detail 1)
+      (pick (fighting (MkBattle [MkGroup Slime [5] []] [] 1 []) start) (Detail 1) 0)
+  , check "casting outside battle goes back to the camp" CampMenu
+      (snd (pick (trained 2 3 1 start) (SpellTarget 2 Heal) 0))
   , check "an antidote asks whom" (Nothing, ItemTarget Antidote) (pick ({ inventory := [Antidote] } start) ItemMenu 0)
   , check "a potion asks whom" (Nothing, ItemTarget Potion) (pick ({ inventory := [Potion] } start) ItemMenu 0)
   , check "then the member gets it" (Just (Core (PotionOn 3)), ItemMenu) (pick start (ItemTarget Potion) 3)
-  , check "gear asks whom to equip" (Just (Core (Equip Sword 1)), ItemMenu) (pick start (ItemTarget (Gear Sword)) 1)
   , check "the key is not usable from the menu" (Nothing, ItemMenu) (pick ({ inventory := [IronKey] } start) ItemMenu 0)
   , check "a mage has nothing to cast while exploring" (Nothing, CasterMenu) (pick start CasterMenu 5)
   , check "a priest opens the spell list" (Nothing, SpellMenu 2) (pick start CasterMenu 2)
   , check "a heal asks for a target" (Nothing, SpellTarget 2 Heal) (pick start (SpellMenu 2) 0)
-  , check "the target completes the cast" (Just (Core (CastOutside 2 Heal (Just 0))), NoMenu) (pick start (SpellTarget 2 Heal) 0)
+  , check "the target completes the cast" (Just (Core (CastOutside 2 Heal (Just 0))), CampMenu) (pick start (SpellTarget 2 Heal) 0)
   , check "in battle a fire bolt becomes an order" (Just (Core (Give (Cast FireBolt Nothing))), NoMenu)
       (pick (fighting (MkBattle [MkGroup Slime [5] []] [] 1 []) start) (SpellMenu 5) 0)
   , check "a spell without the SP stays in the list" (Nothing, SpellMenu 5)
@@ -858,6 +870,38 @@ rich =
 edited : (List String -> List String) -> String
 edited f = unlines (f (lines (saveText rich)))
 
+campTests : List Result
+campTests =
+  [ check "a night out: all SP back and a tenth of the HP" (Just (6, 2), [Camped 2])
+      (let g = step Bivouac ({ party $= updateAt 2 ({ hp := 5, sp := 0 }) } town)
+       in (map (\c => (c.hp, c.sp)) (memberAt 2 g.party), take 1 (reverse (take 2 g.notes))))
+  , check "the day goes on" (2, 3)
+      (let g = step Bivouac town in (g.day, (step Bivouac g).day))
+  , check "at least 1 HP comes back, and never past the most" (Just 5, Just 12)
+      (let g = step Bivouac ({ party $= updateAt 5 ({ hp := 4 }) } town)
+       in (map (.hp) (memberAt 5 g.party), map (.hp) (memberAt 0 g.party)))
+  , check "poison costs a tenth instead, never below 1" (Just 9, Just 1, True)
+      (let g = step Bivouac (poison 1 (poison 0 ({ party $= updateAt 1 ({ hp := 1 }) . updateAt 0 ({ hp := 10 }) } town)))
+       in (map (.hp) (memberAt 0 g.party), map (.hp) (memberAt 1 g.party), elem (PoisonAche "アルド") g.notes))
+  , check "the paralysed and the dead do not change" (Just (3, 0), Just 0)
+      (let g = step Bivouac (paralyse 2 ({ party $= updateAt 2 ({ hp := 3, sp := 0 }) . kill 0 } town))
+       in (map (\c => (c.hp, c.sp)) (memberAt 2 g.party), map (.hp) (memberAt 0 g.party)))
+  , check "outside the town, monsters come some nights" True
+      (any (\s => let g = step Bivouac ({ rng := fromSeed s, encounterRate := 12 } start) in isFighting g && elem Ambushed g.notes) seeds)
+  , check "an ambushed night is no rest and no new day" True
+      (all (\s => let g = step Bivouac ({ rng := fromSeed s, encounterRate := 12, party $= updateAt 2 ({ sp := 0 }) } start)
+                  in not (isFighting g) || (g.day == 1 && map (.sp) (memberAt 2 g.party) == Just 0)) seeds)
+  , check "the encounter rate stays as it was" True
+      (all (\s => (step Bivouac ({ rng := fromSeed s, encounterRate := 12 } start)).encounterRate == 12) seeds)
+  , check "no monsters in the town at night" False
+      (any (\s => isFighting (step Bivouac ({ rng := fromSeed s, encounterRate := 12 } town))) seeds)
+  , check "a night at the inn is a day too" 2 (step Lodge ({ gold := 100 } inn)).day
+  , check "the day is saved" (Just 4) (map (.day) (loadText dun (saveText ({ day := 4 } start))))
+  , check "a save of version 4 starts on day 1" (Just 1)
+      (map (.day) (loadText dun (unlines ("lambda-crawl save 4" :: filter (not . isPrefixOf "day ") (drop 1 (lines (saveText ({ day := 4 } start))))))))
+  , check "the night is told" "野宿して一夜を明かした。3 日目の朝だ。" ((catalog Japanese).noteText (Camped 3))
+  ]
+
 tavernTests : List Result
 tavernTests =
   [ check "a new character waits at the tavern" (6, ["リナ"], [Recruited "リナ"])
@@ -900,9 +944,8 @@ tavernTests =
       (map (\i => canLeave i (kill 1 (take 2 (startingParty names)))) [0, 1])
   , check "HP levels: plain, yellow at half, red at a quarter" [0, 1, 1, 2, 2] (map (\h => hpLevel h 20) [11, 10, 6, 5, 1])
   , check "the HP gauge in eighths" (unpack "█▅▁▁") (map (\h => hpGauge h 16) [16, 9, 1, 0])
-  , check "the details of a member, then another" ((Nothing, Detail 2), (Nothing, Detail 4), DetailPick)
-      (pick start DetailPick 2, pick start (Detail 2) 4, back start (Detail 4))
-  , check "no details past the party" (Nothing, Detail 1) (pick start (Detail 1) 7)
+  , check "the details of a member, and back" ((Nothing, Detail 2), DetailPick, (Nothing, DetailPick))
+      (pick start DetailPick 2, back start (Detail 4), pick start DetailPick 7)
   , check "the history scrolls within the messages" [History 1, History 0, History 6, History 0]
       [scroll 1 20 (History 0), scroll (-3) 20 (History 2), scroll 50 20 (History 0), scroll 5 10 (History 0)]
   , check "a hundred messages are kept" 100
@@ -1006,7 +1049,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

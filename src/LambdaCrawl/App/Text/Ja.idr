@@ -74,7 +74,18 @@ label (TempleTitle g) = "寺院  所持金 " ++ show g ++ " G"
 label (ReviveFor n) = "蘇生 " ++ show n ++ " G"
 label (TreatFor n) = "治療 " ++ show n ++ " G"
 label Healthy = "-"
-label TakeOffEntry = "装備を外す"
+label (CampTitle d) = "キャンプ  " ++ show d ++ " 日目"
+label CampItems = "持ち物"
+label CampSpells = "呪文"
+label CampMembers = "仲間（ステータスと装備）"
+label CampSleep = "野宿（一日休む）"
+label CampBreak = "キャンプをたたむ"
+label ChangeWeapon = "武器を替える"
+label ChangeArmour = "防具を替える"
+label TakeOffWeapon = "武器を外す"
+label TakeOffArmour = "防具を外す"
+label (GearPickTitle a w) = a ++ "の" ++ (if w then "武器" else "防具") ++ "をどれに？"
+label NoGearToUse = "（持ち物に替えられる物がない）"
 label (TavernTitle p w) = "酒場  パーティ " ++ show p ++ " 人・控え " ++ show w ++ " 人"
 label RecruitEntry = "仲間を作る"
 label JoinEntry = "パーティに入れる"
@@ -95,14 +106,12 @@ label (DetailStatus "") = "状態 良好"
 label (DetailStatus m) = "状態" ++ m
 label DetailSpells = "覚えた呪文"
 label NoSpellsKnown = "（呪文は使えない）"
-label DetailGuide = "数字 ほかの仲間  BS 戻る  Esc 閉じる"
+label DetailGuide = "BS 戻る  Esc 閉じる"
 label HistoryTitle = "メッセージ履歴"
 label HistoryGuide = "↑↓ 送る  Esc 閉じる"
 label NoHistory = "（まだ何もない）"
 label HelpTitle = "操作説明"
-label HelpText = "w s ↑↓      前進・後退\na d ←→      左旋回・右旋回\nq e         横移動\nEnter x     調べる・施設に入る\nu           回復薬（最も傷の深い仲間に）\ni           持ち物・装備\nv           仲間の詳細\nc           呪文\nm           メッセージ履歴\no           設定\n戦闘中      f 戦う p 防御 c 呪文 r 逃げる\n            BS 取り消し\nEsc         終了"
-label TakeOffTitle = "誰の装備を外しますか？"
-label (TakeOffFrom a) = a ++ "の何を外しますか？"
+label HelpText = "w s ↑↓      前進・後退\na d ←→      左旋回・右旋回\nq e         横移動\nEnter x     調べる・施設に入る\nc           キャンプ（持ち物・呪文・仲間・野宿）\nm           メッセージ履歴\no           設定\n戦闘中      f 戦う p 防御 c 呪文 r 逃げる\n            BS 取り消し  v 仲間の詳細\nEsc         終了"
 
 export
 placeName : Place -> String
@@ -194,6 +203,9 @@ noteText (NameTaken a) = a ++ "という仲間はもういる。"
 noteText TavernFull = "酒場はいっぱいだ（12 人まで）。"
 noteText PartyFull = "パーティは 6 人までだ。"
 noteText LastMember = "動ける仲間がいなくなってしまう。"
+noteText (Camped d) = "野宿して一夜を明かした。" ++ show d ++ " 日目の朝だ。"
+noteText (PoisonAche a) = a ++ "は毒で眠れず、体が弱った。"
+noteText Ambushed = "夜中に魔物が襲ってきた！"
 noteText InTown = "町の通りだ。建物の入口で Enter を押すと中に入れる。"
 noteText (UsedPotion a d) = "回復薬で" ++ a ++ "が " ++ show d ++ " 回復"
 noteText NoPotion = "回復薬がない。"
@@ -215,7 +227,7 @@ dirName West = "西"
 
 export
 exploreGuide : String
-exploreGuide = "w/s前後 a/d旋回 Enter調べる・入る i持ち物 c呪文 m履歴 ?操作説明"
+exploreGuide = "w/s前後 a/d旋回 Enter調べる・入る cキャンプ m履歴 ?操作説明"
 
 export
 menuGuide : String
@@ -272,8 +284,8 @@ place : Place -> Int -> Int -> String
 place f x y = placeName f ++ "  位置 " ++ show x ++ "," ++ show y
 
 export
-heading : Dir -> Nat -> String
-heading d steps = dirName d ++ "向き  歩数 " ++ show steps
+heading : Dir -> Nat -> Nat -> String
+heading d steps day = dirName d ++ "向き  歩数 " ++ show steps ++ "  " ++ show day ++ " 日目"
 
 export
 dead : String

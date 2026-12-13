@@ -20,7 +20,7 @@ import LambdaCrawl.Core.Rng
 
 export
 header : String
-header = "lambda-crawl save 4"
+header = "lambda-crawl save 5"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -127,6 +127,7 @@ saveText g = unlines $
   , "pos " ++ show g.pos.x ++ " " ++ show g.pos.y
   , "facing " ++ dirCode g.facing
   , "steps " ++ show g.steps
+  , "day " ++ show g.day
   , "gold " ++ show g.gold
   , "rate " ++ show g.encounterRate
   , "rng " ++ show g.rng.s0 ++ " " ++ show g.rng.s1
@@ -173,9 +174,9 @@ loadText : Dungeon -> String -> Maybe Game
 loadText d text = do
   (h :: rest) <- Just (lines text)
     | [] => Nothing
-  -- Version 3 has nobody waiting at the tavern; version 2 also has no
-  -- poison or paralysis.
-  if not (elem h [header, "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
+  -- Version 4 counts no days; version 3 also has nobody waiting at the
+  -- tavern; version 2 also has no poison or paralysis.
+  if not (elem h [header, "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
   let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
@@ -194,6 +195,7 @@ loadText d text = do
   visited <- field "visited" >>= traverse parseCell . words
   known <- field "known" >>= traverse parseCell . words
   items <- field "items" >>= traverse parseItem . words
+  day <- maybe (Just 1) parseNat (field "day")
   party <- traverse parseMember ps.members
   roster <- traverse parseMember ps.reserves
   if null party then Nothing else Just ()
@@ -203,7 +205,7 @@ loadText d text = do
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
-  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster 0)
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0)
   where
     ||| The world never changes in play, so it always comes from the
     ||| definition: its walls must match its terrain.

@@ -127,6 +127,12 @@ update (Reveal n) m = update' (Reveal n) m
 update (Failed e) m = update' (Failed e) m
 update msg m = update' msg ({ alert := Nothing } m)
 
+||| Outside battle the menus belong to the camp.
+camping : Game -> Bool
+camping g = case g.mode of
+  Exploring => True
+  _ => False
+
 parameters (t : Catalog, cm : ColorMode)
   ||| The newest `n` notes, oldest first, padded with blank lines so the
   ||| layout does not jump.
@@ -178,7 +184,7 @@ parameters (t : Catalog, cm : ColorMode)
   status : Game -> List String
   status g =
     [ t.place (placeOf g.dungeon g.floor) g.pos.x g.pos.y
-    , t.heading g.facing g.steps
+    , t.heading g.facing g.steps g.day
     , show g.gold ++ " G" ++ t.inventoryText g.inventory
     ]
 
@@ -302,16 +308,23 @@ parameters (t : Catalog, cm : ColorMode)
     ( t.itemsTitle
     , (case stacks g.inventory of
          [] => [styled dim t.noItems]
-         st => map (\(n, (i, k)) => entry n (usable i) (t.itemName i ++ " ×" ++ show k)) (numbered st))
-      ++ [entry (length (stacks g.inventory)) True (t.label TakeOffEntry)] )
+         st => map (\(n, (i, k)) => entry n (usable i) (t.itemName i ++ " ×" ++ show k)) (numbered st)) )
     where
       usable : Item -> Bool
       usable Potion = True
       usable Antidote = True
-      usable (Gear _) = True
       usable _ = False
-  menuLines g UnequipMenu =
-    (t.label TakeOffTitle, memberEntries (\c => isJust c.wielded || isJust c.worn) gearText g)
+  menuLines g CampMenu =
+    ( t.label (CampTitle g.day)
+    , [ entry 0 True (t.label CampItems), entry 1 True (t.label CampSpells), entry 2 True (t.label CampMembers)
+      , entry 3 True (t.label CampSleep), entry 4 True (t.label CampBreak) ] )
+  menuLines g (GearPick i w) =
+    case memberAt i g.party of
+      Nothing => ("", [])
+      Just c => ( t.label (GearPickTitle c.name w)
+                , case gearChoices g w of
+                    [] => [styled dim (t.label NoGearToUse)]
+                    ks => map (\(n, k) => entry n (alive c && canUse c.cls k) (t.gearName k)) (numbered ks) )
   menuLines g TavernMenu =
     ( t.label (TavernTitle (length g.party) (length g.roster))
     , [entry 0 True (t.label RecruitEntry), entry 1 True (t.label JoinEntry), entry 2 True (t.label LeaveEntry)] )
@@ -349,22 +362,17 @@ parameters (t : Catalog, cm : ColorMode)
              , text (t.label (DetailFight (armourClass c) (attackBonus c) dice))
              , text (t.label (DetailGear (maybe "-" t.gearName c.wielded) (maybe "-" t.gearName c.worn)))
              , text (t.label (DetailXp c.xp (nextLevelAt c.level)))
-             , text (t.label (DetailStatus (statusMarks c)))
-             , text ""
+             , text (t.label (DetailStatus (statusMarks c))) ]
+             ++ (if not (camping g) then [] else
+                   [ text "", entry 0 True (t.label ChangeWeapon), entry 1 True (t.label ChangeArmour)
+                   , entry 2 (isJust c.wielded) (t.label TakeOffWeapon), entry 3 (isJust c.worn) (t.label TakeOffArmour) ])
+             ++ [ text ""
              , styled (withAttr Bold plain) (t.label DetailSpells) ]
              ++ (case spells of
                    [] => [styled dim (t.label NoSpellsKnown)]
                    ss => map text (wrapWords 46 ss)) )
-  menuLines g (SlotMenu i) =
-    case memberAt i g.party of
-      Nothing => ("", [])
-      Just c => ( t.label (TakeOffFrom c.name)
-                , [ entry 0 (isJust c.wielded) (maybe "-" t.gearName c.wielded)
-                  , entry 1 (isJust c.worn) (maybe "-" t.gearName c.worn) ] )
   menuLines g (ItemTarget Antidote) =
     (t.giveTitle Antidote, memberEntries (\c => alive c && c.poisoned) hpText g)
-  menuLines g (ItemTarget (Gear k)) =
-    (t.giveTitle (Gear k), memberEntries (\c => alive c && canUse c.cls k) gearText g)
   menuLines g (ItemTarget i) = (t.giveTitle i, memberEntries alive hpText g)
   menuLines g CasterMenu =
     (t.casterTitle, memberEntries (\c => alive c && c.sp > 0) (\c => hpText c ++ " SP" ++ show c.sp) g)
@@ -393,7 +401,7 @@ parameters (t : Catalog, cm : ColorMode)
     let (title, entries) = menuLines g menu
         guide = case menu of
                   NameEntry _ _ => t.label NameGuide
-                  Detail _ => t.label DetailGuide
+                  Detail _ => if camping g then t.menuGuide else t.label DetailGuide
                   History _ => t.label HistoryGuide
                   _ => t.menuGuide
     in column [] ([styled (withAttr Bold plain) title, text ""] ++ entries ++ [text "", styled dim guide])
@@ -440,7 +448,6 @@ exploreKey (Press (KChar c) _) =
     'e' => Just StrafeRight
     '6' => Just StrafeRight
     'x' => Just Interact
-    'u' => Just UsePotion
     _ => Nothing
 exploreKey _ = Nothing
 
@@ -452,8 +459,8 @@ lookMenu (Press (KChar '?') _) = Just HelpMenu
 lookMenu _ = Nothing
 
 exploreMenu : Input -> Maybe Menu
-exploreMenu (Press (KChar 'i') _) = Just ItemMenu
-exploreMenu (Press (KChar 'c') _) = Just CasterMenu
+exploreMenu (Press (KChar 'c') _) = Just CampMenu
+exploreMenu (Press (KChar 'v') _) = Nothing
 exploreMenu (Press (KChar 'o') _) = Just OptionsMenu
 exploreMenu i = lookMenu i
 

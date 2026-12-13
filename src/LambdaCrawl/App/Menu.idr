@@ -41,8 +41,8 @@ data Menu
   | HelpMenu
   | DetailPick            -- whose details to show
   | Detail Nat            -- the details of this member
-  | UnequipMenu           -- whose gear to take off
-  | SlotMenu Nat          -- this member's weapon or armour
+  | CampMenu              -- items, spells, members and sleep, outside battle
+  | GearPick Nat Bool     -- the weapon (True) or armour this member changes to
   | OptionsMenu
 
 public export
@@ -68,8 +68,8 @@ Eq Menu where
   HelpMenu == HelpMenu = True
   DetailPick == DetailPick = True
   Detail a == Detail b = a == b
-  UnequipMenu == UnequipMenu = True
-  SlotMenu a == SlotMenu b = a == b
+  CampMenu == CampMenu = True
+  GearPick a w == GearPick b v = a == b && w == v
   OptionsMenu == OptionsMenu = True
   _ == _ = False
 
@@ -96,8 +96,8 @@ Show Menu where
   show HelpMenu = "HelpMenu"
   show DetailPick = "DetailPick"
   show (Detail i) = "Detail " ++ show i
-  show UnequipMenu = "UnequipMenu"
-  show (SlotMenu i) = "SlotMenu " ++ show i
+  show CampMenu = "CampMenu"
+  show (GearPick i w) = "GearPick " ++ show i ++ " " ++ show w
   show OptionsMenu = "OptionsMenu"
 
 ||| What a choice in a menu does: a command for the core, or a change of
@@ -156,6 +156,25 @@ fightChoice g i =
     [j] => Right (Give (Fight j))
     _ => Left (FoeTarget i Nothing)
 
+||| Outside battle the menus belong to the camp: casting goes back to it.
+camping : Game -> Bool
+camping g = case g.mode of
+  Exploring => True
+  _ => False
+
+afterCast : Game -> Menu
+afterCast g = if camping g then CampMenu else NoMenu
+
+||| The gear in the inventory a member could change to, one entry per kind:
+||| weapons, or armour.
+export
+gearChoices : Game -> Bool -> List GearKind
+gearChoices g w = nub (mapMaybe slot g.inventory)
+  where
+    slot : Item -> Maybe GearKind
+    slot (Gear k) = if isWeapon k == w then Just k else Nothing
+    slot _ = Nothing
+
 castCommand : Game -> Nat -> Spell -> Maybe Nat -> Action
 castCommand g i s t = Core (if fighting g then Give (Cast s t) else CastOutside i s t)
 
@@ -172,17 +191,19 @@ pick g ShopMenu _ = (Nothing, ShopMenu)
 pick g BuyMenu n = (Just (Core (Buy n)), BuyMenu)
 pick g SellMenu n = (Just (Core (Sell n)), SellMenu)
 pick g TempleMenu n = (Just (Core (Care n)), TempleMenu)
+pick g CampMenu 0 = (Nothing, ItemMenu)
+pick g CampMenu 1 = (Nothing, CasterMenu)
+pick g CampMenu 2 = (Nothing, DetailPick)
+pick g CampMenu 3 = (Just (Core Bivouac), CampMenu)
+pick g CampMenu 4 = (Nothing, NoMenu)
+pick g CampMenu _ = (Nothing, CampMenu)
 pick g ItemMenu n =
-  let st = stacks g.inventory in
-  if n == length st then (Nothing, UnequipMenu) else
-  case memberAt n st of
+  case memberAt n (stacks g.inventory) of
     Just (Potion, _) => (Nothing, ItemTarget Potion)
     Just (Antidote, _) => (Nothing, ItemTarget Antidote)
-    Just (Gear k, _) => (Nothing, ItemTarget (Gear k))
     _ => (Nothing, ItemMenu)
 pick g (ItemTarget Potion) n = (Just (Core (PotionOn n)), ItemMenu)
 pick g (ItemTarget Antidote) n = (Just (Core (AntidoteOn n)), ItemMenu)
-pick g (ItemTarget (Gear k)) n = (Just (Core (Equip k n)), ItemMenu)
 pick g (ItemTarget _) _ = (Nothing, ItemMenu)
 pick g CasterMenu n =
   if not (maybe False canAct (memberAt n g.party)) || null (spellsFor g n) then (Nothing, CasterMenu) else (Nothing, SpellMenu n)
@@ -192,10 +213,10 @@ pick g (SpellMenu i) n =
     Just s => if maybe True (\c => c.sp < spellCost s) (memberAt i g.party) then (Nothing, SpellMenu i) else
               if aim s == OneAlly then (Nothing, SpellTarget i s) else
               if aim s == OneFoe && length (groupsStanding g) > 1 then (Nothing, FoeTarget i (Just s)) else
-              (Just (castCommand g i s Nothing), NoMenu)
+              (Just (castCommand g i s Nothing), afterCast g)
 pick g (SpellTarget i s) n =
   if maybe False alive (memberAt n g.party)
-     then (Just (castCommand g i s (Just n)), NoMenu)
+     then (Just (castCommand g i s (Just n)), afterCast g)
      else (Nothing, SpellTarget i s)
 pick g (FoeTarget i s) n =
   case getAt n (groupsStanding g) of
@@ -212,14 +233,18 @@ pick g LeaveMenu n = (Just (Core (Leave n)), LeaveMenu)
 pick g (History n) _ = (Nothing, History n)
 pick g HelpMenu _ = (Nothing, HelpMenu)
 pick g DetailPick n = (Nothing, if n < length g.party then Detail n else DetailPick)
-pick g (Detail i) n = (Nothing, if n < length g.party then Detail n else Detail i)
-pick g UnequipMenu n =
-  case memberAt n g.party of
-    Just c => if isJust c.wielded || isJust c.worn then (Nothing, SlotMenu n) else (Nothing, UnequipMenu)
-    Nothing => (Nothing, UnequipMenu)
-pick g (SlotMenu i) 0 = (Just (Core (Unequip i True)), SlotMenu i)
-pick g (SlotMenu i) 1 = (Just (Core (Unequip i False)), SlotMenu i)
-pick g (SlotMenu i) _ = (Nothing, SlotMenu i)
+pick g (Detail i) n =
+  if not (camping g) then (Nothing, Detail i) else
+  case n of
+    0 => (Nothing, GearPick i True)
+    1 => (Nothing, GearPick i False)
+    2 => (Just (Core (Unequip i True)), Detail i)
+    3 => (Just (Core (Unequip i False)), Detail i)
+    _ => (Nothing, Detail i)
+pick g (GearPick i w) n =
+  case getAt n (gearChoices g w) of
+    Just k => (Just (Core (Equip k i)), Detail i)
+    Nothing => (Nothing, GearPick i w)
 pick g OptionsMenu 0 = (Just ToggleLang, OptionsMenu)
 pick g OptionsMenu 1 = (Just ToggleColor, OptionsMenu)
 pick g OptionsMenu _ = (Nothing, OptionsMenu)
@@ -230,13 +255,15 @@ back : Game -> Menu -> Menu
 back _ (ItemTarget _) = ItemMenu
 back _ BuyMenu = ShopMenu
 back _ SellMenu = ShopMenu
-back _ UnequipMenu = ItemMenu
+back g ItemMenu = if camping g then CampMenu else NoMenu
+back g CasterMenu = if camping g then CampMenu else NoMenu
+back g DetailPick = if camping g then CampMenu else NoMenu
+back _ (GearPick i _) = Detail i
 back _ (Detail _) = DetailPick
 back _ ClassMenu = TavernMenu
 back _ JoinMenu = TavernMenu
 back _ LeaveMenu = TavernMenu
 back _ (NameEntry _ _) = ClassMenu
-back _ (SlotMenu _) = UnequipMenu
 back _ (SpellTarget i _) = SpellMenu i
 back _ (FoeTarget i (Just _)) = SpellMenu i
 back g (SpellMenu _) = if fighting g then NoMenu else CasterMenu

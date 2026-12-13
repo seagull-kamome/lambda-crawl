@@ -67,6 +67,9 @@ data Note
   | TavernFull                       -- the party and the waiting room hold 12
   | PartyFull
   | LastMember                       -- leaving would leave nobody able to act
+  | Camped Nat                       -- the day that has begun
+  | PoisonAche String                -- poison worked through the night
+  | Ambushed                         -- monsters came in the night
   | UsedPotion String Int
   | NoPotion
   | NoNeed
@@ -136,6 +139,9 @@ Show Note where
   show TavernFull = "TavernFull"
   show PartyFull = "PartyFull"
   show LastMember = "LastMember"
+  show (Camped d) = "Camped " ++ show d
+  show (PoisonAche a) = "PoisonAche " ++ a
+  show Ambushed = "Ambushed"
   show (UsedPotion a d) = "UsedPotion " ++ a ++ " " ++ show d
   show NoPotion = "NoPotion"
   show NoNeed = "NoNeed"

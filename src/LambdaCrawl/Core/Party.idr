@@ -212,6 +212,22 @@ gainXp amount c g = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
                   ch'' = { sp $= (+ (maxSp ch' `minus` maxSp ch)) } ch'
               in levelUps fuel ch'' (ns ++ [LevelUp ch''.name ch''.level]) g'
 
+||| A tenth of the HP, at least 1: what a night in the open heals or,
+||| with poison, costs.
+export
+campShare : Character -> Int
+campShare c = max 1 (c.maxHp `div` 10)
+
+||| A night in the open: a living member who can act gets all SP back and
+||| a tenth of the HP, or loses a tenth when poisoned (never below 1 HP).
+||| The paralysed and the dead are as they were.
+export
+camp : Character -> Character
+camp c =
+  if not (canAct c) then c else
+  let hp' = if c.poisoned then max 1 (c.hp - campShare c) else min c.maxHp (c.hp + campShare c)
+  in { hp := hp', sp := maxSp c } c
+
 ||| A night at the inn: living members recover all HP and SP and lose
 ||| their poison; the dead stay dead and paralysis needs the temple.
 export

@@ -17,9 +17,18 @@ data Label
   | ReviveFor Nat
   | TreatFor Nat
   | Healthy
-  | TakeOffEntry
-  | TakeOffTitle
-  | TakeOffFrom String    -- whose gear
+  | CampTitle Nat         -- the day
+  | CampItems
+  | CampSpells
+  | CampMembers
+  | CampSleep
+  | CampBreak
+  | ChangeWeapon
+  | ChangeArmour
+  | TakeOffWeapon
+  | TakeOffArmour
+  | GearPickTitle String Bool  -- whose, a weapon or armour
+  | NoGearToUse
   | TavernTitle Nat Nat   -- in the party, waiting
   | RecruitEntry
   | JoinEntry

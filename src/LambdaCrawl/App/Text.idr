@@ -70,7 +70,7 @@ record Catalog where
   noSpells : String
   defeatGuide : String
   place : Place -> Int -> Int -> String
-  heading : Dir -> Nat -> String
+  heading : Dir -> Nat -> Nat -> String
   dead : String
   poisonMark : String
   paralysisMark : String

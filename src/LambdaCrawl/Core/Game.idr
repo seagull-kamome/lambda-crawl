@@ -30,6 +30,7 @@ data Command
   | Recruit String Class  -- the tavern makes a new character, who waits there
   | Join Nat            -- the n-th waiting character joins the party
   | Leave Nat           -- this member goes to wait at the tavern
+  | Bivouac             -- a night in the open, from the camp
   | Equip GearKind Nat  -- give this gear to this member
   | CastOutside Nat Spell (Maybe Nat)  -- caster, spell, ally target
   | Give Order   -- the order of the member whose turn it is to choose
@@ -57,6 +58,7 @@ Show Command where
   show (Recruit n c) = "Recruit " ++ show n ++ " " ++ show c
   show (Join i) = "Join " ++ show i
   show (Leave i) = "Leave " ++ show i
+  show Bivouac = "Bivouac"
   show (Equip k i) = "Equip " ++ show k ++ " " ++ show i
   show (CastOutside i s t) = "CastOutside " ++ show i ++ " " ++ show s ++ " " ++ show t
   show (Give o) = "Give (" ++ show o ++ ")"
@@ -98,6 +100,9 @@ record Game where
   encounterRate : Nat
   ||| The characters waiting at the tavern.
   roster : List Character
+  ||| The day of the adventure, from 1; a night in the open or at the inn
+  ||| begins the next.
+  day : Nat
   ||| How many notes have been added since the game was made or loaded;
   ||| the app uses it to show a round's notes one at a time.
   told : Nat
@@ -127,7 +132,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 0
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -211,6 +216,20 @@ maybeEncounter g =
          extra = if two then maybe [] pure k2 ++ (if three then maybe [] pure k3 else []) else []
          (b, g7) = startBattle (first :: extra) g6
      in addNotes [Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)] ({ rng := g7, mode := Fighting b } g)
+
+||| A night in the open.  Outside the town, monsters come one night in
+||| four (unless encounters are off) and there is no rest; otherwise a day
+||| passes and every member who can act sleeps (see `camp`).
+bivouac : Game -> Game
+bivouac g =
+  let (attacked, r) = chance 1 4 g.rng
+  in if not (atTown g) && g.encounterRate > 0 && attacked
+       then maybeEncounter ({ encounterRate := 1, rng := r } (addNotes [Ambushed] g)) |> { encounterRate := g.encounterRate }
+       else let aches = map (\c => PoisonAche c.name) (filter (\c => canAct c && c.poisoned) g.party)
+            in addNotes (Camped (S g.day) :: aches) ({ party $= map camp, day $= S, rng := r } g)
+  where
+    (|>) : Game -> (Game -> Game) -> Game
+    x |> f = f x
 
 ||| What happens on arriving at a cell: the win, a door of the town, a
 ||| trap, then perhaps a battle.
@@ -387,7 +406,7 @@ lodge g =
   if not (atDoor Inn g) then addNotes [NotHere Inn] g else
   let cost = innCost g
   in if g.gold < cost then addNotes [TooPoor cost] g
-     else addNotes [Lodged cost] ({ gold $= (`minus` cost), party $= map rest } g)
+     else addNotes [Lodged cost] ({ gold $= (`minus` cost), party $= map rest, day $= S } g)
 
 ||| The temple raises the dead for 50 G a level, back to 1 HP.
 export
@@ -570,6 +589,7 @@ explore (Unequip i w) g = unequip i w g
 explore (Recruit n c) g = recruitAt n c g
 explore (Join i) g = join i g
 explore (Leave i) g = leave i g
+explore Bivouac g = bivouac g
 explore (Equip k i) g = equip k i g
 explore (CastOutside i s t) g = castOutside i s t g
 explore c g = maybe g (\d => move d g) (moveDir c g.facing)
