@@ -14,6 +14,7 @@ import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Spell
 import LambdaCrawl.Core.Race
+import LambdaCrawl.Core.Quest
 import LambdaCrawl.Render.Theme
 
 %default total
@@ -87,6 +88,58 @@ abilityJa 3 = "生命力"
 abilityJa 4 = "素早さ"
 abilityJa _ = "運"
 
+questJa : Quest -> String
+questJa RatHunt = "ネズミ退治"
+questJa BoneHunt = "骸骨退治"
+questJa LostCloak = "失せ物探し"
+questJa DeepDescent = "深みへ"
+questJa TrollHunt = "トロル退治"
+
+goalJa : Quest -> String
+goalJa RatHunt = "大ネズミを 10 匹倒す"
+goalJa BoneHunt = "骸骨兵を 8 体倒す"
+goalJa LostCloak = "守りの外套を 1 つ届ける"
+goalJa DeepDescent = "古の迷宮の地下 5 階に着く"
+goalJa TrollHunt = "トロルを 3 体倒す"
+
+personJa : Person -> String
+personJa Elder = "長老"
+personJa Guard = "衛兵"
+personJa Traveler = "旅人"
+personJa Scholar = "学者"
+
+talkJa : Person -> Nat -> String
+talkJa Elder 0 = "長老「迷宮の奥に魔竜が棲む。まずは地下 3 階の宝珠を探すのじゃ」"
+talkJa Elder 1 = "長老「その宝珠こそ封印の鍵。地下 4 階の封印を解き、竜を討て」"
+talkJa Elder _ = "長老「おお、竜の牙！ よくぞ戻った」"
+talkJa Guard _ = "衛兵「鉄の鍵は迷宮の浅い階にあるらしい。封印は鍵では開かんぞ」"
+talkJa Traveler _ = "旅人「南の砂漠の神殿には屍人がうろつく。毒消しを忘れずに」"
+talkJa Scholar _ = "学者「竜の炎は前に立つ者を焼く。不死の者は聖なる光を恐れる」"
+
+writingJa : Nat -> String
+writingJa 0 = "ここより下に古き竜の眠りあり。宝珠なき者は引き返せ"
+writingJa 1 = "鉄の扉は鉄の鍵を覚えている"
+writingJa 2 = "宝珠は封じられし扉を開く唯一の光なり"
+writingJa 3 = "封印の先に巣あり。竜は眠らず、退かず"
+writingJa 4 = "竜の息は前に立つ三人を焼く。癒し手は後ろに"
+writingJa _ = "骸は聖なる光に焼かれる"
+
+storyJa : Nat -> String
+storyJa 0 = "町の古老いわく、古の迷宮の底で魔竜が目覚めつつあるという。"
+storyJa 1 = "酒場で仲間を集め、迷宮の宝珠を探し、竜を討て。"
+storyJa _ = "竜の牙を町へ持ち帰った者こそ、真の勇者と呼ばれよう。"
+
+epilogueJa : Nat -> String
+epilogueJa 0 = "魔竜は倒れ、"
+epilogueJa 1 = "迷宮に静けさが戻った。"
+epilogueJa 3 = "竜の牙を掲げた一行を、"
+epilogueJa 4 = "町の人々は歓声で迎えた。"
+epilogueJa 6 = "長老は言う。"
+epilogueJa 7 = "「よくぞやり遂げた。"
+epilogueJa 8 = "　お前たちの名は"
+epilogueJa 9 = "　語り継がれよう」"
+epilogueJa _ = ""
+
 ||| The ability a class asks for, in screen order.
 needed : Class -> Nat
 needed Fighter = 0
@@ -123,6 +176,18 @@ label RecruitEntry = "仲間を作る"
 label JoinEntry = "パーティに入れる"
 label LeaveEntry = "パーティから外す"
 label (ClassFull c) = classFull c
+label QuestBoardEntry = "依頼の掲示板"
+label ReportEntry = "依頼を報告する"
+label (QuestBoardTitle n) = "依頼の掲示板（受けている依頼 " ++ show n ++ "/3）"
+label QuestLogTitle = "依頼"
+label CampQuests = "依頼"
+label NoQuests = "（受けている依頼はない）"
+label (QuestName q) = questJa q
+label (QuestGoalText q) = goalJa q
+label (QuestPayText g x) = show g ++ " G  経験値 " ++ show x
+label TakenMark = "（受けている）"
+label DoneMark = "（済み）"
+label (EpilogueLine n) = epilogueJa n
 label RaceTitle = "種族は？"
 label (RaceName r) = raceJa r
 label (StatsTitle r n) = raceJa r ++ "  ボーナス残り " ++ show n ++ " 点"
@@ -257,6 +322,17 @@ noteText (LeftParty a) = a ++ "は酒場で待つことにした。"
 noteText (Resisted a) = a ++ "は運よく逃れた"
 noteText (Dodged a) = a ++ "は運よく罠を避けた。"
 noteText (NotQualified c) = "その能力値では" ++ classFull c ++ "になれない。"
+noteText (Story n) = storyJa n
+noteText (QuestTaken q) = "依頼「" ++ questJa q ++ "」を受けた。"
+noteText (QuestNotOffered q) = "依頼「" ++ questJa q ++ "」は受けられない。"
+noteText QuestsFull = "依頼は 3 つまでしか受けられない。"
+noteText (QuestProgress q n) = questJa q ++ " " ++ show n ++ "/" ++ show (questGoal q)
+noteText (QuestDone q g x) = "依頼「" ++ questJa q ++ "」を果たした！ " ++ show g ++ " G と経験値 " ++ show x
+noteText NoQuestDone = "報告できる依頼はない。"
+noteText (AtPerson p) = personJa p ++ "がいる。（Enter で話す）"
+noteText (Talk p n) = talkJa p n
+noteText WritingHere = "壁に文字が刻まれている。（Enter で読む）"
+noteText (Inscription n) = "碑文「" ++ writingJa n ++ "」"
 noteText BadName = "その名前は使えない。"
 noteText (NameTaken a) = a ++ "という仲間はもういる。"
 noteText TavernFull = "酒場はいっぱいだ（12 人まで）。"

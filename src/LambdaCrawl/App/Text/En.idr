@@ -14,6 +14,7 @@ import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Spell
 import LambdaCrawl.Core.Race
+import LambdaCrawl.Core.Quest
 import LambdaCrawl.Render.Theme
 
 %default total
@@ -74,6 +75,57 @@ abilityEn 3 = "Vitality"
 abilityEn 4 = "Agility"
 abilityEn _ = "Luck"
 
+questEn : Quest -> String
+questEn RatHunt = "Rat Hunt"
+questEn BoneHunt = "Bone Hunt"
+questEn LostCloak = "The Lost Cloak"
+questEn DeepDescent = "Into the Deep"
+questEn TrollHunt = "Troll Hunt"
+
+goalEn : Quest -> String
+goalEn RatHunt = "Slay 10 giant rats"
+goalEn BoneHunt = "Slay 8 skeletons"
+goalEn LostCloak = "Bring a Guardian Cloak"
+goalEn DeepDescent = "Reach B5 of the Labyrinth"
+goalEn TrollHunt = "Slay 3 trolls"
+
+personEn : Person -> String
+personEn Elder = "elder"
+personEn Guard = "guard"
+personEn Traveler = "traveller"
+personEn Scholar = "scholar"
+
+talkEn : Person -> Nat -> String
+talkEn Elder 0 = "Elder: \"A dragon dwells deep below. First find the orb on B3.\""
+talkEn Elder 1 = "Elder: \"That orb breaks the seal on B4. Go, slay the dragon.\""
+talkEn Elder _ = "Elder: \"The dragon's fang! Welcome home.\""
+talkEn Guard _ = "Guard: \"The iron key lies on a shallow floor. No key opens the seal.\""
+talkEn Traveler _ = "Traveller: \"Zombies haunt the desert temple. Carry antidotes.\""
+talkEn Scholar _ = "Scholar: \"Dragon fire burns the front row. The undead fear holy light.\""
+
+writingEn : Nat -> String
+writingEn 0 = "Below sleeps an old dragon. Without the orb, turn back."
+writingEn 1 = "The iron door remembers the iron key."
+writingEn 2 = "The orb is the one light that opens the sealed door."
+writingEn 3 = "Past the seal, the lair. The dragon neither sleeps nor flees."
+writingEn 4 = "Its breath burns the three in front. Healers, stay behind."
+writingEn _ = "The dead burn in holy light."
+
+storyEn : Nat -> String
+storyEn 0 = "The town's elder says a dragon is waking deep in the Old Labyrinth."
+storyEn 1 = "Gather companions at the tavern, find the orb, and slay the dragon."
+storyEn _ = "Whoever brings its fang home will be called a true hero."
+
+epilogueEn : Nat -> String
+epilogueEn 0 = "The dragon has fallen and"
+epilogueEn 1 = "the Labyrinth is quiet."
+epilogueEn 3 = "The town cheers as you raise"
+epilogueEn 4 = "the dragon's fang."
+epilogueEn 6 = "The elder says:"
+epilogueEn 7 = "\"Well done. Your names"
+epilogueEn 8 = " will long be told.\""
+epilogueEn _ = ""
+
 ||| The ability a class asks for, in screen order.
 needed : Class -> Nat
 needed Fighter = 0
@@ -110,6 +162,18 @@ label RecruitEntry = "Make a character"
 label JoinEntry = "Add to the party"
 label LeaveEntry = "Leave the party"
 label (ClassFull c) = show c
+label QuestBoardEntry = "Quest board"
+label ReportEntry = "Report quests"
+label (QuestBoardTitle n) = "Quest board (taken " ++ show n ++ "/3)"
+label QuestLogTitle = "Quests"
+label CampQuests = "Quests"
+label NoQuests = "(no quests taken)"
+label (QuestName q) = questEn q
+label (QuestGoalText q) = goalEn q
+label (QuestPayText g x) = show g ++ " G  " ++ show x ++ " XP"
+label TakenMark = " (taken)"
+label DoneMark = " (done)"
+label (EpilogueLine n) = epilogueEn n
 label RaceTitle = "Which race?"
 label (RaceName r) = show r
 label (StatsTitle r n) = show r ++ "  bonus points left " ++ show n
@@ -244,6 +308,17 @@ noteText (LeftParty a) = a ++ " waits at the tavern."
 noteText (Resisted a) = a ++ " is lucky and shrugs it off"
 noteText (Dodged a) = a ++ " is lucky and dodges the trap."
 noteText (NotQualified c) = "Those abilities do not make a " ++ show c ++ "."
+noteText (Story n) = storyEn n
+noteText (QuestTaken q) = "You take the quest: " ++ questEn q ++ "."
+noteText (QuestNotOffered q) = "The quest " ++ questEn q ++ " is not on offer."
+noteText QuestsFull = "You can take no more than 3 quests."
+noteText (QuestProgress q n) = questEn q ++ " " ++ show n ++ "/" ++ show (questGoal q)
+noteText (QuestDone q g x) = "Quest done: " ++ questEn q ++ "! " ++ show g ++ " G and " ++ show x ++ " XP"
+noteText NoQuestDone = "There is no quest to report."
+noteText (AtPerson p) = "The " ++ personEn p ++ " is here. (Enter to talk)"
+noteText (Talk p n) = talkEn p n
+noteText WritingHere = "Words are carved on the wall. (Enter to read)"
+noteText (Inscription n) = "It reads: \"" ++ writingEn n ++ "\""
 noteText BadName = "That name will not do."
 noteText (NameTaken a) = "There is already a " ++ a ++ "."
 noteText TavernFull = "The tavern is full (12 at most)."

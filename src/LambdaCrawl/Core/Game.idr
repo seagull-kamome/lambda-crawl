@@ -2,6 +2,7 @@
 module LambdaCrawl.Core.Game
 
 import Data.List
+import Data.Maybe
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
@@ -10,6 +11,7 @@ import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
+import public LambdaCrawl.Core.Quest
 import LambdaCrawl.Core.Rng
 import LambdaCrawl.Core.Spell
 
@@ -29,6 +31,8 @@ data Command
   | Unequip Nat Bool    -- take off this member's weapon (True) or armour
   | Recruit String Race Abilities Class  -- the tavern makes a new character, who waits there
   | RollBonus           -- the bonus points of a new character
+  | TakeQuest Quest     -- from the tavern's board
+  | ReportQuests        -- at the tavern, for the quests done
   | Join Nat            -- the n-th waiting character joins the party
   | Leave Nat           -- this member goes to wait at the tavern
   | Bivouac             -- a night in the open, from the camp
@@ -58,6 +62,8 @@ Show Command where
   show (Unequip i w) = "Unequip " ++ show i ++ " " ++ show w
   show (Recruit n r a c) = "Recruit " ++ show n ++ " " ++ show r ++ " " ++ show a ++ " " ++ show c
   show RollBonus = "RollBonus"
+  show (TakeQuest q) = "TakeQuest " ++ show q
+  show ReportQuests = "ReportQuests"
   show (Join i) = "Join " ++ show i
   show (Leave i) = "Leave " ++ show i
   show Bivouac = "Bivouac"
@@ -107,6 +113,10 @@ record Game where
   day : Nat
   ||| The bonus points last rolled at the tavern; not saved.
   bonus : Nat
+  ||| The quests taken, with how far each has gone.
+  quests : List (Quest, Nat)
+  ||| The quests reported done.
+  questsDone : List Quest
   ||| How many notes have been added since the game was made or loaded;
   ||| the app uses it to show a round's notes one at a time.
   told : Nat
@@ -136,7 +146,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 0
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] 0
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -165,6 +175,36 @@ homecoming g = if atTown g && has DragonFang g then addNotes [Triumphed] ({ mode
 removeOne : Item -> List Item -> List Item
 removeOne _ [] = []
 removeOne i (x :: xs) = if x == i then xs else x :: removeOne i xs
+
+||| How far the story has gone: 0 before the orb, 1 with it, 2 with the fang.
+storySoFar : Game -> Nat
+storySoFar g = if has DragonFang g then 2 else if has Orb g then 1 else 0
+
+||| On arriving, someone to talk to or words on the wall are pointed out.
+notice : Game -> Game
+notice g =
+  case (personAt g.dungeon g.floor g.pos, writingAt g.dungeon g.floor g.pos) of
+    (Just who, _) => addNotes [AtPerson who] g
+    (_, Just _) => addNotes [WritingHere] g
+    _ => g
+
+setProgress : Quest -> Nat -> List (Quest, Nat) -> List (Quest, Nat)
+setProgress q n = map (\(q', m) => if q' == q then (q', n) else (q', m))
+
+||| `n` more towards quest `q`, if it is taken, up to its goal.
+advance : Quest -> Nat -> Game -> Game
+advance q n g =
+  case lookup q g.quests of
+    Nothing => g
+    Just m =>
+      let m' = min (questGoal q) (m + n)
+      in if m' == m then g else addNotes [QuestProgress q m'] ({ quests $= setProgress q m' } g)
+
+||| How far a taken quest has gone; a cloak counts while it is carried.
+export
+questProgress : Game -> Quest -> Nat
+questProgress g LostCloak = if has (Gear Cloak) g then 1 else 0
+questProgress g q = maybe 0 id (lookup q g.quests)
 
 ||| The direction a movement command goes in.
 moveDir : Command -> Dir -> Maybe Dir
@@ -253,7 +293,8 @@ arrive g =
     Just f => addNotes [AtDoor f] g
     Nothing =>
       if featureAt (currentLevel g) g.pos == Lair then lairBattle g else
-      let g' = if featureAt (currentLevel g) g.pos == Trap then springTrap g else g
+      let g0 = notice g
+          g' = if featureAt (currentLevel g) g.pos == Trap then springTrap g0 else g0
       in case g'.mode of
            Exploring => maybeEncounter g'
            _ => g'
@@ -314,12 +355,24 @@ slay b g =
      then addNotes [DragonSlain] ({ inventory $= (++ [DragonFang]) } (updateLevel (clearCell g.pos) g))
      else g
 
+||| After a won battle each hunt counts the monsters of its kind.
+hunted : Battle -> Game -> Game
+hunted b g = foldl count g allQuests
+  where
+    count : Game -> Quest -> Game
+    count g q =
+      case quarry q of
+        Just k => case sum (map (\gr => if gr.kind == k then length gr.hp else 0) b.groups) of
+                    Z => g
+                    n => advance q n g
+        Nothing => g
+
 settle : (List Character, Battle, Rng, List Note, Outcome) -> Game -> Game
 settle (party, b, r, ns, outcome) g =
   let g' = addNotes ns ({ party := party, rng := r } g)
   in case outcome of
        Ongoing => { mode := Fighting b } g'
-       Won => slay b (reward b g')
+       Won => hunted b (slay b (reward b g'))
        Lost => { mode := Defeated } g'
        Fled => { mode := Exploring } g'
 
@@ -373,13 +426,18 @@ openChest g =
 ||| Take the stairs or the entrance on this cell, keeping the facing.
 travel : (Nat, Pos) -> Game -> Game
 travel (f, p) g =
-  homecoming (addNotes [Entered (placeOf g.dungeon f)] ({ floor := f, pos := p, visited $= add (f, p) } g))
+  let g' = addNotes [Entered (placeOf g.dungeon f)] ({ floor := f, pos := p, visited $= add (f, p) } g)
+  in homecoming (if placeOf g.dungeon f == Depth Labyrinth 4 then advance DeepDescent 1 g' else g')
 
 interact : Game -> Game
 interact g =
   case linkFrom g.dungeon g.floor g.pos of
     Just to => travel to g
-    Nothing => case featureAt (currentLevel g) g.pos of
+    Nothing =>
+      case (personAt g.dungeon g.floor g.pos, writingAt g.dungeon g.floor g.pos) of
+        (Just who, _) => addNotes [Talk who (storySoFar g)] g
+        (_, Just n) => addNotes [Inscription n] g
+        _ => case featureAt (currentLevel g) g.pos of
                  Chest => openChest g
                  _ => addNotes [if atTown g then InTown else NothingHere] g
 
@@ -517,6 +575,40 @@ rollBonus g =
       (big, r2) = chance 1 10 r1
   in { bonus := 6 + n + (if big then 10 else 0), rng := r2 } g
 
+takeQuest : Quest -> Game -> Game
+takeQuest q g =
+  if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
+  if elem q g.questsDone || isJust (lookup q g.quests) then addNotes [QuestNotOffered q] g else
+  if length g.quests >= questLimit then addNotes [QuestsFull] g else
+  addNotes [QuestTaken q] ({ quests $= (++ [(q, 0)]) } g)
+
+dropQuest : Quest -> List (Quest, Nat) -> List (Quest, Nat)
+dropQuest q = filter (\(q', _) => q' /= q)
+
+||| Report every quest that is done: its gold, and its experience to each
+||| living member.  A found cloak is handed over.
+reportQuests : Game -> Game
+reportQuests g =
+  if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
+  case filter (\q => questProgress g q >= questGoal q) (map fst g.quests) of
+    [] => addNotes [NoQuestDone] g
+    qs => foldl pay g qs
+  where
+    award : Nat -> (List Character, List Note, Rng) -> Nat -> (List Character, List Note, Rng)
+    award xp (cs, ns, r) i =
+      case memberAt i cs of
+        Nothing => (cs, ns, r)
+        Just c => let (c', ns', r') = gainXp xp c r in (updateAt i (const c') cs, ns ++ ns', r')
+
+    pay : Game -> Quest -> Game
+    pay g q =
+      let (gold, xp) = questPay q
+          (party', ups, r) = foldl (award xp) (g.party, [], g.rng) (livingIndices g.party)
+          items = if q == LostCloak then removeOne (Gear Cloak) g.inventory else g.inventory
+      in addNotes (QuestDone q gold xp :: ups)
+           ({ party := party', rng := r, gold $= (+ gold), inventory := items
+            , quests $= dropQuest q, questsDone $= (++ [q]) } g)
+
 recruitAt : String -> Race -> Abilities -> Class -> Game -> Game
 recruitAt n r a c g =
   if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
@@ -634,6 +726,8 @@ explore (Care i) g = care i g
 explore (Unequip i w) g = unequip i w g
 explore (Recruit n r a c) g = recruitAt n r a c g
 explore RollBonus g = rollBonus g
+explore (TakeQuest q) g = takeQuest q g
+explore ReportQuests g = reportQuests g
 explore (Join i) g = join i g
 explore (Leave i) g = leave i g
 explore Bivouac g = bivouac g

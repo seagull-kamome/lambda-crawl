@@ -43,7 +43,9 @@ data Menu
   | HelpMenu
   | DetailPick            -- whose details to show
   | Detail Nat            -- the details of this member
-  | CampMenu              -- items, spells, members and sleep, outside battle
+  | CampMenu              -- items, spells, members, quests and sleep, outside battle
+  | QuestBoard            -- the tavern's quests
+  | QuestLog              -- the quests taken and done, from the camp
   | GearPick Nat Bool     -- the weapon (True) or armour this member changes to
   | OptionsMenu
 
@@ -73,6 +75,8 @@ Eq Menu where
   DetailPick == DetailPick = True
   Detail a == Detail b = a == b
   CampMenu == CampMenu = True
+  QuestBoard == QuestBoard = True
+  QuestLog == QuestLog = True
   GearPick a w == GearPick b v = a == b && w == v
   OptionsMenu == OptionsMenu = True
   _ == _ = False
@@ -103,6 +107,8 @@ Show Menu where
   show DetailPick = "DetailPick"
   show (Detail i) = "Detail " ++ show i
   show CampMenu = "CampMenu"
+  show QuestBoard = "QuestBoard"
+  show QuestLog = "QuestLog"
   show (GearPick i w) = "GearPick " ++ show i ++ " " ++ show w
   show OptionsMenu = "OptionsMenu"
 
@@ -212,8 +218,10 @@ pick g TempleMenu n = (Just (Core (Care n)), TempleMenu)
 pick g CampMenu 0 = (Nothing, ItemMenu)
 pick g CampMenu 1 = (Nothing, CasterMenu)
 pick g CampMenu 2 = (Nothing, DetailPick)
-pick g CampMenu 3 = (Just (Core Bivouac), CampMenu)
-pick g CampMenu 4 = (Nothing, NoMenu)
+pick g CampMenu 3 = (Nothing, QuestLog)
+pick g CampMenu 4 = (Just (Core Bivouac), CampMenu)
+pick g CampMenu 5 = (Nothing, NoMenu)
+pick g QuestLog _ = (Nothing, QuestLog)
 pick g CampMenu _ = (Nothing, CampMenu)
 pick g ItemMenu n =
   case memberAt n (stacks g.inventory) of
@@ -243,6 +251,12 @@ pick g (FoeTarget i s) n =
 pick g TavernMenu 0 = (Nothing, RaceMenu)
 pick g TavernMenu 1 = (Nothing, JoinMenu)
 pick g TavernMenu 2 = (Nothing, LeaveMenu)
+pick g TavernMenu 3 = (Nothing, QuestBoard)
+pick g TavernMenu 4 = (Just (Core ReportQuests), TavernMenu)
+pick g QuestBoard n =
+  case getAt n allQuests of
+    Just q => (Just (Core (TakeQuest q)), QuestBoard)
+    Nothing => (Nothing, QuestBoard)
 pick g TavernMenu _ = (Nothing, TavernMenu)
 pick g RaceMenu n =
   case getAt n allRaces of
@@ -293,6 +307,8 @@ back g DetailPick = if camping g then CampMenu else NoMenu
 back _ (GearPick i _) = Detail i
 back _ (Detail _) = DetailPick
 back _ RaceMenu = TavernMenu
+back _ QuestBoard = TavernMenu
+back _ QuestLog = CampMenu
 back _ (StatsMenu _ _) = RaceMenu
 back _ (ClassMenu r a) = StatsMenu r a
 back _ JoinMenu = TavernMenu

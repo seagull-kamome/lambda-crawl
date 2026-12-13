@@ -54,7 +54,7 @@ level = case parseLevel "floor1" floor1 of
 dun : Dungeon
 dun = case dungeon of
         Right d => d
-        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] []
+        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] [] [] []
 
 ||| The Japanese names, so the notes in the tests do not depend on a catalogue.
 names : List String
@@ -62,7 +62,7 @@ names = ["アルド", "ベルカ", "ゴウ", "シオン", "ミラ", "ネロ"]
 
 ||| At the entrance of the labyrinth, B1, facing north, with no encounters.
 start : Game
-start = { encounterRate := 0, floor := 0, pos := MkPos 0 8, facing := North, visited := [(0, MkPos 0 8)] }
+start = { notes := [], encounterRate := 0, floor := 0, pos := MkPos 0 8, facing := North, visited := [(0, MkPos 0 8)] }
           (newGame dun names 1)
 
 ||| On the town's cell.
@@ -792,9 +792,9 @@ menuTests =
   , check "back from buying is the shop" ShopMenu (back start BuyMenu)
   , check "the inn has one choice" (Just (Core Lodge), NoMenu) (pick start InnMenu 0)
   , check "the temple cares for the member chosen" (Just (Core (Care 3)), TempleMenu) (pick start TempleMenu 3)
-  , check "the camp leads to items, spells, members, sleep and away"
-      [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Just (Core Bivouac), CampMenu), (Nothing, NoMenu)]
-      (map (pick start CampMenu) [0, 1, 2, 3, 4])
+  , check "the camp leads to items, spells, members, quests, sleep and away"
+      [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Nothing, QuestLog), (Just (Core Bivouac), CampMenu), (Nothing, NoMenu)]
+      (map (pick start CampMenu) [0, 1, 2, 3, 4, 5])
   , check "back from the camp's lists is the camp" [CampMenu, CampMenu, CampMenu]
       (map (back start) [ItemMenu, CasterMenu, DetailPick])
   , check "gear in the items is not used from there" (Nothing, ItemMenu) (pick ({ inventory := [Gear Sword] } start) ItemMenu 0)
@@ -1077,6 +1077,65 @@ raceTests =
   , check "the names of the races" ("ドワーフ", "Hobbit") ((catalog Japanese).label (RaceName Dwarf), (catalog English).label (RaceName Hobbit))
   ]
 
+||| In the town at (x, y), facing this way.
+inTown : Int -> Int -> Dir -> Game
+inTown x y d = { floor := townMap, pos := MkPos x y, facing := d, visited := [(townMap, MkPos x y)] } start
+
+||| Fighting one group of this kind, every monster at 1 HP, with a quest taken.
+huntOf : MonsterKind -> Nat -> Quest -> Nat -> Bits64 -> Game
+huntOf k n q m s =
+  orders [Fight 0, Fight 0, Fight 0, Parry, Parry, Parry]
+    ({ rng := fromSeed s, quests := [(q, m)], mode := Fighting (MkBattle [MkGroup k (replicate n 1) []] [] 1 []) } start)
+
+storyTests : List Result
+storyTests =
+  [ check "a new game opens with the story" [Story 2, Story 1, Story 0] (take 3 (newGame dun names 1).notes)
+  , check "so does a new start after a defeat" True (elem (Story 0) (step Restart ({ mode := Defeated } start)).notes)
+  , check "the people stand on cells the party can reach" True
+      (all (\((f, p), _) => elem (f, p) everywhere) dun.people)
+  , check "the words are on plain cells the party can reach" True
+      (all (\((f, p), _) => elem (f, p) everywhere && featureAt (floorAt f) p == Plain) dun.writings)
+  , check "someone is pointed out on arriving" [AtPerson Elder] (take 1 (step Forward (inTown 1 2 South)).notes)
+  , check "and talks of the orb until it is found" ([Talk Elder 0], [Talk Elder 1])
+      (take 1 (step Interact (inTown 1 3 North)).notes, take 1 (step Interact ({ inventory := [Orb] } (inTown 1 3 North))).notes)
+  , check "words on the wall are pointed out and read" ([WritingHere], [Inscription 0])
+      (take 1 (step Forward (onFloor 0 (MkPos 1 8) East)).notes, take 1 (step Interact (onFloor 0 (MkPos 2 8) East)).notes)
+  , check "a quest is taken at the tavern" ([(RatHunt, 0)], [QuestTaken RatHunt])
+      (let g = step (TakeQuest RatHunt) tavern in (g.quests, take 1 g.notes))
+  , check "only at the tavern" [NotHere Tavern] (take 1 (step (TakeQuest RatHunt) start).notes)
+  , check "not twice" [QuestNotOffered RatHunt] (take 1 (step (TakeQuest RatHunt) (step (TakeQuest RatHunt) tavern)).notes)
+  , check "nor once done" [QuestNotOffered RatHunt] (take 1 (step (TakeQuest RatHunt) ({ questsDone := [RatHunt] } tavern)).notes)
+  , check "three at a time" [QuestsFull]
+      (take 1 (step (TakeQuest TrollHunt) (foldl (\g, q => step (TakeQuest q) g) tavern [RatHunt, BoneHunt, LostCloak])).notes)
+  , check "a won battle counts the monsters slain" True
+      (all (\s => let g = huntOf GiantRat 2 RatHunt 0 s in isMode g /= "Exploring" || (g.quests == [(RatHunt, 2)] && elem (QuestProgress RatHunt 2) g.notes)) seeds
+       && any (\s => isMode (huntOf GiantRat 2 RatHunt 0 s) == "Exploring") seeds)
+  , check "up to the goal" True
+      (all (\s => let g = huntOf GiantRat 2 RatHunt 9 s in isMode g /= "Exploring" || g.quests == [(RatHunt, 10)]) seeds)
+  , check "other monsters do not count" True
+      (all (\s => (huntOf Slime 2 RatHunt 0 s).quests == [(RatHunt, 0)]) seeds)
+  , check "reaching B5 counts" (Just 1)
+      (lookup DeepDescent (step Interact ({ quests := [(DeepDescent, 0)] } (onFloor labyrinthB4 (MkPos 1 7) North))).quests)
+  , check "a quest done pays at the tavern" (100, [(BoneHunt, 3)], [RatHunt], Just 60, True)
+      (let g = step ReportQuests ({ quests := [(RatHunt, 10), (BoneHunt, 3)], gold := 0 } tavern)
+       in (g.gold, g.quests, g.questsDone, map (.xp) (memberAt 0 g.party), elem (QuestDone RatHunt 100 60) g.notes))
+  , check "the cloak is handed over" (250, [Potion], [LostCloak])
+      (let g = step ReportQuests ({ quests := [(LostCloak, 0)], gold := 0, inventory := [Gear Cloak, Potion] } tavern)
+       in (g.gold, g.inventory, g.questsDone))
+  , check "nothing to report" [NoQuestDone] (take 1 (step ReportQuests ({ quests := [(RatHunt, 3)] } tavern)).notes)
+  , check "quests are saved" (Just ([(RatHunt, 4), (DeepDescent, 0)], [BoneHunt]))
+      (map (\g => (g.quests, g.questsDone)) (loadText dun (saveText ({ quests := [(RatHunt, 4), (DeepDescent, 0)], questsDone := [BoneHunt] } start))))
+  , check "a save of version 6 has none" (Just ([], []))
+      (map (\g => (g.quests, g.questsDone))
+           (loadText dun (unlines ("lambda-crawl save 6" :: filter (\l => not (isPrefixOf "quests " l || isPrefixOf "done " l))
+                                                             (drop 1 (lines (saveText ({ quests := [(RatHunt, 4)] } start))))))))
+  , check "the tavern menu has the board and the report"
+      [(Nothing, QuestBoard), (Just (Core ReportQuests), TavernMenu), (Just (Core (TakeQuest BoneHunt)), QuestBoard)]
+      [pick tavern TavernMenu 3, pick tavern TavernMenu 4, pick tavern QuestBoard 1]
+  , check "back from the board and the log" (TavernMenu, CampMenu) (back tavern QuestBoard, back start QuestLog)
+  , check "progress is told" "ネズミ退治 3/10" ((catalog Japanese).noteText (QuestProgress RatHunt 3))
+  ]
+
 campTests : List Result
 campTests =
   [ check "a night out: all SP back and a tenth of the HP" (Just (6, 2), [Camped 2])
@@ -1256,7 +1315,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

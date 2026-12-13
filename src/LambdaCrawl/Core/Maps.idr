@@ -331,4 +331,8 @@ dungeon = do
           , [Skeleton, Zombie, Ogre]
           , []
           , [Skeleton, Ogre, Wraith, Troll, Salamander]
-          , [Wraith, Troll, Salamander, DarkMage] ])
+          , [Wraith, Troll, Salamander, DarkMage] ]
+          [ ((townMap, MkPos 1 3), Elder), ((townMap, MkPos 9 3), Guard)
+          , ((townMap, MkPos 3 2), Traveler), ((townMap, MkPos 3 4), Scholar) ]
+          [ ((0, MkPos 2 8), 0), ((1, MkPos 0 6), 1), ((2, MkPos 5 0), 2)
+          , ((labyrinthB4, MkPos 3 7), 3), ((labyrinthB5, MkPos 6 4), 4), ((5, MkPos 2 1), 5) ])

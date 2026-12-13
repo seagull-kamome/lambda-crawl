@@ -3,6 +3,7 @@ module LambdaCrawl.App.Label
 
 import LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Race
+import LambdaCrawl.Core.Quest
 
 %default total
 
@@ -36,6 +37,18 @@ data Label
   | LeaveEntry
   | ClassTitle
   | RaceTitle
+  | QuestBoardEntry
+  | ReportEntry
+  | QuestBoardTitle Nat   -- quests taken
+  | QuestLogTitle
+  | CampQuests
+  | NoQuests
+  | QuestName Quest
+  | QuestGoalText Quest
+  | QuestPayText Nat Nat  -- gold, experience
+  | TakenMark
+  | DoneMark
+  | EpilogueLine Nat      -- the ending, a line of the map panel at a time
   | RaceName Race
   | StatsTitle Race Int   -- the race, the bonus points left
   | AbilityName Nat       -- in screen order

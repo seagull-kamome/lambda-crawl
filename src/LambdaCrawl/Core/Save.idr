@@ -20,7 +20,7 @@ import LambdaCrawl.Core.Rng
 
 export
 header : String
-header = "lambda-crawl save 6"
+header = "lambda-crawl save 7"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -86,6 +86,15 @@ parseBits64 : String -> Maybe Bits64
 parseBits64 s =
   parsePositive {a = Integer} s >>= \n =>
     if n >= 0 && n < 18446744073709551616 then Just (cast n) else Nothing
+
+parseQuest : String -> Maybe Quest
+parseQuest s = find (\q => show q == s) allQuests
+
+parseTaken : String -> Maybe (Quest, Nat)
+parseTaken s =
+  case forget (split (== ':') s) of
+    [q, n] => [| MkPair (parseQuest q) (parseNat n) |]
+    _ => Nothing
 
 cellCode : (Nat, Pos) -> String
 cellCode (f, p) = show f ++ "," ++ show p.x ++ "," ++ show p.y
@@ -153,6 +162,8 @@ saveText g = unlines $
   , "visited " ++ unwords (map cellCode g.visited)
   , "known " ++ unwords (map cellCode g.known)
   , "items " ++ unwords (map itemCode g.inventory)
+  , "quests " ++ unwords (map (\(q, n) => show q ++ ":" ++ show n) g.quests)
+  , "done " ++ unwords (map show g.questsDone)
   ] ++ map (("member " ++) . memberCode) g.party
   ++ map (("reserve " ++) . memberCode) g.roster
   ++ concatMap levelLines (numbered g.floors)
@@ -192,10 +203,10 @@ loadText : Dungeon -> String -> Maybe Game
 loadText d text = do
   (h :: rest) <- Just (lines text)
     | [] => Nothing
-  -- Version 5 has no races or abilities; version 4 also counts no days;
+  -- Version 6 has no quests; version 5 also has no races or abilities; version 4 also counts no days;
   -- version 3 also has nobody waiting at the tavern; version 2 also has
   -- no poison or paralysis.
-  if not (elem h [header, "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
+  if not (elem h [header, "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
   let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
@@ -215,6 +226,8 @@ loadText d text = do
   known <- field "known" >>= traverse parseCell . words
   items <- field "items" >>= traverse parseItem . words
   day <- maybe (Just 1) parseNat (field "day")
+  quests <- maybe (Just []) (traverse parseTaken . words) (field "quests")
+  done <- maybe (Just []) (traverse parseQuest . words) (field "done")
   party <- traverse parseMember ps.members
   roster <- traverse parseMember ps.reserves
   if null party then Nothing else Just ()
@@ -224,7 +237,7 @@ loadText d text = do
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
-  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 0)
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done 0)
   where
     ||| The world never changes in play, so it always comes from the
     ||| definition: its walls must match its terrain.

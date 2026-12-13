@@ -5,6 +5,7 @@ module LambdaCrawl.Core.Note
 
 import LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Monster
+import LambdaCrawl.Core.Quest
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Spell
@@ -84,6 +85,17 @@ data Note
   | Resisted String                  -- luck turns poison or paralysis aside
   | Dodged String                    -- luck turns a trap aside
   | NotQualified Class               -- the abilities do not allow the class
+  | Story Nat                        -- a line of the opening
+  | QuestTaken Quest
+  | QuestNotOffered Quest            -- taken already, or done
+  | QuestsFull
+  | QuestProgress Quest Nat          -- how far it has gone
+  | QuestDone Quest Nat Nat          -- reported: gold, and experience each
+  | NoQuestDone
+  | AtPerson Person                  -- someone stands here
+  | Talk Person Nat                  -- what they say, by how far the story has gone
+  | WritingHere
+  | Inscription Nat
   | UsedPotion String Int
   | NoPotion
   | NoNeed
@@ -169,6 +181,17 @@ Show Note where
   show (Resisted a) = "Resisted " ++ a
   show (Dodged a) = "Dodged " ++ a
   show (NotQualified c) = "NotQualified " ++ show c
+  show (Story n) = "Story " ++ show n
+  show (QuestTaken q) = "QuestTaken " ++ show q
+  show (QuestNotOffered q) = "QuestNotOffered " ++ show q
+  show QuestsFull = "QuestsFull"
+  show (QuestProgress q n) = "QuestProgress " ++ show q ++ " " ++ show n
+  show (QuestDone q g x) = "QuestDone " ++ show q ++ " " ++ show g ++ " " ++ show x
+  show NoQuestDone = "NoQuestDone"
+  show (AtPerson p) = "AtPerson " ++ show p
+  show (Talk p n) = "Talk " ++ show p ++ " " ++ show n
+  show WritingHere = "WritingHere"
+  show (Inscription n) = "Inscription " ++ show n
   show (UsedPotion a d) = "UsedPotion " ++ a ++ " " ++ show d
   show NoPotion = "NoPotion"
   show NoNeed = "NoNeed"

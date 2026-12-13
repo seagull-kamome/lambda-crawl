@@ -111,6 +111,25 @@ Show Facility where
   show Chapel = "Chapel"
   show Tavern = "Tavern"
 
+||| The people of the town, who talk when spoken to.
+public export
+data Person = Elder | Guard | Traveler | Scholar
+
+public export
+Eq Person where
+  Elder == Elder = True
+  Guard == Guard = True
+  Traveler == Traveler = True
+  Scholar == Scholar = True
+  _ == _ = False
+
+public export
+Show Person where
+  show Elder = "Elder"
+  show Guard = "Guard"
+  show Traveler = "Traveler"
+  show Scholar = "Scholar"
+
 ||| Maps are numbered by their position in `floors`; `places` and
 ||| `monsters` go with them.
 public export
@@ -131,6 +150,10 @@ record Dungeon where
   places : List Place
   ||| The monsters that roam each map.
   monsters : List (List MonsterKind)
+  ||| Who stands where.
+  people : List ((Nat, Pos), Person)
+  ||| The words carved on the walls, by number, and where.
+  writings : List ((Nat, Pos), Nat)
 
 export
 chestAt : Dungeon -> Nat -> Pos -> Maybe ChestSpec
@@ -149,6 +172,16 @@ linkFrom d f p = lookup (f, p) d.links
 export
 facilityAt : Dungeon -> Nat -> Pos -> Maybe Facility
 facilityAt d f p = lookup (f, p) d.facilities
+
+||| Who stands on this cell.
+export
+personAt : Dungeon -> Nat -> Pos -> Maybe Person
+personAt d f p = lookup (f, p) d.people
+
+||| The words carved at this cell.
+export
+writingAt : Dungeon -> Nat -> Pos -> Maybe Nat
+writingAt d f p = lookup (f, p) d.writings
 
 export
 placeOf : Dungeon -> Nat -> Place

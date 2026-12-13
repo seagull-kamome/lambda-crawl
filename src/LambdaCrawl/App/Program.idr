@@ -207,7 +207,10 @@ parameters (t : Catalog) (cm : ColorMode)
   topPanel : Model -> Node Msg
   topPanel m =
     case inBattle m.game of
-      Nothing => box [width (Cells (cast mapCols)), height (Cells (cast mapRows))] [canvas m.automap]
+      Nothing => case m.game.mode of
+        Triumph => column [width (Cells (cast mapCols)), height (Cells (cast mapRows))]
+                     (map (\n => text (t.label (EpilogueLine n))) [0 .. 10])
+        _ => box [width (Cells (cast mapCols)), height (Cells (cast mapRows))] [canvas m.automap]
       Just b =>
         column [height (Cells (cast mapRows))]
           (styled (withAttr Bold plain) (t.roundTitle b.round)
@@ -317,7 +320,25 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g CampMenu =
     ( t.label (CampTitle g.day)
     , [ entry 0 True (t.label CampItems), entry 1 True (t.label CampSpells), entry 2 True (t.label CampMembers)
-      , entry 3 True (t.label CampSleep), entry 4 True (t.label CampBreak) ] )
+      , entry 3 True (t.label CampQuests), entry 4 True (t.label CampSleep), entry 5 True (t.label CampBreak) ] )
+  menuLines g QuestLog =
+    ( t.label QuestLogTitle
+    , (case g.quests of
+         [] => [styled dim (t.label NoQuests)]
+         qs => concatMap (\(q, _) =>
+                 [ text (t.label (QuestName q) ++ "  " ++ show (questProgress g q) ++ "/" ++ show (questGoal q))
+                 , styled dim ("  " ++ t.label (QuestGoalText q)) ]) qs)
+      ++ map (\q => styled dim (t.label (QuestName q) ++ t.label DoneMark)) g.questsDone )
+  menuLines g QuestBoard =
+    ( t.label (QuestBoardTitle (length g.quests))
+    , concatMap (\(n, q) =>
+        let taken = isJust (lookup q g.quests)
+            done = elem q g.questsDone
+            mark = if done then t.label DoneMark else if taken then t.label TakenMark else ""
+            (gold, xp) = questPay q
+        in [ entry n (not taken && not done) (t.label (QuestName q) ++ mark)
+           , styled dim ("   " ++ t.label (QuestGoalText q) ++ "  " ++ t.label (QuestPayText gold xp)) ])
+        (numbered allQuests) )
   menuLines g (GearPick i w) =
     case memberAt i g.party of
       Nothing => ("", [])
@@ -327,7 +348,8 @@ parameters (t : Catalog) (cm : ColorMode)
                     ks => map (\(n, k) => entry n (alive c && canUse c.cls k) (t.gearName k)) (numbered ks) )
   menuLines g TavernMenu =
     ( t.label (TavernTitle (length g.party) (length g.roster))
-    , [entry 0 True (t.label RecruitEntry), entry 1 True (t.label JoinEntry), entry 2 True (t.label LeaveEntry)] )
+    , [ entry 0 True (t.label RecruitEntry), entry 1 True (t.label JoinEntry), entry 2 True (t.label LeaveEntry)
+      , entry 3 True (t.label QuestBoardEntry), entry 4 True (t.label ReportEntry) ] )
   menuLines g RaceMenu =
     ( t.label RaceTitle
     , map (\(n, r) => entry n True (padTo 10 (t.label (RaceName r)) ++ t.label (AbilitiesLine (raceBase r)))) (numbered allRaces) )
