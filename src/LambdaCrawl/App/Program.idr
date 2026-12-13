@@ -133,7 +133,7 @@ camping g = case g.mode of
   Exploring => True
   _ => False
 
-parameters (t : Catalog, cm : ColorMode)
+parameters (t : Catalog) (cm : ColorMode)
   ||| The newest `n` notes, oldest first, padded with blank lines so the
   ||| layout does not jump.
   logLines : Nat -> List Note -> List String
