@@ -62,21 +62,42 @@ Show Site where
   show Labyrinth = "Labyrinth"
   show Temple = "Temple"
 
-||| Where a map is: the outside world, or a floor of a dungeon (0 = the
-||| first floor below ground).
+||| Where a map is: the outside world, the town, or a floor of a dungeon
+||| (0 = the first floor below ground).
 public export
-data Place = Overworld | Depth Site Nat
+data Place = Overworld | Town | Depth Site Nat
 
 public export
 Eq Place where
   Overworld == Overworld = True
+  Town == Town = True
   Depth s n == Depth t m = s == t && n == m
   _ == _ = False
 
 public export
 Show Place where
   show Overworld = "Overworld"
+  show Town = "Town"
   show (Depth s n) = "Depth " ++ show s ++ " " ++ show n
+
+||| The buildings of the town, entered from the cell at their door.
+public export
+data Facility = Inn | Shop | Chapel | Tavern
+
+public export
+Eq Facility where
+  Inn == Inn = True
+  Shop == Shop = True
+  Chapel == Chapel = True
+  Tavern == Tavern = True
+  _ == _ = False
+
+public export
+Show Facility where
+  show Inn = "Inn"
+  show Shop = "Shop"
+  show Chapel = "Chapel"
+  show Tavern = "Tavern"
 
 ||| Maps are numbered by their position in `floors`; `places` and
 ||| `monsters` go with them.
@@ -88,8 +109,10 @@ record Dungeon where
   chests : List (Nat, Pos, ChestSpec)
   ||| The map, cell and facing a new game starts at.
   start : (Nat, Pos, Dir)
-  ||| Where the party rests, revives the dead and shops.
+  ||| The cell inside the town gate, where the return spell leads.
   town : (Nat, Pos)
+  ||| The door of each facility of the town.
+  facilities : List ((Nat, Pos), Facility)
   ||| Stairs and entrances: stepping on the first cell and pressing Enter
   ||| leads to the second.  Each way is listed.
   links : List ((Nat, Pos), (Nat, Pos))
@@ -109,6 +132,11 @@ chestAt d f p = go d.chests
 export
 linkFrom : Dungeon -> Nat -> Pos -> Maybe (Nat, Pos)
 linkFrom d f p = lookup (f, p) d.links
+
+||| The facility whose door is on this cell.
+export
+facilityAt : Dungeon -> Nat -> Pos -> Maybe Facility
+facilityAt d f p = lookup (f, p) d.facilities
 
 export
 placeOf : Dungeon -> Nat -> Place

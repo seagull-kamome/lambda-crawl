@@ -167,12 +167,27 @@ temple2 =
   , "+-+-+-+-+-+-+"
   ]
 
+||| The town: four streets of cobbles between the buildings.  Each door
+||| is a nook in a wall; `E` is the gate out to the world.
+export
+townRows : List String
+townRows =
+  [ "BBBBBBBBBBB"
+  , "BBiBBBBBsBB"
+  , "B_________B"
+  , "B_BBB_BBB_B"
+  , "B_________B"
+  , "BBtBBEBBpBB"
+  , "BBBBBBBBBBB"
+  ]
+
 ||| The numbers of the maps.
 public export
-labyrinthB1, worldMap, templeB1 : Nat
+labyrinthB1, worldMap, templeB1, townMap : Nat
 labyrinthB1 = 0
 worldMap = 3
 templeB1 = 4
+townMap = 6
 
 export
 templeChests : List (Nat, Pos, ChestSpec)
@@ -202,6 +217,12 @@ worldCell c = case cellsOf c world of
   [p] => Right p
   _ => Left ("world: needs exactly one " ++ pack [c])
 
+||| The one cell of `c` in the town.
+townCell : Char -> Either String Pos
+townCell c = case cellsOf c townRows of
+  [p] => Right p
+  _ => Left ("town: needs exactly one " ++ pack [c])
+
 ||| The one up stair of a floor.
 upStair : String -> Level -> Either String Pos
 upStair name lv = case findAll UpStairs lv of
@@ -217,19 +238,28 @@ dungeon = do
   w <- parseWorld "world" world
   t1 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "T1" temple1)
   t2 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "T2" temple2)
-  town <- worldCell 'H'
+  tw <- parseWorld "town" townRows
+  townGate <- worldCell 'H'
+  gate <- townCell 'E'
+  inn <- townCell 'i'
+  shop <- townCell 's'
+  chapel <- townCell 't'
+  tavern <- townCell 'p'
   gate1 <- worldCell '1'
   gate2 <- worldCell '2'
   in1 <- upStair "B1" f1
   in2 <- upStair "T1" t1
-  let floors = [f1, f2, f3, w, t1, t2]
+  let floors = [f1, f2, f3, w, t1, t2, tw]
       links = both (worldMap, gate1) (labyrinthB1, in1) ++ both (worldMap, gate2) (templeB1, in2)
+              ++ both (worldMap, townGate) (townMap, gate)
               ++ stairs floors 0 ++ stairs floors 1 ++ stairs floors 4
-  pure (MkDungeon floors (chestTable ++ templeChests) (worldMap, town, North) (worldMap, town) links
-          [Depth Labyrinth 0, Depth Labyrinth 1, Depth Labyrinth 2, Overworld, Depth Temple 0, Depth Temple 1]
+      doors = [((townMap, inn), Inn), ((townMap, shop), Shop), ((townMap, chapel), Chapel), ((townMap, tavern), Tavern)]
+  pure (MkDungeon floors (chestTable ++ templeChests) (townMap, gate, North) (townMap, gate) doors links
+          [Depth Labyrinth 0, Depth Labyrinth 1, Depth Labyrinth 2, Overworld, Depth Temple 0, Depth Temple 1, Town]
           [ [Slime, GiantRat, Kobold, Skeleton]
           , [Kobold, Skeleton, Bat, Zombie]
           , [Skeleton, Bat, Zombie, Ogre]
           , [Slime, GiantRat, Bat, Kobold]
           , [Kobold, Skeleton, Bat, Zombie]
-          , [Skeleton, Zombie, Ogre] ])
+          , [Skeleton, Zombie, Ogre]
+          , [] ])

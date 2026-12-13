@@ -7,7 +7,7 @@ module LambdaCrawl.Core.Terrain
 
 ||| Ground that can be walked on.
 public export
-data Ground = StoneFloor | SandstoneFloor | Meadow | ForestPath | Boardwalk | Sand
+data Ground = StoneFloor | SandstoneFloor | Meadow | ForestPath | Boardwalk | Sand | Cobble
 
 public export
 Eq Ground where
@@ -17,6 +17,7 @@ Eq Ground where
   ForestPath == ForestPath = True
   Boardwalk == Boardwalk = True
   Sand == Sand = True
+  Cobble == Cobble = True
   _ == _ = False
 
 public export
@@ -27,10 +28,11 @@ Show Ground where
   show ForestPath = "ForestPath"
   show Boardwalk = "Boardwalk"
   show Sand = "Sand"
+  show Cobble = "Cobble"
 
 ||| What stops the party; drawn as a wall.
 public export
-data Barrier = StoneWall | SandstoneWall | Hedge | Trees | DeepWater | Dune | Mountain
+data Barrier = StoneWall | SandstoneWall | Hedge | Trees | DeepWater | Dune | Mountain | Building
 
 public export
 Eq Barrier where
@@ -41,6 +43,7 @@ Eq Barrier where
   DeepWater == DeepWater = True
   Dune == Dune = True
   Mountain == Mountain = True
+  Building == Building = True
   _ == _ = False
 
 public export
@@ -52,6 +55,7 @@ Show Barrier where
   show DeepWater = "DeepWater"
   show Dune = "Dune"
   show Mountain = "Mountain"
+  show Building = "Building"
 
 ||| A barrier that only rises to the horizon: the sky shows above it.
 export

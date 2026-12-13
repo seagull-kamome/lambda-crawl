@@ -27,6 +27,7 @@ record Catalog where
   gearName : GearKind -> String
   itemName : Item -> String
   placeName : Place -> String
+  facilityName : Facility -> String
   className : Class -> String
   spellName : Spell -> String
   orderName : Order -> String
@@ -78,6 +79,7 @@ en = MkCatalog
   En.gearName
   En.itemName
   En.placeName
+  En.facilityName
   En.className
   En.spellName
   En.orderName
@@ -128,6 +130,7 @@ ja = MkCatalog
   Ja.gearName
   Ja.itemName
   Ja.placeName
+  Ja.facilityName
   Ja.className
   Ja.spellName
   Ja.orderName

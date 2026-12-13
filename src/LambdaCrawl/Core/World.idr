@@ -7,6 +7,12 @@
 |||                     M  mountain
 |||     H  the town, 1 and 2 the dungeon entrances (meadow underfoot)
 |||
+||| and the town, of the same characters:
+|||
+|||     _  cobbles      B  a building
+|||     i s t p  the doors of the inn, shop, temple and tavern, and
+|||     E  the gate out (cobbles underfoot)
+|||
 ||| It is turned into the edge grid of `Core.Level`: every edge next to a
 ||| blocked cell or the end of the world is a wall, so moving and the
 ||| first-person view work as indoors.  The terrain is kept as the level's
@@ -32,6 +38,13 @@ cellOf 'M' = Just (Block Mountain)
 cellOf 'H' = Just (Walk Meadow)
 cellOf '1' = Just (Walk Meadow)
 cellOf '2' = Just (Walk Meadow)
+cellOf '_' = Just (Walk Cobble)
+cellOf 'B' = Just (Block Building)
+cellOf 'i' = Just (Walk Cobble)
+cellOf 's' = Just (Walk Cobble)
+cellOf 't' = Just (Walk Cobble)
+cellOf 'p' = Just (Walk Cobble)
+cellOf 'E' = Just (Walk Cobble)
 cellOf _ = Nothing
 
 blocked : List (List Cell) -> Int -> Int -> Bool

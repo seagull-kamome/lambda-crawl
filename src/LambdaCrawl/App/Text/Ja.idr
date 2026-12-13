@@ -47,8 +47,16 @@ siteName Labyrinth = "古の迷宮"
 siteName Temple = "砂の神殿"
 
 export
+facilityName : Facility -> String
+facilityName Inn = "宿屋"
+facilityName Shop = "商店"
+facilityName Chapel = "寺院"
+facilityName Tavern = "酒場"
+
+export
 placeName : Place -> String
 placeName Overworld = "地上"
+placeName Town = "町"
 placeName (Depth s n) = siteName s ++ " 地下" ++ show (S n) ++ "階"
 
 export
@@ -120,6 +128,7 @@ noteText (FoundItem i) = itemName i ++ "を手に入れた！"
 noteText NothingHere = "何もない。"
 noteText (Entered Overworld) = "地上に出た。"
 noteText (Entered p) = placeName p ++ "に入った。"
+noteText (AtDoor f) = facilityName f ++ "の入口だ。Enter で入る。"
 noteText InTown = "町だ。r で休み、b で店に入れる。"
 noteText (UsedPotion a d) = "回復薬で" ++ a ++ "が " ++ show d ++ " 回復"
 noteText NoPotion = "回復薬がない。"

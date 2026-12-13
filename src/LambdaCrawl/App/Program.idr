@@ -347,6 +347,13 @@ defeatKey : Input -> Maybe Command
 defeatKey (Press (KChar 'n') _) = Just Restart
 defeatKey _ = Nothing
 
+||| Enter at a facility's door.
+facilityMsg : Facility -> Maybe Msg
+facilityMsg Shop = Just (Open ShopMenu)
+facilityMsg Inn = Just (Act Rest)
+facilityMsg Chapel = Just (Act Rest)
+facilityMsg Tavern = Just (Act Interact)
+
 keyMsg : Model -> Input -> Maybe Msg
 keyMsg m i =
   if isCtrlC i then Just Exit else
@@ -354,7 +361,10 @@ keyMsg m i =
   case i of
     Press KEscape _ => Just Exit
     _ => case m.game.mode of
-           Exploring => maybe (map Act (exploreKey i)) (Just . Open) (exploreMenu i)
+           Exploring =>
+             case (i, facilityHere m.game) of
+               (Press KEnter _, Just f) => facilityMsg f
+               _ => maybe (map Act (exploreKey i)) (Just . Open) (exploreMenu i)
            Fighting b =>
              case (i, chooser m.game.party b) of
                (Press (KChar 'c') _, Just who) => Just (Open (SpellMenu who))

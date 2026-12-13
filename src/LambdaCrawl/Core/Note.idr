@@ -52,6 +52,7 @@ data Note
   | NothingHere
   | Entered Place                    -- by stairs or an entrance
   | InTown
+  | AtDoor Facility                  -- stepped up to a door in the town
   | UsedPotion String Int
   | NoPotion
   | NoNeed
@@ -107,6 +108,7 @@ Show Note where
   show NothingHere = "NothingHere"
   show (Entered p) = "Entered " ++ show p
   show InTown = "InTown"
+  show (AtDoor f) = "AtDoor " ++ show f
   show (UsedPotion a d) = "UsedPotion " ++ a ++ " " ++ show d
   show NoPotion = "NoPotion"
   show NoNeed = "NoNeed"

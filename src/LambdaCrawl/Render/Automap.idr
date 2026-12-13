@@ -76,6 +76,14 @@ barrierGlyph Dune = 'A'
 barrierGlyph Hedge = 'h'
 barrierGlyph StoneWall = '#'
 barrierGlyph SandstoneWall = '#'
+barrierGlyph Building = 'B'
+
+||| A facility's door: its initial.
+facilityGlyph : Facility -> Char
+facilityGlyph Inn = 'I'
+facilityGlyph Shop = 'S'
+facilityGlyph Chapel = 'T'
+facilityGlyph Tavern = 'P'
 
 groundGlyph : Ground -> Char
 groundGlyph Meadow = '"'
@@ -116,9 +124,10 @@ outdoorCell g p i j =
        Nothing => []
        Just (Block b) => two (barrierGlyph b) MapWall
        Just (Walk ground) =>
-         let base = if (g.floor, p) == g.dungeon.town then two 'H' MapFeature
-                    else if isJust (linkFrom g.dungeon g.floor p) then two '*' MapFeature
-                    else two (groundGlyph ground) MapFloor
+         let base = case (facilityAt g.dungeon g.floor p, linkFrom g.dungeon g.floor p) of
+                      (Just f, _) => two (facilityGlyph f) MapFeature
+                      (_, Just (to, _)) => two (if placeOf g.dungeon to == Town then 'H' else '*') MapFeature
+                      _ => two (groundGlyph ground) MapFloor
          in if p == g.pos then base ++ [(x + 1, j, arrow g.facing, MapPlayer)] else base
 
 outdoorMap : Game -> List MapCell

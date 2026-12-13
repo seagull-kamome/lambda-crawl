@@ -52,7 +52,7 @@ level = case parseLevel "floor1" floor1 of
 dun : Dungeon
 dun = case dungeon of
         Right d => d
-        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] []
+        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] []
 
 ||| The Japanese names, so the notes in the tests do not depend on a catalogue.
 names : List String
@@ -66,6 +66,12 @@ start = { encounterRate := 0, floor := 0, pos := MkPos 0 8, facing := North, vis
 ||| On the town's cell.
 town : Game
 town = { floor := fst dun.town, pos := snd dun.town, visited := [dun.town] } start
+
+||| On the world map, at the gate of the town.
+townGate : Game
+townGate =
+  let p = maybe (MkPos 0 0) id (head' (cellsOf 'H' world))
+  in { floor := worldMap, pos := p, visited := [(worldMap, p)] } start
 
 run : List Command -> Game -> Game
 run cs g = foldl (flip step) g cs
@@ -134,7 +140,12 @@ viewTests =
           (map (\(x, y, c, _) => (x, y, c)) (filter isPlayer (automap town)))
   , check "outdoors a cell next to the party is drawn whole, two columns wide"
           [(13, 4, '"'), (14, 4, '"')]
-          (map (\(x, y, c, _) => (x, y, c)) (filter (\(_, y, _, _) => y == 4) (automap town)))
+          (map (\(x, y, c, _) => (x, y, c)) (filter (\(_, y, _, _) => y == 4) (automap townGate)))
+  , check "the town gate is marked on the world map" [(13, 5, 'H'), (14, 5, 'H')]
+          (map (\(x, y, c, _) => (x, y, c)) (filter (\(_, _, c, _) => c == 'H') (automap townGate)))
+  , check "the doors of the town are marked" ['I', 'S', 'T', 'P']
+          (map (\(_, _, c, _) => c) (filter (\(x, _, c, _) => elem c (unpack "ISTP") && mod x 2 == 1)
+            (automap ({ visited := map (\p => (townMap, p)) (concatMap (\c => cellsOf c townRows) (unpack "istp")) } town))))
   ]
 
 ||| Cells reachable from `p` through edges that are not walls.
@@ -302,8 +313,8 @@ battleTests =
       (case (step Forward ({ encounterRate := 1 } start)).notes of
          (Encounter gs :: _) => not (null gs) && all (\(_, n) => n > 0) gs
          _ => False)
-  , check "no encounter on the town" False
-      (isFighting (step Backward ({ encounterRate := 1, pos := MkPos 4 8, facing := North } town)))
+  , check "no encounter in the town" False
+      (isFighting (step Forward ({ encounterRate := 1 } town)))
   , check "moving is ignored in battle" (MkPos 0 8)
       (step Forward (fighting (MkBattle [MkGroup Slime [5] []] [] 1 []) start)).pos
   , check "back row cannot fight" [Fight 0, Fight 0, Fight 0]
@@ -378,7 +389,7 @@ sameSet xs ys = all (\x => elem x ys) xs && all (\y => elem y xs) ys && length x
 dungeonTests : List Result
 dungeonTests =
   [ check "the dungeon parses" True (isRight dungeon)
-  , check "six maps: the labyrinth, the world, the temple" 6 (length dun.floors)
+  , check "seven maps: the labyrinth, the world, the temple, the town" 7 (length dun.floors)
   , check "every floor is fully reachable" [True, True, True]
       (map (\f => let lv = floorAt f
                       from = maybe (MkPos 0 0) id (head' (findAll UpStairs lv))
@@ -421,11 +432,19 @@ linkTests =
       (map (\f => length (filter (\((g, _), (h, _)) => g == worldMap && h == f) dun.links)) [labyrinthB1, templeB1])
   , check "every chest can be reached from the town" True
       (all (\(f, p, _) => elem (f, p) everywhere) dun.chests)
-  , check "every map can be reached from the town" [0, 1, 2, 3, 4, 5]
+  , check "every map can be reached from the town" [0, 1, 2, 3, 4, 5, 6]
       (sort (nub (map fst everywhere)))
-  , check "the town is a walkable cell of the world" (worldMap, Meadow)
-      (fst dun.town, groundAt (floorAt worldMap) (snd dun.town))
-  , check "a new game starts in the town" (worldMap, snd dun.town) (let g = newGame dun names 1 in (g.floor, g.pos))
+  , check "the town is paved and has no monsters" (townMap, Cobble, Town, [])
+      (fst dun.town, groundAt (floorAt townMap) (snd dun.town), placeOf dun townMap, monstersOn dun townMap)
+  , check "a new game starts in the town" dun.town (let g = newGame dun names 1 in (g.floor, g.pos))
+  , check "stepping up to a door says so" [AtDoor Shop]
+      (take 1 (step Forward ({ pos := MkPos 8 2, facing := North } town)).notes)
+  , check "the door is named" "商店の入口だ。Enter で入る。" ((catalog Japanese).noteText (AtDoor Shop))
+  , check "the town has its four doors" [Just Inn, Just Shop, Just Chapel, Just Tavern]
+      (map (\c => map (facilityAt dun townMap) (head' (cellsOf c townRows)) >>= id) (unpack "istp"))
+  , check "every door of the town is reached from the gate" True
+      (all (\((f, p), _) => elem (f, p) everywhere) dun.facilities)
+  , check "the new terrain compares equal to itself" (True, True) (Cobble == Cobble, Building == Building)
   , check "the temple meets temple monsters" [Skeleton, Zombie, Ogre] (monstersOn dun (S templeB1))
   , check "the places are named" [Depth Labyrinth 0, Overworld, Depth Temple 1]
       (map (placeOf dun) [0, worldMap, S templeB1])
@@ -499,8 +518,12 @@ exploreTests =
   , check "no gold, no raising" (0, True)
       (let g = step Rest ({ gold := 10, party $= kill 0 } town)
        in (maybe 1 (.hp) (memberAt 0 g.party), elem (CannotAfford "アルド" 50) g.notes))
-  , check "bringing the orb to the town wins" "Triumph"
-      (isMode (step Forward ({ inventory := [Orb], pos := MkPos 4 8, facing := South } town)))
+  , check "bringing the orb into the town wins" "Triumph"
+      (isMode (step Interact ({ inventory := [Orb] } townGate)))
+  , check "the world gate leads into the town" (townMap, snd dun.town, False)
+      (let g = step Interact townGate in (g.floor, g.pos, isMode g == "Triumph"))
+  , check "the town gate leads back out" (worldMap, townGate.pos)
+      (let g = step Interact town in (g.floor, g.pos))
   , check "restart keeps the generator and the encounter rate" True
       (let g0 = { encounterRate := 7, mode := Defeated, rng := fromSeed 99 } start
            g = step Restart g0
@@ -800,7 +823,9 @@ saveTests =
   , check "an empty save is refused" True (isNothing (loadText dun ""))
   , check "another version is refused" True (isNothing (loadText dun (edited (\ls => "lambda-crawl save 1" :: drop 1 ls))))
   , check "a map of another size is refused" True
-      (isNothing (loadText dun (edited (\ls => take (length ls `minus` 1) ls))))
+      (isNothing (loadText dun (edited (\ls => let (a, b) = break (isPrefixOf "row ") ls in a ++ drop 1 b))))
+  , check "a save from before the town was built still loads" (Just (saveText rich))
+      (map saveText (loadText dun (edited (takeWhile (/= "map 6")))))
   , check "a position off the map is refused" True
       (isNothing (loadText dun (edited (map (\l => if l == "pos 2 3" then "pos 99 3" else l)))))
   , check "a broken member is refused" True

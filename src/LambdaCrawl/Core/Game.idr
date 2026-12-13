@@ -112,10 +112,15 @@ newGame d names seed =
   let (f, p, dir) = d.start
   in MkGame d d.floors f p dir 0 [(f, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12
 
-||| On the town's cell, where the party rests and shops.
+||| Anywhere in the town, where no monster roams.
 export
 atTown : Game -> Bool
-atTown g = (g.floor, g.pos) == g.dungeon.town
+atTown g = placeOf g.dungeon g.floor == Town
+
+||| The facility whose door the party stands at.
+export
+facilityHere : Game -> Maybe Facility
+facilityHere g = facilityAt g.dungeon g.floor g.pos
 
 export
 inBattle : Game -> Maybe Battle
@@ -126,6 +131,10 @@ inBattle g = case g.mode of
 export
 has : Item -> Game -> Bool
 has i g = elem i g.inventory
+
+||| Coming into the town with the orb wins.
+homecoming : Game -> Game
+homecoming g = if atTown g && has Orb g then addNotes [Triumphed] ({ mode := Triumph } g) else g
 
 removeOne : Item -> List Item -> List Item
 removeOne _ [] = []
@@ -186,15 +195,18 @@ maybeEncounter g =
          (b, g7) = startBattle (first :: extra) g6
      in addNotes [Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)] ({ rng := g7, mode := Fighting b } g)
 
-||| What happens on arriving at a cell: the win, a trap, then perhaps a
-||| battle.
+||| What happens on arriving at a cell: the win, a door of the town, a
+||| trap, then perhaps a battle.
 arrive : Game -> Game
 arrive g =
-  if atTown g && has Orb g then addNotes [Triumphed] ({ mode := Triumph } g) else
-  let g' = if featureAt (currentLevel g) g.pos == Trap then springTrap g else g
-  in case g'.mode of
-       Exploring => maybeEncounter g'
-       _ => g'
+  if atTown g && has Orb g then homecoming g else
+  case facilityHere g of
+    Just f => addNotes [AtDoor f] g
+    Nothing =>
+      let g' = if featureAt (currentLevel g) g.pos == Trap then springTrap g else g
+      in case g'.mode of
+           Exploring => maybeEncounter g'
+           _ => g'
 
 ||| Through a locked edge only with the key, which opens it for good.
 passEdge : Dir -> Game -> Maybe (Game, List Note)
@@ -313,7 +325,7 @@ openChest g =
 ||| Take the stairs or the entrance on this cell, keeping the facing.
 travel : (Nat, Pos) -> Game -> Game
 travel (f, p) g =
-  addNotes [Entered (placeOf g.dungeon f)] ({ floor := f, pos := p, visited $= add (f, p) } g)
+  homecoming (addNotes [Entered (placeOf g.dungeon f)] ({ floor := f, pos := p, visited $= add (f, p) } g))
 
 interact : Game -> Game
 interact g =

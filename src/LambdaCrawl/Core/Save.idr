@@ -190,8 +190,10 @@ loadText d text = do
   items <- field "items" >>= traverse parseItem . words
   party <- traverse parseMember ps.members
   if null party then Nothing else Just ()
-  if length ps.maps /= length d.floors then Nothing else Just ()
-  floors <- traverse fitLevel (zip ps.maps d.floors)
+  -- A save made before a map was added lacks it; only maps that never
+  -- change (the outdoor ones) may be missing.
+  if length ps.maps > length d.floors then Nothing else Just ()
+  floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
   pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate)

@@ -47,8 +47,16 @@ siteName Labyrinth = "Old Labyrinth"
 siteName Temple = "Sand Temple"
 
 export
+facilityName : Facility -> String
+facilityName Inn = "the inn"
+facilityName Shop = "the shop"
+facilityName Chapel = "the temple"
+facilityName Tavern = "the tavern"
+
+export
 placeName : Place -> String
 placeName Overworld = "The Wilds"
+placeName Town = "The Town"
 placeName (Depth s n) = siteName s ++ " B" ++ show (S n)
 
 export
@@ -120,6 +128,7 @@ noteText (FoundItem i) = "Found " ++ itemName i ++ "!"
 noteText NothingHere = "Nothing here."
 noteText (Entered Overworld) = "You step out into the open."
 noteText (Entered p) = "You enter " ++ placeName p ++ "."
+noteText (AtDoor f) = "The door of " ++ facilityName f ++ ". Enter to go in."
 noteText InTown = "The town. r to rest, b for the shop."
 noteText (UsedPotion a d) = "A potion heals " ++ a ++ " " ++ show d
 noteText NoPotion = "No potions."

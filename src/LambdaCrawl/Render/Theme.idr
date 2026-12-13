@@ -61,6 +61,14 @@ groundRGB ForestPath x y = case speckle x y of
   _ => (92, 80, 52)
 groundRGB Boardwalk x y = if x `mod` 5 == 0 then (70, 50, 30) else (138, 102, 64)
 groundRGB Sand x y = if (y + x `div` 6) `mod` 3 == 0 then (182, 156, 100) else (208, 184, 124)
+groundRGB Cobble x y =
+  if y `mod` 3 == 0 || (x + 2 * ((y `div` 3) `mod` 2)) `mod` 4 == 0 then (84, 82, 80) else (138, 134, 126)
+
+||| White plaster between dark beams, under a red roof.
+buildingRGB : Int -> Int -> (Int, Int, Int)
+buildingRGB x y =
+  if y < 8 then (if (x + y) `mod` 4 == 0 then (120, 40, 32) else (164, 60, 44))
+  else if y == 8 || x `mod` 10 == 0 then (82, 56, 36) else (222, 214, 196)
 
 ||| The colour of a wall face at pixel (x, y), before shading.
 barrierRGB : Barrier -> Int -> Int -> (Int, Int, Int)
@@ -80,6 +88,7 @@ barrierRGB Dune _ y = if y `mod` 4 == 0 then (160, 120, 72) else (192, 152, 94)
 barrierRGB Mountain x y =
   if y < 12 && speckle x y > 1 then (222, 224, 232)
   else if speckle x y == 0 then (132, 122, 114) else (106, 98, 92)
+barrierRGB Building x y = buildingRGB x y
 
 indoor : Barrier -> Bool
 indoor StoneWall = True
