@@ -150,8 +150,16 @@ parameters (t : Catalog, cm : ColorMode)
   ||| encounter, newest first.
   sinceEncounter : List Note -> List Note
   sinceEncounter [] = []
-  sinceEncounter (n@(Encounter _ _) :: _) = [n]
+  sinceEncounter (n@(Encounter _) :: _) = [n]
   sinceEncounter (n :: rest) = n :: sinceEncounter rest
+
+  ||| One row per group still standing, numbered as the group menu numbers them.
+  groupRows : Battle -> List (Node Msg)
+  groupRows b =
+    zipWith (\n, j => case getAt j b.groups of
+                        Just gr => line (t.groupLine n gr.kind (length (livingFoes gr.hp)) 0)
+                        Nothing => text "")
+            [1 .. length (livingGroups b.groups)] (livingGroups b.groups)
 
   topPanel : Model -> Node Msg
   topPanel m =
@@ -159,9 +167,9 @@ parameters (t : Catalog, cm : ColorMode)
       Nothing => box [width (Cells (cast mapCols)), height (Cells (cast mapRows))] [canvas m.automap]
       Just b =>
         column [height (Cells (cast mapRows))]
-          (styled (withAttr Bold plain)
-             (t.battleTitle b.kind (length (livingFoes b.foes)) b.round)
-           :: map line (logLines (cast mapRows `minus` 1) (sinceEncounter m.game.notes)))
+          (styled (withAttr Bold plain) (t.roundTitle b.round)
+           :: groupRows b
+           ++ map line (logLines (cast mapRows `minus` (1 + length (livingGroups b.groups))) (sinceEncounter m.game.notes)))
 
   ||| Whether member `i` may cast anything now.
   canCast : Game -> Nat -> Bool
@@ -182,7 +190,7 @@ parameters (t : Catalog, cm : ColorMode)
         key : Order -> String -> Node Msg
         key o label = styled (if canOrder g.party i o then plain else dim) (label ++ "  ")
     in [ text (t.asksOrder who)
-       , row [] [ key Fight t.fightKey, key Parry t.parryKey, styled (if canCast g i then plain else dim) (t.castKey ++ "  ")
+       , row [] [ key (Fight 0) t.fightKey, key Parry t.parryKey, styled (if canCast g i then plain else dim) (t.castKey ++ "  ")
                 , styled plain (t.runKey ++ "  "), styled dim t.battleHelp ]
        ]
 
@@ -247,6 +255,13 @@ parameters (t : Catalog, cm : ColorMode)
                                      (padTo 14 (t.spellName s) ++ "SP" ++ show (spellCost s)))
                   (numbered ss) )
   menuLines g (SpellTarget _ s) = (t.targetTitle s, memberEntries alive hpText g)
+  menuLines g (FoeTarget _ _) =
+    ( t.groupTitle
+    , maybe [] (\b => zipWith (\n, j => case getAt j b.groups of
+                                          Just gr => entry n True (t.monsterName gr.kind ++ " ×" ++ show (length (livingFoes gr.hp)))
+                                          Nothing => text "")
+                               [0 .. length (groupsStanding g)] (groupsStanding g))
+              (inBattle g) )
   menuLines g OptionsMenu =
     ( t.optionsTitle
     , [ entry 0 True (t.languageLabel ++ ": " ++ t.langName)
@@ -319,7 +334,6 @@ menuKey _ = Nothing
 
 battleKey : Input -> Maybe Command
 battleKey (Press KBackspace _) = Just Undo
-battleKey (Press (KChar 'f') _) = Just (Give Fight)
 battleKey (Press (KChar 'p') _) = Just (Give Parry)
 
 battleKey (Press (KChar 'r') _) = Just Run
@@ -340,6 +354,9 @@ keyMsg m i =
            Fighting b =>
              case (i, chooser m.game.party b) of
                (Press (KChar 'c') _, Just who) => Just (Open (SpellMenu who))
+               (Press (KChar 'f') _, Just who) =>
+                 if not (canOrder m.game.party who (Fight 0)) then Nothing
+                 else Just (either Open Act (fightChoice m.game who))
                _ => map Act (battleKey i)
            _ => map Act (defeatKey i)
 

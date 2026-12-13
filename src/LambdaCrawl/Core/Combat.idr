@@ -1,11 +1,13 @@
-||| Turn-based battles against one group of monsters.
+||| Turn-based battles against one to three groups of monsters.
 |||
 ||| The party gives one order per living member; when every member has
 ||| one, `fightRound` resolves the round.  Every actor rolls initiative
 ||| (members: level + 1d6, monsters: speed + 1d6) and acts from highest to
-||| lowest, members first on a tie and then in party order.  Targets are
-||| drawn when the actor acts, from whoever is still standing, so an
-||| attack is never wasted on a corpse.
+||| lowest, members first on a tie and then in party order.  An order
+||| names a group; the monster within it is drawn when the actor acts,
+||| from whoever is still standing, and if the whole group has fallen by
+||| then any standing monster is drawn, so an attack is never wasted on a
+||| corpse.
 module LambdaCrawl.Core.Combat
 
 import Data.List
@@ -17,30 +19,37 @@ import LambdaCrawl.Core.Spell
 
 %default total
 
-||| An order for one member.  `Cast` names the spell and, for a spell aimed
-||| at one ally, that ally's index in the party.
+||| An order for one member.  `Fight` names the group to attack.  `Cast`
+||| names the spell and its target: for a spell aimed at one ally, that
+||| ally's index in the party; for one aimed at a foe, the group (none:
+||| any group).
 public export
-data Order = Fight | Parry | Cast Spell (Maybe Nat)
+data Order = Fight Nat | Parry | Cast Spell (Maybe Nat)
 
 public export
 Eq Order where
-  Fight == Fight = True
+  Fight j == Fight k = j == k
   Parry == Parry = True
   Cast s t == Cast s' t' = s == s' && t == t'
   _ == _ = False
 
 public export
 Show Order where
-  show Fight = "Fight"
+  show (Fight j) = "Fight " ++ show j
   show Parry = "Parry"
   show (Cast s t) = "Cast " ++ show s ++ " " ++ show t
 
 public export
-record Battle where
-  constructor MkBattle
+record Group where
+  constructor MkGroup
   kind : MonsterKind
   ||| The HP of each monster of the group; 0 or less is dead.
-  foes : List Int
+  hp : List Int
+
+public export
+record Battle where
+  constructor MkBattle
+  groups : List Group
   ||| Orders so far, one per living member in party order.
   orders : List Order
   round : Nat
@@ -74,13 +83,33 @@ livingFoes = go 0
     go _ [] = []
     go i (h :: hs) = if h > 0 then i :: go (S i) hs else go (S i) hs
 
+||| Indices of the groups with a monster still standing, in order; the
+||| screen numbers them from 1 in this order.
 export
-startBattle : MonsterKind -> Rng -> (Battle, Rng)
-startBattle k g =
-  let st = stats k
-      (extra, g1) = uniform (S (st.maxCount `minus` st.minCount)) g
-      (hps, g2) = rollAll (st.minCount + extra) st.hitDice g1
-  in (MkBattle k hps [] 1 [], g2)
+livingGroups : List Group -> List Nat
+livingGroups = go 0
+  where
+    go : Nat -> List Group -> List Nat
+    go _ [] = []
+    go i (gr :: rest) = if null (livingFoes gr.hp) then go (S i) rest else i :: go (S i) rest
+
+||| Every standing monster as (group, index within the group).
+export
+standing : List Group -> List (Nat, Nat)
+standing gs = concatMap (\j => maybe [] (\gr => map (\k => (j, k)) (livingFoes gr.hp)) (getAt j gs))
+                        (livingGroups gs)
+
+||| The kind of the first group still standing, whose picture is drawn.
+export
+frontKind : List Group -> Maybe MonsterKind
+frontKind gs = head' (livingGroups gs) >>= \j => map (.kind) (getAt j gs)
+
+||| A battle against one group for each kind, each of its own size.
+export
+startBattle : List MonsterKind -> Rng -> (Battle, Rng)
+startBattle ks g =
+  let (groups, g') = rollGroups ks g
+  in (MkBattle groups [] 1 [], g')
   where
     rollAll : Nat -> Dice -> Rng -> (List Int, Rng)
     rollAll Z _ g = ([], g)
@@ -88,6 +117,15 @@ startBattle k g =
       let (h, g') = roll d g
           (rest, g'') = rollAll n d g'
       in (max 1 h :: rest, g'')
+
+    rollGroups : List MonsterKind -> Rng -> (List Group, Rng)
+    rollGroups [] g = ([], g)
+    rollGroups (k :: rest) g =
+      let st = stats k
+          (extra, g1) = uniform (S (st.maxCount `minus` st.minCount)) g
+          (hps, g2) = rollAll (st.minCount + extra) st.hitDice g1
+          (more, g3) = rollGroups rest g2
+      in (MkGroup k hps :: more, g3)
 
 ||| The member whose order is asked for next, while orders are missing.
 export
@@ -97,7 +135,7 @@ chooser party b = memberAt (length b.orders) (livingIndices party)
 ||| Whether member `i` may take this order now.
 export
 canOrder : List Character -> Nat -> Order -> Bool
-canOrder party i Fight = elem i (frontRow party)
+canOrder party i (Fight _) = elem i (frontRow party)
 canOrder party i Parry = True
 canOrder party i (Cast s t) =
   case memberAt i party of
@@ -120,12 +158,13 @@ undoOrder b = { orders := take (length b.orders `minus` 1) b.orders } b
 -------------------------------------------------------------------------------
 -- Resolving a round
 
-data Actor = Member Nat Order | Foe Nat
+||| A member with an order, or monster `k` of group `j`.
+data Actor = Member Nat Order | Foe Nat Nat
 
 record RoundState where
   constructor MkRound
   crew : List Character
-  foeHp : List Int
+  pack : List Group
   gen : Rng
   ||| Oldest first.
   log : List Note
@@ -135,27 +174,42 @@ record RoundState where
 say : Note -> RoundState -> RoundState
 say n = { log $= (++ [n]) }
 
-||| Apply `damage` to monster `j` and note a kill.
-woundFoe : MonsterKind -> Nat -> Int -> RoundState -> RoundState
-woundFoe k j dmg st =
-  let foes' = updateAt j (\h => h - dmg) st.foeHp
-      dead = maybe False (<= 0) (memberAt j foes')
-      st' : RoundState = { foeHp := foes' } st
-  in if dead then say (Slain k) st' else st'
+kindOf : Nat -> RoundState -> MonsterKind
+kindOf j st = maybe Slime (.kind) (getAt j st.pack)
 
-pickFoe : RoundState -> (Maybe Nat, RoundState)
-pickFoe st = let (j, g) = pick (livingFoes st.foeHp) st.gen in (j, { gen := g } st)
+foeHp : (Nat, Nat) -> List Group -> Maybe Int
+foeHp (j, k) gs = getAt j gs >>= \gr => getAt k gr.hp
 
-melee : MonsterKind -> Character -> RoundState -> RoundState
-melee k c st =
-  case pickFoe st of
+hurt : Nat -> Int -> Group -> Group
+hurt k dmg gr = { hp $= updateAt k (\h => h - dmg) } gr
+
+||| Apply `dmg` to monster `k` of group `j` and note a kill.
+woundFoe : (Nat, Nat) -> Int -> RoundState -> RoundState
+woundFoe (j, k) dmg st =
+  let foes' = updateAt j (hurt k dmg) st.pack
+      st' : RoundState = { pack := foes' } st
+  in if maybe False (<= 0) (foeHp (j, k) foes') then say (Slain (kindOf j st)) st' else st'
+
+||| A standing monster of group `target`, or of any group when that one
+||| has fallen or none is named.
+pickFoe : Maybe Nat -> RoundState -> (Maybe (Nat, Nat), RoundState)
+pickFoe target st =
+  let everyone = standing st.pack
+      chosen = maybe [] (\j => filter (\(j', _) => j' == j) everyone) target
+      (f, g) = pick (if null chosen then everyone else chosen) st.gen
+  in (f, { gen := g } st)
+
+melee : Nat -> Character -> RoundState -> RoundState
+melee j c st =
+  case pickFoe (Just j) st of
     (Nothing, st') => st'
-    (Just j, st') =>
-      let (d20, g1) = roll (MkDice 1 20 0) st'.gen
+    (Just f, st') =>
+      let k = kindOf (fst f) st'
+          (d20, g1) = roll (MkDice 1 20 0) st'.gen
       in if d20 + attackBonus c >= (stats k).ac
             then let (dmg, g2) = roll (damageDice c) g1
                      dmg' = max 1 dmg
-                 in woundFoe k j dmg' (say (Hit c.name k dmg') ({ gen := g2 } st'))
+                 in woundFoe f dmg' (say (Hit c.name k dmg') ({ gen := g2 } st'))
             else say (Miss c.name k) ({ gen := g1 } st')
 
 spendSp : Nat -> Nat -> RoundState -> RoundState
@@ -182,21 +236,24 @@ healMember dice t st =
           st' : RoundState = { gen := g, crew $= updateAt t ({ hp $= (+ healed) }) } st
       in say (Healed target.name healed) st'
 
+||| 2d6 of spell damage to one monster.
+blast : RoundState -> (Nat, Nat) -> RoundState
+blast st f =
+  let (dmg, g) = roll (MkDice 2 6 0) st.gen
+  in woundFoe f dmg (say (FoeHurt (kindOf (fst f) st) dmg) ({ gen := g } st))
+
 ||| A spell goes off.  The SP is spent even if the target has fallen.
-castSpell : MonsterKind -> Nat -> Character -> Spell -> Maybe Nat -> RoundState -> RoundState
-castSpell k i c s t st =
+castSpell : Nat -> Character -> Spell -> Maybe Nat -> RoundState -> RoundState
+castSpell i c s t st =
   if c.sp < spellCost s then st else
   let st0 = say (SpellCast c.name s) (spendSp i (spellCost s) st)
       heal = MkDice 1 8 (cast c.level)
   in case s of
        FireBolt =>
-         case pickFoe st0 of
+         case pickFoe t st0 of
            (Nothing, st1) => st1
-           (Just j, st1) => let (dmg, g) = roll (MkDice 2 6 0) st1.gen
-                            in woundFoe k j dmg (say (FoeHurt k dmg) ({ gen := g } st1))
-       Thunder => foldl (\acc, j => let (dmg, g) = roll (MkDice 2 6 0) acc.gen
-                                    in woundFoe k j dmg (say (FoeHurt k dmg) ({ gen := g } acc)))
-                        st0 (livingFoes st0.foeHp)
+           (Just f, st1) => blast st1 f
+       Thunder => foldl blast st0 (standing st0.pack)
        IronSkin => onAlly (\j, who => say (Warded who 4) ({ shields $= setWard j 4 } st0))
        Heal => onAlly (\j, _ => healMember heal j st0)
        Prayer => say (PartyWarded 2)
@@ -227,32 +284,34 @@ foeAttack k st =
                     in if hp' == 0 then say (Fallen c.name) st1 else st1
                else say (FoeMiss k c.name) ({ gen := g1 } st0)
 
-act : MonsterKind -> RoundState -> Actor -> RoundState
-act k st (Member i o) =
+act : RoundState -> Actor -> RoundState
+act st (Member i o) =
   case memberAt i st.crew of
     Nothing => st
     Just c =>
-      if not (alive c) || null (livingFoes st.foeHp) then st else
+      if not (alive c) || null (standing st.pack) then st else
       case o of
-        Fight => melee k c st
+        Fight j => melee j c st
         Parry => st
-        Cast s t => castSpell k i c s t st
-act k st (Foe j) =
-  if maybe False (> 0) (memberAt j st.foeHp) && not (null (livingIndices st.crew))
-     then foeAttack k st
+        Cast s t => castSpell i c s t st
+act st (Foe j k) =
+  if maybe False (> 0) (foeHp (j, k) st.pack) && not (null (livingIndices st.crew))
+     then foeAttack (kindOf j st) st
      else st
 
 ||| Initiative: (roll, tie-break, actor); members break ties first.
-initiative : MonsterKind -> List (Nat, Order) -> List Nat -> List Character -> Rng
-          -> (List Actor, Rng)
-initiative k members foes party g =
+initiative : List (Nat, Order) -> List Group -> List Character -> Rng -> (List Actor, Rng)
+initiative members groups party g =
   let (ms, g1) = rollAll (\(i, o) => (memberLevel i, i, Member i o)) members g
-      (fs, g2) = rollAll (\j => ((stats k).speed, 100 + j, Foe j)) foes g1
+      (fs, g2) = rollAll (\(j, k) => (speedOf j, 100 + 100 * j + k, Foe j k)) (standing groups) g1
       sorted = sortBy (\(a, ta, _), (b, tb, _) => compare (b, ta) (a, tb)) (ms ++ fs)
   in (map (\(_, _, actor) => actor) sorted, g2)
   where
     memberLevel : Nat -> Int
     memberLevel i = maybe 0 (\c => cast c.level) (memberAt i party)
+
+    speedOf : Nat -> Int
+    speedOf j = maybe 0 (\gr => (stats gr.kind).speed) (getAt j groups)
 
     rollAll : (a -> (Int, Nat, Actor)) -> List a -> Rng -> (List (Int, Nat, Actor), Rng)
     rollAll f [] g = ([], g)
@@ -262,9 +321,9 @@ initiative k members foes party g =
           (rest, g'') = rollAll f xs g'
       in ((base + d6, tie, actor) :: rest, g'')
 
-outcomeOf : List Character -> List Int -> Outcome
-outcomeOf party foes =
-  if null (livingFoes foes) then Won
+outcomeOf : List Character -> List Group -> Outcome
+outcomeOf party groups =
+  if null (standing groups) then Won
   else if null (livingIndices party) then Lost
   else Ongoing
 
@@ -276,12 +335,12 @@ parryingOf (_ :: rest) = parryingOf rest
 runRound : List (Nat, Order) -> List Character -> Battle -> Rng -> List Note
         -> (List Character, Battle, Rng, List Note, Outcome)
 runRound members party b g pre =
-  let (actors, g1) = initiative b.kind members (livingFoes b.foes) party g
+  let (actors, g1) = initiative members b.groups party g
       parrying = parryingOf members
-      st : RoundState = foldl (act b.kind) (MkRound party b.foes g1 pre parrying b.wards) actors
-      outcome = outcomeOf st.crew st.foeHp
+      st : RoundState = foldl act (MkRound party b.groups g1 pre parrying b.wards) actors
+      outcome = outcomeOf st.crew st.pack
       notes = if outcome == Lost then st.log ++ [Wiped] else st.log
-  in (st.crew, { foes := st.foeHp, orders := [], round $= S, wards := st.shields } b, st.gen, notes, outcome)
+  in (st.crew, { groups := st.pack, orders := [], round $= S, wards := st.shields } b, st.gen, notes, outcome)
 
 ||| Resolve a round once every living member has an order.
 export

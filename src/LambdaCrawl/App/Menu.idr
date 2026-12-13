@@ -24,6 +24,7 @@ data Menu
   | CasterMenu            -- exploring: who casts
   | SpellMenu Nat         -- the spells of this member
   | SpellTarget Nat Spell -- the ally this member's spell is aimed at
+  | FoeTarget Nat (Maybe Spell) -- the group this member fights or casts at
   | OptionsMenu
 
 public export
@@ -35,6 +36,7 @@ Eq Menu where
   CasterMenu == CasterMenu = True
   SpellMenu a == SpellMenu b = a == b
   SpellTarget a s == SpellTarget b t = a == b && s == t
+  FoeTarget a s == FoeTarget b t = a == b && s == t
   OptionsMenu == OptionsMenu = True
   _ == _ = False
 
@@ -47,6 +49,7 @@ Show Menu where
   show CasterMenu = "CasterMenu"
   show (SpellMenu i) = "SpellMenu " ++ show i
   show (SpellTarget i s) = "SpellTarget " ++ show i ++ " " ++ show s
+  show (FoeTarget i s) = "FoeTarget " ++ show i ++ " " ++ show s
   show OptionsMenu = "OptionsMenu"
 
 ||| What a choice in a menu does: a command for the core, or a change of
@@ -91,6 +94,20 @@ spellsFor g i =
     Just c => let known = knownSpells c.cls c.level
               in if fighting g then known else filter outsideBattle known
 
+||| The groups still standing, numbered from 0 on the screen in this order.
+export
+groupsStanding : Game -> List Nat
+groupsStanding g = maybe [] (\b => livingGroups b.groups) (inBattle g)
+
+||| Fighting goes straight at the only group standing, or asks which.
+export
+fightChoice : Game -> Nat -> Either Menu Command
+fightChoice g i =
+  case groupsStanding g of
+    [] => Right (Give (Fight 0))
+    [j] => Right (Give (Fight j))
+    _ => Left (FoeTarget i Nothing)
+
 castCommand : Game -> Nat -> Spell -> Maybe Nat -> Action
 castCommand g i s t = Core (if fighting g then Give (Cast s t) else CastOutside i s t)
 
@@ -114,13 +131,17 @@ pick g (SpellMenu i) n =
   case memberAt n (spellsFor g i) of
     Nothing => (Nothing, SpellMenu i)
     Just s => if maybe True (\c => c.sp < spellCost s) (memberAt i g.party) then (Nothing, SpellMenu i) else
-              if aim s == OneAlly
-                 then (Nothing, SpellTarget i s)
-                 else (Just (castCommand g i s Nothing), NoMenu)
+              if aim s == OneAlly then (Nothing, SpellTarget i s) else
+              if aim s == OneFoe && length (groupsStanding g) > 1 then (Nothing, FoeTarget i (Just s)) else
+              (Just (castCommand g i s Nothing), NoMenu)
 pick g (SpellTarget i s) n =
   if maybe False alive (memberAt n g.party)
      then (Just (castCommand g i s (Just n)), NoMenu)
      else (Nothing, SpellTarget i s)
+pick g (FoeTarget i s) n =
+  case getAt n (groupsStanding g) of
+    Nothing => (Nothing, FoeTarget i s)
+    Just j => (Just (Core (Give (maybe (Fight j) (\sp => Cast sp (Just j)) s))), NoMenu)
 pick g OptionsMenu 0 = (Just ToggleLang, OptionsMenu)
 pick g OptionsMenu 1 = (Just ToggleColor, OptionsMenu)
 pick g OptionsMenu _ = (Nothing, OptionsMenu)
@@ -130,5 +151,6 @@ export
 back : Game -> Menu -> Menu
 back _ (ItemTarget _) = ItemMenu
 back _ (SpellTarget i _) = SpellMenu i
+back _ (FoeTarget i (Just _)) = SpellMenu i
 back g (SpellMenu _) = if fighting g then NoMenu else CasterMenu
 back _ _ = NoMenu

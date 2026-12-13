@@ -14,7 +14,7 @@ public export
 data Note
   = Bumped
   | ThroughDoor
-  | Encounter MonsterKind Nat         -- a group of this size appears
+  | Encounter (List (MonsterKind, Nat)) -- groups of these sizes appear
   | Hit String MonsterKind Int        -- member hits monster for damage
   | Miss String MonsterKind
   | SpellCast String Spell           -- a member casts a spell
@@ -64,7 +64,7 @@ public export
 Show Note where
   show Bumped = "Bumped"
   show ThroughDoor = "ThroughDoor"
-  show (Encounter k n) = "Encounter " ++ show k ++ " " ++ show n
+  show (Encounter gs) = "Encounter " ++ show gs
   show (Hit a k d) = "Hit " ++ a ++ " " ++ show k ++ " " ++ show d
   show (Miss a k) = "Miss " ++ a ++ " " ++ show k
   show (SpellCast a s) = "SpellCast " ++ a ++ " " ++ show s
@@ -113,7 +113,7 @@ public export
 Eq Note where
   Bumped == Bumped = True
   ThroughDoor == ThroughDoor = True
-  Encounter k n == Encounter k' n' = k == k' && n == n'
+  Encounter gs == Encounter gs' = gs == gs'
   Hit a k d == Hit a' k' d' = a == a' && k == k' && d == d'
   Miss a k == Miss a' k' = a == a' && k == k'
   Slain k == Slain k' = k == k'

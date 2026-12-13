@@ -174,9 +174,16 @@ maybeEncounter g =
   if g.encounterRate == 0 || atTown g then g else
   let (meet, g1) = chance 1 g.encounterRate g.rng
   in if not meet then { rng := g1 } g else
-     let (k, g2) = pick (monstersOn g.dungeon g.floor) g1
-         (b, g3) = startBattle (maybe Slime id k) g2
-     in addNotes [Encounter b.kind (length b.foes)] ({ rng := g3, mode := Fighting b } g)
+     let table = monstersOn g.dungeon g.floor
+         (k1, g2) = pick table g1
+         (two, g3) = chance 1 3 g2
+         (three, g4) = chance 1 3 g3
+         (k2, g5) = pick table g4
+         (k3, g6) = pick table g5
+         kind = maybe Slime id
+         extra = if two then kind k2 :: (if three then [kind k3] else []) else []
+         (b, g7) = startBattle (kind k1 :: extra) g6
+     in addNotes [Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)] ({ rng := g7, mode := Fighting b } g)
 
 ||| What happens on arriving at a cell: the win, a trap, then perhaps a
 ||| battle.
@@ -212,13 +219,13 @@ move d g =
 ||| Share out the experience among the survivors and take the gold.
 reward : Battle -> Game -> Game
 reward b g =
-  let st = stats b.kind
-      n = length b.foes
+  let xp = sum (map (\gr => length gr.hp * (stats gr.kind).xp) b.groups)
+      gold = sum (map (\gr => length gr.hp * (stats gr.kind).gold) b.groups)
       living = livingIndices g.party
-      share = cast {to = Nat} ((cast {to = Integer} (n * st.xp)) `div` cast (max 1 (length living)))
+      share = cast {to = Nat} ((cast {to = Integer} xp) `div` cast (max 1 (length living)))
       (party', ups, rng') = foldl (award share) (g.party, [], g.rng) living
-  in addNotes (Victory share (n * st.gold) :: ups)
-       ({ party := party', gold $= (+ n * st.gold), rng := rng', mode := Exploring } g)
+  in addNotes (Victory share gold :: ups)
+       ({ party := party', gold $= (+ gold), rng := rng', mode := Exploring } g)
   where
     award : Nat -> (List Character, List Note, Rng) -> Nat -> (List Character, List Note, Rng)
     award share (cs, ns, r) i =

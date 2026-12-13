@@ -1,6 +1,7 @@
 ||| The English catalogue.
 module LambdaCrawl.App.Text.En
 
+import Data.String
 import LambdaCrawl.App.Config
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
@@ -68,7 +69,7 @@ spellName GreatHeal = "Great Heal"
 
 export
 orderName : Order -> String
-orderName Fight = "Fight"
+orderName (Fight _) = "Fight"
 orderName Parry = "Parry"
 orderName (Cast s _) = spellName s
 
@@ -76,7 +77,7 @@ export
 noteText : Note -> String
 noteText Bumped = "You bump into a wall."
 noteText ThroughDoor = "Through the door."
-noteText (Encounter k n) = monsterName k ++ " ×" ++ show n ++ " appear!"
+noteText (Encounter gs) = joinBy ", " (map (\(k, n) => monsterName k ++ " ×" ++ show n) gs) ++ " appear!"
 noteText (Hit a k d) = a ++ " hits " ++ monsterName k ++ " for " ++ show d
 noteText (Miss a k) = a ++ " misses"
 noteText (SpellCast a s) = a ++ " casts " ++ spellName s
@@ -196,8 +197,16 @@ dead : String
 dead = "dead"
 
 export
-battleTitle : MonsterKind -> Nat -> Nat -> String
-battleTitle k n r = monsterName k ++ " ×" ++ show n ++ "  Round " ++ show r
+roundTitle : Nat -> String
+roundTitle r = "Round " ++ show r
+
+export
+groupLine : Nat -> MonsterKind -> Nat -> Nat -> String
+groupLine i k n a = show i ++ " " ++ monsterName k ++ " ×" ++ show n ++ (if a > 0 then " (" ++ show a ++ " asleep)" else "")
+
+export
+groupTitle : String
+groupTitle = "Which group?"
 
 export
 asksOrder : String -> String

@@ -1,6 +1,7 @@
 ||| The Japanese catalogue.
 module LambdaCrawl.App.Text.Ja
 
+import Data.String
 import LambdaCrawl.App.Config
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
@@ -68,7 +69,7 @@ spellName GreatHeal = "大いなる癒し"
 
 export
 orderName : Order -> String
-orderName Fight = "戦う"
+orderName (Fight _) = "戦う"
 orderName Parry = "防御"
 orderName (Cast s _) = spellName s
 
@@ -76,7 +77,8 @@ export
 noteText : Note -> String
 noteText Bumped = "壁にぶつかった。"
 noteText ThroughDoor = "扉をくぐった。"
-noteText (Encounter k n) = monsterName k ++ "が " ++ show n ++ " 体現れた！"
+noteText (Encounter [(k, n)]) = monsterName k ++ "が " ++ show n ++ " 体現れた！"
+noteText (Encounter gs) = joinBy "、" (map (\(k, n) => monsterName k ++ " " ++ show n ++ " 体") gs) ++ "が現れた！"
 noteText (Hit a k d) = a ++ "が" ++ monsterName k ++ "に " ++ show d
 noteText (Miss a k) = a ++ "の攻撃は外れた"
 noteText (SpellCast a s) = a ++ "は" ++ spellName s ++ "を唱えた"
@@ -196,8 +198,16 @@ dead : String
 dead = "死亡"
 
 export
-battleTitle : MonsterKind -> Nat -> Nat -> String
-battleTitle k n r = monsterName k ++ " ×" ++ show n ++ "  第" ++ show r ++ "ラウンド"
+roundTitle : Nat -> String
+roundTitle r = "第" ++ show r ++ "ラウンド"
+
+export
+groupLine : Nat -> MonsterKind -> Nat -> Nat -> String
+groupLine i k n a = show i ++ " " ++ monsterName k ++ " ×" ++ show n ++ (if a > 0 then "（" ++ show a ++ " 体が眠り）" else "")
+
+export
+groupTitle : String
+groupTitle = "どのグループを狙う？"
 
 export
 asksOrder : String -> String

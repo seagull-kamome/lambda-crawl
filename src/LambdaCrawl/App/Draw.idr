@@ -6,6 +6,7 @@ module LambdaCrawl.App.Draw
 
 import LambdaCrawl.Core.Game
 import LambdaCrawl.Core.Combat
+import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.View
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
@@ -20,7 +21,7 @@ import TermUI.Style
 export
 drawView : ColorMode -> Canvas -> Game -> IO ()
 drawView cm c g =
-  let pic = map (\b => sprite b.kind) (inBattle g)
+  let pic = map sprite (inBattle g >>= \b => frontKind b.groups)
       bands = viewBands viewDepth (currentLevel g) g.pos g.facing
   in for_ (indexed (pairRows (pixelRowsWith bands pic))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>

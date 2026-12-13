@@ -47,7 +47,10 @@ record Catalog where
   place : Place -> Int -> Int -> String
   heading : Dir -> Nat -> String
   dead : String
-  battleTitle : MonsterKind -> Nat -> Nat -> String
+  roundTitle : Nat -> String
+  ||| A group on the screen: its number from 1, kind, standing and asleep.
+  groupLine : Nat -> MonsterKind -> Nat -> Nat -> String
+  groupTitle : String
   asksOrder : String -> String
   fightKey : String
   parryKey : String
@@ -93,7 +96,9 @@ en = MkCatalog
   En.place
   En.heading
   En.dead
-  En.battleTitle
+  En.roundTitle
+  En.groupLine
+  En.groupTitle
   En.asksOrder
   En.fightKey
   En.parryKey
@@ -139,7 +144,9 @@ ja = MkCatalog
   Ja.place
   Ja.heading
   Ja.dead
-  Ja.battleTitle
+  Ja.roundTitle
+  Ja.groupLine
+  Ja.groupTitle
   Ja.asksOrder
   Ja.fightKey
   Ja.parryKey
