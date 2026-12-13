@@ -130,6 +130,11 @@ viewTests =
                 in map (pack . reverse . unpack) p == p)
   , check "automap marks the player" [(14, 5, '^')]
           (map (\(x, y, c, _) => (x, y, c)) (filter isPlayer (automap start)))
+  , check "outdoors the automap marks the player in the right half of its cell" [(14, 5, '^')]
+          (map (\(x, y, c, _) => (x, y, c)) (filter isPlayer (automap town)))
+  , check "outdoors a cell next to the party is drawn whole, two columns wide"
+          [(13, 4, '"'), (14, 4, '"')]
+          (map (\(x, y, c, _) => (x, y, c)) (filter (\(_, y, _, _) => y == 4) (automap town)))
   ]
 
 ||| Cells reachable from `p` through edges that are not walls.

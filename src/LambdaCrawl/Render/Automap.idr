@@ -84,27 +84,53 @@ groundGlyph Boardwalk = '='
 groundGlyph Sand = ':'
 groundGlyph _ = '.'
 
-||| One visited cell of the world map: its ground, the town or an
-||| entrance, and what blocks each side.
+||| Outdoors the terrain is per cell, so each cell is drawn whole, two
+||| columns by one row, and the window reaches this far around the party
+||| (13 by 11 cells, starting at column 1).
+public export
+outdoorRadiusX, outdoorRadiusY : Int
+outdoorRadiusX = 6
+outdoorRadiusY = 5
+
+terrainAt : Level -> Pos -> Maybe Cell
+terrainAt lv p =
+  case lv.look of
+    Outdoor cells => if p.x < 0 || p.y < 0 then Nothing
+                     else getAt (cast p.y) cells >>= getAt (cast p.x)
+    Indoor _ _ => Nothing
+
+||| Outdoors a cell shows once the party has stood on it or next to it.
+seenOutdoors : Game -> Pos -> Bool
+seenOutdoors g p =
+  any (\q => elem (g.floor, q) g.visited) (p :: map (\d => offset d p) [North, East, South, West])
+
+||| One cell of the world map at window position (i, j): what blocks it,
+||| or its ground, the town or an entrance.  The party's arrow takes the
+||| right half of its cell.
 outdoorCell : Game -> Pos -> Int -> Int -> List MapCell
 outdoorCell g p i j =
-  let cx = 4 * i + 2
-      cy = 2 * j + 1
-      lv = currentLevel g
-      inner = if (g.floor, p) == g.dungeon.town then [(cx, cy, 'H', MapFeature)]
-              else if isJust (linkFrom g.dungeon g.floor p) then [(cx, cy, '*', MapFeature)]
-              else [(cx, cy, groundGlyph (groundAt lv p), MapFloor)]
-      centre = if p == g.pos then inner ++ [(cx, cy, arrow g.facing, MapPlayer)] else inner
-      side : Dir -> List (Int, Int)
-      side North = [(cx - 1, cy - 1), (cx, cy - 1), (cx + 1, cy - 1)]
-      side South = [(cx - 1, cy + 1), (cx, cy + 1), (cx + 1, cy + 1)]
-      side West = [(cx - 2, cy)]
-      side East = [(cx + 2, cy)]
-      blocked : Dir -> List MapCell
-      blocked d = if edgeAt lv p d == Open then []
-                  else map (\(x, y) => (x, y, barrierGlyph (barrierAt lv p d), MapWall)) (side d)
-  in centre ++ concatMap blocked [North, East, South, West]
+  let x = 2 * i + 1
+      two : Char -> MapRole -> List MapCell
+      two c r = [(x, j, c, r), (x + 1, j, c, r)]
+  in case terrainAt (currentLevel g) p of
+       Nothing => []
+       Just (Block b) => two (barrierGlyph b) MapWall
+       Just (Walk ground) =>
+         let base = if (g.floor, p) == g.dungeon.town then two 'H' MapFeature
+                    else if isJust (linkFrom g.dungeon g.floor p) then two '*' MapFeature
+                    else two (groundGlyph ground) MapFloor
+         in if p == g.pos then base ++ [(x + 1, j, arrow g.facing, MapPlayer)] else base
 
+outdoorMap : Game -> List MapCell
+outdoorMap g =
+  concatMap cell [ (i, j) | j <- upTo (2 * outdoorRadiusY + 1), i <- upTo (2 * outdoorRadiusX + 1) ]
+  where
+    cell : (Int, Int) -> List MapCell
+    cell (i, j) =
+      let p = MkPos (g.pos.x + i - outdoorRadiusX) (g.pos.y + j - outdoorRadiusY)
+      in if seenOutdoors g p then outdoorCell g p i j else []
+
+||| The characters of one visited indoor cell at window position (i, j).
 indoorCell : Game -> Pos -> Int -> Int -> List MapCell
 indoorCell g p i j =
   let cx = 4 * i + 2
@@ -118,16 +144,13 @@ indoorCell g p i j =
      ++ horizontal cx (cy - 1) (e North) ++ horizontal cx (cy + 1) (e South)
      ++ vertical (cx - 2) cy (e West) ++ vertical (cx + 2) cy (e East)
 
-||| The characters of one visited cell at window position (i, j).
-cellAt : Game -> Pos -> Int -> Int -> List MapCell
-cellAt g p i j = if isOutdoor (currentLevel g) then outdoorCell g p i j else indoorCell g p i j
-
 export
 automap : Game -> List MapCell
 automap g =
+  if isOutdoor (currentLevel g) then outdoorMap g else
   concatMap cell [ (i, j) | j <- upTo (2 * radiusY + 1), i <- upTo (2 * radiusX + 1) ]
   where
     cell : (Int, Int) -> List MapCell
     cell (i, j) =
       let p = MkPos (g.pos.x + i - radiusX) (g.pos.y + j - radiusY)
-      in if elem (g.floor, p) g.visited then cellAt g p i j else []
+      in if elem (g.floor, p) g.visited then indoorCell g p i j else []
