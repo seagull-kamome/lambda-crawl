@@ -328,9 +328,26 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g TavernMenu =
     ( t.label (TavernTitle (length g.party) (length g.roster))
     , [entry 0 True (t.label RecruitEntry), entry 1 True (t.label JoinEntry), entry 2 True (t.label LeaveEntry)] )
-  menuLines g ClassMenu =
-    (t.label ClassTitle, map (\(n, c) => entry n True (padTo 8 (t.label (ClassFull c)) ++ "HP" ++ show (startHp c))) (numbered allClasses))
-  menuLines g (NameEntry c s) = (t.label NameTitle, [text (t.label (ClassFull c)), text ("> " ++ s ++ "_")])
+  menuLines g RaceMenu =
+    ( t.label RaceTitle
+    , map (\(n, r) => entry n True (padTo 10 (t.label (RaceName r)) ++ t.label (AbilitiesLine (raceBase r)))) (numbered allRaces) )
+  menuLines g (StatsMenu r a) =
+    let left = pointsLeft g r a in
+    ( t.label (StatsTitle r left)
+    , map (\(n, v) => entry n (left > 0 && v < abilityMax) (padTo 8 (t.label (AbilityName n)) ++ padTo 4 (show v) ++ worth v))
+          (numbered (abilityList a))
+      ++ [ entry 6 True (t.label ResetPoints), entry 7 True (t.label Reroll), entry 8 (left == 0) (t.label Decide) ] )
+    where
+      worth : Int -> String
+      worth v = let m = modifier v in if m > 0 then "+" ++ show m else if m < 0 then show m else ""
+  menuLines g (ClassMenu r a) =
+    ( t.label ClassTitle
+    , text (t.label (RaceName r) ++ "  " ++ t.label (AbilitiesLine a))
+      :: map (\(n, c) => entry n (qualifies c a)
+                            (padTo 8 (t.label (ClassFull c)) ++ padTo 6 ("HP" ++ show (max 1 (startHp c + modifier a.vit)))
+                             ++ t.label (ClassNeed c))) (numbered allClasses) )
+  menuLines g (NameEntry r _ c s) =
+    (t.label NameTitle, [text (t.label (RaceName r) ++ " " ++ t.label (ClassFull c)), text ("> " ++ s ++ "_")])
   menuLines g JoinMenu =
     ( t.label JoinTitle
     , case g.roster of
@@ -358,6 +375,7 @@ parameters (t : Catalog) (cm : ColorMode)
             spells = map t.spellName (knownSpells c.cls c.level)
         in ( c.name
            , [ text (t.label (DetailHead c.cls c.level))
+             , text (t.label (RaceName c.race) ++ "  " ++ t.label (AbilitiesLine c.abilities))
              , text (hpText c ++ sp)
              , text (t.label (DetailFight (armourClass c) (attackBonus c) dice))
              , text (t.label (DetailGear (maybe "-" t.gearName c.wielded) (maybe "-" t.gearName c.worn)))
@@ -403,7 +421,7 @@ parameters (t : Catalog) (cm : ColorMode)
   menuBox g menu =
     let (title, entries) = menuLines g menu
         guide = case menu of
-                  NameEntry _ _ => t.label NameGuide
+                  NameEntry _ _ _ _ => t.label NameGuide
                   Detail _ => if camping g then t.menuGuide else t.label DetailGuide
                   History _ => t.label HistoryGuide
                   _ => t.menuGuide

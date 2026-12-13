@@ -130,9 +130,10 @@ glog=build/smoke-lang-once.typescript
 SMOKE_ARGS="--lang ja" smoke "$glog" 1 o 2
 if grep -q '^lang = en$' build/xdg/config/lambda-crawl/config 2>/dev/null; then echo "ok: --lang is not written to the config"
 else echo "FAIL: --lang is not written to the config" >&2; fail=1; fi
-# Walk to the tavern's door (8,5) and make a mage named リナ.
+# Walk to the tavern's door (8,5) and make an elf mage named リナ: the
+# bonus points (6 to 20) go to intelligence up to 18, the rest to luck.
 tlog=build/smoke-tavern.typescript
-SMOKE_ARGS="--lang ja" smoke "$tlog" 1 w d www d w $'\r' 1 4 リナ $'\r'
+SMOKE_ARGS="--lang ja" smoke "$tlog" 1 w d www d w $'\r' 1 2 2 2 2 2 2 2 2 2 6 6 6 6 6 6 6 6 6 6 6 6 9 4 リナ $'\r'
 expect "$tlog" 'リナが酒場で仲間になった' "a character is made at the tavern"
 # A step is saved; the next run without a seed resumes there.  A broken
 # save is reported and a new game begins.

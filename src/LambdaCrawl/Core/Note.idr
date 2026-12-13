@@ -3,6 +3,7 @@
 ||| any language.
 module LambdaCrawl.Core.Note
 
+import LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
@@ -80,6 +81,9 @@ data Note
   | Regenerated MonsterKind          -- trolls' wounds close
   | DragonSlain                      -- and its fang is taken
   | Raised String                    -- a dead member lives again
+  | Resisted String                  -- luck turns poison or paralysis aside
+  | Dodged String                    -- luck turns a trap aside
+  | NotQualified Class               -- the abilities do not allow the class
   | UsedPotion String Int
   | NoPotion
   | NoNeed
@@ -162,6 +166,9 @@ Show Note where
   show (Regenerated k) = "Regenerated " ++ show k
   show DragonSlain = "DragonSlain"
   show (Raised a) = "Raised " ++ a
+  show (Resisted a) = "Resisted " ++ a
+  show (Dodged a) = "Dodged " ++ a
+  show (NotQualified c) = "NotQualified " ++ show c
   show (UsedPotion a d) = "UsedPotion " ++ a ++ " " ++ show d
   show NoPotion = "NoPotion"
   show NoNeed = "NoNeed"

@@ -4,6 +4,7 @@ module TestMain
 
 import Data.Either
 import Data.List
+import Data.List1
 import Data.Maybe
 import Data.String
 import LambdaCrawl.Core.Game
@@ -20,6 +21,7 @@ import LambdaCrawl.App.Config
 import LambdaCrawl.App.Lang
 import LambdaCrawl.App.Text
 import LambdaCrawl.App.Menu
+import LambdaCrawl.App.Label
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Spell
 import LambdaCrawl.Core.World
@@ -755,8 +757,8 @@ statusTests =
   , check "a poisoned and paralysed member round-trips the save" (Just (True, True))
       (loadText dun (saveText (paralyse 0 (poison 0 start))) >>= \g => map (\c => (c.poisoned, c.paralyzed)) (memberAt 0 g.party))
   , check "a version 2 save is read as unafflicted" True
-      (let v2 = unlines (map (\l => if l == "lambda-crawl save 3" then "lambda-crawl save 2"
-                                    else if isPrefixOf "member " l then pack (reverse (drop 4 (reverse (unpack l)))) else l)
+      (let v2 = unlines (map (\l => if isPrefixOf "lambda-crawl save" l then "lambda-crawl save 2"
+                                    else if isPrefixOf "member " l then joinBy "|" (take 9 (forget (split (== '|') l))) else l)
                             (lines (saveText start)))
        in map saveText (loadText dun v2) == Just (saveText start))
   , check "the party panel marks poison" " 毒" (catalog Japanese).poisonMark
@@ -874,6 +876,9 @@ rich =
 edited : (List String -> List String) -> String
 edited f = unlines (f (lines (saveText rich)))
 
+roundNotesOf : (List Character, Battle, Rng, List Note, Outcome) -> List Note
+roundNotesOf (_, _, _, ns, _) = ns
+
 ||| A round in which every member parries: only the monsters act.
 foesOnly : List Group -> Bits64 -> (List Character, Battle, Rng, List Note, Outcome)
 foesOnly gs s = fightRound start.party (MkBattle gs (replicate 6 Parry) 1 []) (fromSeed s)
@@ -986,8 +991,84 @@ deepTests =
   , check "a save from before the deep floors gets them fresh" (Just (9, True))
       (map (\g => (length g.floors, map (.grid) (getAt labyrinthB5 g.floors) == Just (floorAt labyrinthB5).grid))
            (loadText dun (unlines (takeWhile (/= "map 7") (lines (saveText start))))))
+  , check "an older save's B3 gets the new stair down" DownStairs
+      (maybe Plain (\g => maybe Plain (\lv => featureAt lv (MkPos 4 0)) (getAt 2 g.floors))
+         (loadText dun (unlines (map (\l => if l == "row |$ . . .|> . . . .D$|" then "row |$ . . .|. . . . .D$|" else l)
+                                    (lines (saveText start))))))
+  , check "the fang shows in the status" " 竜の牙" ((catalog Japanese).inventoryText [DragonFang])
   , check "levels past 5 take longer" [900, 1400, 2000, 2700] (map nextLevelAt [5, 6, 7, 8])
   , check "the dragon's names" ("魔竜", "Dragon Fang") ((catalog Japanese).monsterName Dragon, (catalog English).itemName DragonFang)
+  ]
+
+||| A game at the tavern with this many bonus points.
+withBonus : Nat -> Game
+withBonus n = { bonus := n } tavern
+
+raceTests : List Result
+raceTests =
+  [ check "what an ability is worth" [-2, -1, 0, 0, 1, 2, 3] (map modifier [5, 7, 8, 13, 14, 16, 18])
+  , check "the standard abilities are worth nothing" True
+      (all (\c => all (\v => modifier v == 0) (abilityList (standard c)) && qualifies c (standard c)) allClasses)
+  , check "the starting party is human and standard" True
+      (all (\c => c.race == Human && c.abilities == standard c.cls) start.party)
+  , check "strength adds to hitting and to the blow" (attackBonus (recruit "a" Fighter) + 2, (damageDice (recruit "a" Fighter)).bonus + 2)
+      (let c = { abilities.str := 16 } (recruit "a" Fighter) in (attackBonus c, (damageDice c).bonus))
+  , check "agility adds to the armour" (armourClass (recruit "a" Thief) + 1)
+      (armourClass ({ abilities.agi := 15 } (recruit "a" Thief)))
+  , check "wits add SP, never below 1" (4, 1, 4)
+      (maxSp ({ abilities.iq := 16 } (recruit "a" Mage)), maxSp ({ abilities.iq := 3 } (recruit "a" Mage)),
+       maxSp ({ abilities.piety := 16 } (recruit "a" Priest)))
+  , check "vitality adds to the first HP" (13, 3)
+      ((recruitAs "a" Dwarf (MkAbilities 11 7 10 16 5 6) Fighter).hp, (recruitAs "a" Hobbit (MkAbilities 5 13 7 3 10 15) Mage).hp)
+  , check "and to each level's HP" True
+      (all (\s => let c = { abilities.vit := 18 } (plainCharacter "a" Fighter 1 10 10 0 0)
+                      (c', _, _) = gainXp 60 c (fromSeed s)
+                  in c'.maxHp >= 14) seeds)
+  , check "the classes ask for an ability" [True, False, False, False]
+      (map (\c => qualifies c (MkAbilities 11 10 10 10 10 10)) allClasses)
+  , check "the bonus is 6 to 10, or 10 more" True
+      (all (\s => let b = (step RollBonus ({ rng := fromSeed s } tavern)).bonus in (b >= 6 && b <= 10) || (b >= 16 && b <= 20)) seeds)
+  , check "the bonus sometimes comes big" True
+      (any (\s => (step RollBonus ({ rng := fromSeed s } tavern)).bonus >= 16) [1 .. 200])
+  , check "a point goes to the ability chosen" (Nothing, StatsMenu Elf ({ agi := 10 } (raceBase Elf)))
+      (pick (withBonus 3) (StatsMenu Elf (raceBase Elf)) 4)
+  , check "no point past the bonus" (Nothing, StatsMenu Elf ({ str := 8 } (raceBase Elf)))
+      (pick (withBonus 1) (StatsMenu Elf ({ str := 8 } (raceBase Elf))) 0)
+  , check "no ability past 18" (MkAbilities 18 8 8 8 8 9) (raise 0 (MkAbilities 18 8 8 8 8 9))
+  , check "undo, roll again, and done only with every point spent"
+      [ (Nothing, StatsMenu Human (raceBase Human)), (Just (Core RollBonus), StatsMenu Human (raceBase Human))
+      , (Nothing, StatsMenu Human ({ str := 9 } (raceBase Human))) ]
+      (map (pick (withBonus 3) (StatsMenu Human ({ str := 9 } (raceBase Human)))) [6, 7, 8])
+  , check "with every point spent, the classes" (Nothing, ClassMenu Human ({ str := 11 } (raceBase Human)))
+      (pick (withBonus 3) (StatsMenu Human ({ str := 11 } (raceBase Human))) 8)
+  , check "only a class the abilities allow" ((Nothing, NameEntry Human ({ str := 11 } (raceBase Human)) Fighter ""), (Nothing, ClassMenu Human ({ str := 11 } (raceBase Human))))
+      (pick start (ClassMenu Human ({ str := 11 } (raceBase Human))) 0, pick start (ClassMenu Human ({ str := 11 } (raceBase Human))) 3)
+  , check "back goes a step at a time" [TavernMenu, RaceMenu, StatsMenu Elf (raceBase Elf), ClassMenu Elf (raceBase Elf)]
+      [back start RaceMenu, back start (StatsMenu Elf (raceBase Elf)), back start (ClassMenu Elf (raceBase Elf)), back start (NameEntry Elf (raceBase Elf) Mage "a")]
+  , check "the tavern makes the member of that race" (Just (Elf, MkAbilities 7 14 10 6 9 6, 3))
+      (map (\c => (c.race, c.abilities, c.sp)) (head' (step (Recruit "リナ" Elf (MkAbilities 7 14 10 6 9 6) Mage) tavern).roster))
+  , check "but not a class the abilities forbid" [NotQualified Mage]
+      (take 1 (step (Recruit "リナ" Elf (raceBase Elf) Mage) tavern).notes)
+  , check "nor abilities the race could not have" [NotQualified Fighter]
+      (take 1 (step (Recruit "リナ" Hobbit (MkAbilities 11 7 7 6 10 19) Fighter) tavern).notes)
+  , check "races and abilities are saved" (Just [(Elf, MkAbilities 7 14 10 6 9 6)])
+      (map (map (\c => (c.race, c.abilities)) . (.roster)) (loadText dun (saveText (step (Recruit "リナ" Elf (MkAbilities 7 14 10 6 9 6) Mage) tavern))))
+  , check "a member of an older save is a standard human" (Just [(Human, standard Priest)])
+      (map (map (\c => (c.race, c.abilities)) . (.roster))
+           (loadText dun (unlines (map (\l => if isPrefixOf "reserve " l then "reserve リナ|priest|1|8|8|2|0|-|-|-|-" else l)
+                                      ("lambda-crawl save 5" :: drop 1 (lines (saveText (step (Recruit "リナ" Human (standard Priest) Priest) tavern))))))))
+  , check "luck turns poison aside some of the time" True
+      (any (\s => any (\n => case n of
+                               Resisted _ => True
+                               _ => False)
+                      (let p = map ({ abilities.luck := 18 }) start.party
+                       in roundNotesOf (fightRound p (MkBattle [MkGroup GiantRat [20, 20, 20, 20, 20] []] (replicate 6 Parry) 1 []) (fromSeed s)))) seeds)
+  , check "a lucky member may dodge a trap" True
+      (any (\s => any (\n => case n of
+                               Dodged _ => True
+                               _ => False)
+                      (step Forward ({ rng := fromSeed s, party $= map ({ abilities.luck := 18 }) . noThief } (at (MkPos 6 7) East))).notes) seeds)
+  , check "the names of the races" ("ドワーフ", "Hobbit") ((catalog Japanese).label (RaceName Dwarf), (catalog English).label (RaceName Hobbit))
   ]
 
 campTests : List Result
@@ -1025,17 +1106,17 @@ campTests =
 tavernTests : List Result
 tavernTests =
   [ check "a new character waits at the tavern" (6, ["リナ"], [Recruited "リナ"])
-      (let g = step (Recruit "リナ" Mage) tavern in (length g.party, map (.name) g.roster, take 1 g.notes))
+      (let g = step (Recruit "リナ" Human (standard Mage) Mage) tavern in (length g.party, map (.name) g.roster, take 1 g.notes))
   , check "a new character is level 1 with the HP of the class" (Just (1, 11, 11, 0))
-      (map (\c => (c.level, c.hp, c.maxHp, c.sp)) (head' (step (Recruit "ガイ" Fighter) tavern).roster))
+      (map (\c => (c.level, c.hp, c.maxHp, c.sp)) (head' (step (Recruit "ガイ" Human (standard Fighter) Fighter) tavern).roster))
   , check "a new mage has spell points" (Just True)
-      (map (\c => c.sp > 0) (head' (step (Recruit "リナ" Mage) tavern).roster))
-  , check "only at the tavern" [NotHere Tavern] (take 1 (step (Recruit "リナ" Mage) town).notes)
+      (map (\c => c.sp > 0) (head' (step (Recruit "リナ" Human (standard Mage) Mage) tavern).roster))
+  , check "only at the tavern" [NotHere Tavern] (take 1 (step (Recruit "リナ" Human (standard Mage) Mage) town).notes)
   , check "names must be good" [[BadName], [BadName], [BadName], [BadName], [Recruited "abcdef"]]
-      (map (\n => take 1 (step (Recruit n Mage) tavern).notes) ["", "a|b", " ab", "abcdefg", "abcdef"])
-  , check "names are not used twice" [NameTaken "アルド"] (take 1 (step (Recruit "アルド" Thief) tavern).notes)
+      (map (\n => take 1 (step (Recruit n Human (standard Mage) Mage) tavern).notes) ["", "a|b", " ab", "abcdefg", "abcdef"])
+  , check "names are not used twice" [NameTaken "アルド"] (take 1 (step (Recruit "アルド" Human (standard Thief) Thief) tavern).notes)
   , check "the tavern holds 12" [TavernFull]
-      (take 1 (step (Recruit "x" Mage) ({ roster := map (\n => recruit n Thief) ["a", "b", "c", "d", "e", "f"] } tavern)).notes)
+      (take 1 (step (Recruit "x" Human (standard Mage) Mage) ({ roster := map (\n => recruit n Thief) ["a", "b", "c", "d", "e", "f"] } tavern)).notes)
   , check "the party is full at 6" [PartyFull]
       (take 1 (step (Join 0) ({ roster := [recruit "リナ" Mage] } tavern)).notes)
   , check "leaving and joining move a member" (["ベルカ", "ゴウ", "シオン", "ミラ", "ネロ", "アルド"], [])
@@ -1045,20 +1126,20 @@ tavernTests =
   , check "a party of one can explore" (1, True)
       (let g = step Forward ({ party := take 1 (startingParty names) } start) in (length g.party, not (isDefeated g)))
   , check "the waiting characters are saved" (Just ["リナ"])
-      (map (map (.name) . (.roster)) (loadText dun (saveText (step (Recruit "リナ" Mage) tavern))))
+      (map (map (.name) . (.roster)) (loadText dun (saveText (step (Recruit "リナ" Human (standard Mage) Mage) tavern))))
   , check "a save of version 3 loads with nobody waiting" (Just 0)
       (map (length . (.roster)) (loadText dun (unlines ("lambda-crawl save 3" :: drop 1 (lines (saveText start))))))
-  , check "the tavern menu leads to the classes, then the name" ((Nothing, ClassMenu), (Nothing, NameEntry Priest ""))
-      (pick start TavernMenu 0, pick start ClassMenu 2)
-  , check "the name is typed and accepted" (Just (Core (Recruit "ab" Thief)), TavernMenu)
-      (pick start (typeChar (const True) 'b' (typeChar (const True) 'a' (NameEntry Thief ""))) 0)
-  , check "spaces at the ends are dropped" (Just (Core (Recruit "ab" Thief)), TavernMenu)
-      (pick start (NameEntry Thief " ab ") 0)
-  , check "a name that would not fit is not typed" (NameEntry Thief "ab")
-      (typeChar (\s => length s <= 2) 'c' (NameEntry Thief "ab"))
-  , check "erasing a letter, then back to the classes" (NameEntry Thief "a", ClassMenu)
-      (erase (NameEntry Thief "ab"), erase (NameEntry Thief ""))
-  , check "DEL is not a letter of a name" [BadName] (take 1 (step (Recruit "a\DEL" Mage) tavern).notes)
+  , check "the tavern menu leads to the races, which roll the bonus" ((Nothing, RaceMenu), (Just (Core RollBonus), StatsMenu Elf (raceBase Elf)))
+      (pick start TavernMenu 0, pick start RaceMenu 1)
+  , check "the name is typed and accepted" (Just (Core (Recruit "ab" Human (standard Thief) Thief)), TavernMenu)
+      (pick start (typeChar (const True) 'b' (typeChar (const True) 'a' (NameEntry Human (standard Thief) Thief ""))) 0)
+  , check "spaces at the ends are dropped" (Just (Core (Recruit "ab" Human (standard Thief) Thief)), TavernMenu)
+      (pick start (NameEntry Human (standard Thief) Thief " ab ") 0)
+  , check "a name that would not fit is not typed" (NameEntry Human (standard Thief) Thief "ab")
+      (typeChar (\s => length s <= 2) 'c' (NameEntry Human (standard Thief) Thief "ab"))
+  , check "erasing a letter, then back to the classes" (NameEntry Human (standard Thief) Thief "a", ClassMenu Human (standard Thief))
+      (erase (NameEntry Human (standard Thief) Thief "ab"), erase (NameEntry Human (standard Thief) Thief ""))
+  , check "DEL is not a letter of a name" [BadName] (take 1 (step (Recruit "a\DEL" Human (standard Mage) Mage) tavern).notes)
   , check "menu keys go on past 9 with letters" ["1", "9", "a", "c"] (map pickKey [0, 8, 9, 11])
   , check "who may leave: someone able to act must stay" [False, True]
       (map (\i => canLeave i (kill 1 (take 2 (startingParty names)))) [0, 1])
@@ -1169,7 +1250,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

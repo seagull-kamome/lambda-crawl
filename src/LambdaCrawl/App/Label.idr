@@ -2,6 +2,7 @@
 module LambdaCrawl.App.Label
 
 import LambdaCrawl.Core.Class
+import LambdaCrawl.Core.Race
 
 %default total
 
@@ -34,6 +35,15 @@ data Label
   | JoinEntry
   | LeaveEntry
   | ClassTitle
+  | RaceTitle
+  | RaceName Race
+  | StatsTitle Race Int   -- the race, the bonus points left
+  | AbilityName Nat       -- in screen order
+  | ResetPoints
+  | Reroll
+  | Decide
+  | ClassNeed Class       -- what the class asks of the abilities
+  | AbilitiesLine Abilities
   | ClassFull Class      -- the class named in full
   | NameTitle
   | NameGuide

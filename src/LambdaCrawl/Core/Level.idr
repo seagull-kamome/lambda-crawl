@@ -191,6 +191,17 @@ findAll f lv =
     range Z = []
     range (S k) = range k ++ [k]
 
+||| Stairs the definition `orig` has where `saved` shows a plain cell, as
+||| in a save made before those stairs were added.
+export
+restoreStairs : Level -> Level -> Level
+restoreStairs orig saved = foldl put saved (findAll UpStairs orig ++ findAll DownStairs orig)
+  where
+    put : Level -> Pos -> Level
+    put lv p =
+      if featureAt lv p /= Plain then lv else
+      maybe lv (\c => setChar (2 * p.x + 1) (2 * p.y + 1) c lv) (charAt orig (2 * p.x + 1) (2 * p.y + 1))
+
 cellAt : List (List Cell) -> Pos -> Maybe Cell
 cellAt cells p = if p.x < 0 || p.y < 0 then Nothing else nth (cast p.y) cells >>= nth (cast p.x)
 

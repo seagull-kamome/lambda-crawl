@@ -13,6 +13,7 @@ import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Spell
+import LambdaCrawl.Core.Race
 import LambdaCrawl.Render.Theme
 
 %default total
@@ -71,6 +72,28 @@ classFull Thief = "盗賊"
 classFull Priest = "僧侶"
 classFull Mage = "魔術師"
 
+raceJa : Race -> String
+raceJa Human = "人間"
+raceJa Elf = "エルフ"
+raceJa Dwarf = "ドワーフ"
+raceJa Gnome = "ノーム"
+raceJa Hobbit = "ホビット"
+
+abilityJa : Nat -> String
+abilityJa 0 = "力"
+abilityJa 1 = "知恵"
+abilityJa 2 = "信仰"
+abilityJa 3 = "生命力"
+abilityJa 4 = "素早さ"
+abilityJa _ = "運"
+
+||| The ability a class asks for, in screen order.
+needed : Class -> Nat
+needed Fighter = 0
+needed Thief = 4
+needed Priest = 2
+needed Mage = 1
+
 export
 label : Label -> String
 label (InnTitle g) = "宿屋  所持金 " ++ show g ++ " G"
@@ -100,6 +123,17 @@ label RecruitEntry = "仲間を作る"
 label JoinEntry = "パーティに入れる"
 label LeaveEntry = "パーティから外す"
 label (ClassFull c) = classFull c
+label RaceTitle = "種族は？"
+label (RaceName r) = raceJa r
+label (StatsTitle r n) = raceJa r ++ "  ボーナス残り " ++ show n ++ " 点"
+label (AbilityName n) = abilityJa n
+label ResetPoints = "割り振りを戻す"
+label Reroll = "ボーナスを振り直す"
+label Decide = "決める"
+label (ClassNeed c) = "（" ++ abilityJa (needed c) ++ " 11 以上）"
+label (AbilitiesLine a) =
+  "力" ++ show a.str ++ " 知" ++ show a.iq ++ " 信" ++ show a.piety
+  ++ " 生" ++ show a.vit ++ " 速" ++ show a.agi ++ " 運" ++ show a.luck
 label ClassTitle = "職業は？"
 label NameTitle = "名前は？（全角 3 文字・半角 6 文字まで）"
 label NameGuide = "Enter 決定  BS 1 文字消す  Esc 閉じる"
@@ -220,6 +254,9 @@ noteText (NotPoisoned a) = a ++ "は毒に冒されていない。"
 noteText (Recruited a) = a ++ "が酒場で仲間になった。"
 noteText (Joined a) = a ++ "がパーティに加わった。"
 noteText (LeftParty a) = a ++ "は酒場で待つことにした。"
+noteText (Resisted a) = a ++ "は運よく逃れた"
+noteText (Dodged a) = a ++ "は運よく罠を避けた。"
+noteText (NotQualified c) = "その能力値では" ++ classFull c ++ "になれない。"
 noteText BadName = "その名前は使えない。"
 noteText (NameTaken a) = a ++ "という仲間はもういる。"
 noteText TavernFull = "酒場はいっぱいだ（12 人まで）。"
@@ -300,6 +337,7 @@ inventoryText items =
   in (if potions > 0 then " 薬" ++ show potions else "")
      ++ (if keys > 0 then " 鍵" else "")
      ++ (if elem Orb items then " 宝珠" else "")
+     ++ (if elem DragonFang items then " 竜の牙" else "")
 
 export
 place : Place -> Int -> Int -> String

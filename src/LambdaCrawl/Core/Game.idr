@@ -27,7 +27,8 @@ data Command
   | Lodge               -- a night at the inn
   | Care Nat            -- the temple raises or cures this member
   | Unequip Nat Bool    -- take off this member's weapon (True) or armour
-  | Recruit String Class  -- the tavern makes a new character, who waits there
+  | Recruit String Race Abilities Class  -- the tavern makes a new character, who waits there
+  | RollBonus           -- the bonus points of a new character
   | Join Nat            -- the n-th waiting character joins the party
   | Leave Nat           -- this member goes to wait at the tavern
   | Bivouac             -- a night in the open, from the camp
@@ -55,7 +56,8 @@ Show Command where
   show Lodge = "Lodge"
   show (Care i) = "Care " ++ show i
   show (Unequip i w) = "Unequip " ++ show i ++ " " ++ show w
-  show (Recruit n c) = "Recruit " ++ show n ++ " " ++ show c
+  show (Recruit n r a c) = "Recruit " ++ show n ++ " " ++ show r ++ " " ++ show a ++ " " ++ show c
+  show RollBonus = "RollBonus"
   show (Join i) = "Join " ++ show i
   show (Leave i) = "Leave " ++ show i
   show Bivouac = "Bivouac"
@@ -103,6 +105,8 @@ record Game where
   ||| The day of the adventure, from 1; a night in the open or at the inn
   ||| begins the next.
   day : Nat
+  ||| The bonus points last rolled at the tavern; not saved.
+  bonus : Nat
   ||| How many notes have been added since the game was made or loaded;
   ||| the app uses it to show a round's notes one at a time.
   told : Nat
@@ -132,7 +136,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 0
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -181,10 +185,12 @@ hurtAll dice g = foldl one g (livingIndices g.party)
   where
     one : Game -> Nat -> Game
     one g i =
-      let (dmg, r) = roll dice g.rng
+      let (escaped, r0) = maybe (False, g.rng) (\c => lucky c g.rng) (memberAt i g.party)
+          (dmg, r) = roll dice r0
           (party', fell) = hurt i dmg g.party
           name = maybe "" (.name) (memberAt i g.party)
-      in addNotes (TrapHurt name dmg :: (if fell then [Fallen name] else []))
+      in if escaped then addNotes [Dodged name] ({ rng := r0 } g) else
+         addNotes (TrapHurt name dmg :: (if fell then [Fallen name] else []))
            ({ party := party', rng := r } g)
 
 springTrap : Game -> Game
@@ -502,13 +508,21 @@ tavernLimit, partyLimit : Nat
 tavernLimit = 12
 partyLimit = 6
 
-recruitAt : String -> Class -> Game -> Game
-recruitAt n c g =
+||| 6 to 10 bonus points, and one time in ten 10 more.
+rollBonus : Game -> Game
+rollBonus g =
+  let (n, r1) = uniform 5 g.rng
+      (big, r2) = chance 1 10 r1
+  in { bonus := 6 + n + (if big then 10 else 0), rng := r2 } g
+
+recruitAt : String -> Race -> Abilities -> Class -> Game -> Game
+recruitAt n r a c g =
   if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
   if not (goodName n) then addNotes [BadName] g else
   if any (\m => m.name == n) (g.party ++ g.roster) then addNotes [NameTaken n] g else
   if length g.party + length g.roster >= tavernLimit then addNotes [TavernFull] g else
-  addNotes [Recruited n] ({ roster $= (++ [recruit n c]) } g)
+  if not (withinRace r a && qualifies c a) then addNotes [NotQualified c] g else
+  addNotes [Recruited n] ({ roster $= (++ [recruitAs n r a c]) } g)
 
 join : Nat -> Game -> Game
 join i g =
@@ -616,7 +630,8 @@ explore (Sell n) g = sell n g
 explore Lodge g = lodge g
 explore (Care i) g = care i g
 explore (Unequip i w) g = unequip i w g
-explore (Recruit n c) g = recruitAt n c g
+explore (Recruit n r a c) g = recruitAt n r a c g
+explore RollBonus g = rollBonus g
 explore (Join i) g = join i g
 explore (Leave i) g = leave i g
 explore Bivouac g = bivouac g
@@ -632,7 +647,7 @@ restart g =
     (newGame g.dungeon [] 0)
   where
     again : Character -> Character
-    again c = recruit c.name c.cls
+    again c = recruitAs c.name c.race c.abilities c.cls
 
 export
 step : Command -> Game -> Game

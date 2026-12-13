@@ -33,8 +33,10 @@ data Menu
   | SpellTarget Nat Spell -- the ally this member's spell is aimed at
   | FoeTarget Nat (Maybe Spell) -- the group this member fights or casts at
   | TavernMenu
-  | ClassMenu             -- the class of a new character
-  | NameEntry Class String  -- typing the new character's name
+  | RaceMenu              -- the race of a new character
+  | StatsMenu Race Abilities  -- spending the bonus points
+  | ClassMenu Race Abilities  -- the class of a new character
+  | NameEntry Race Abilities Class String  -- typing the new character's name
   | JoinMenu              -- who waiting joins the party
   | LeaveMenu             -- which member goes to wait
   | History Nat           -- the messages, this many back from the newest
@@ -60,8 +62,10 @@ Eq Menu where
   SpellTarget a s == SpellTarget b t = a == b && s == t
   FoeTarget a s == FoeTarget b t = a == b && s == t
   TavernMenu == TavernMenu = True
-  ClassMenu == ClassMenu = True
-  NameEntry c s == NameEntry d t = c == d && s == t
+  RaceMenu == RaceMenu = True
+  StatsMenu r a == StatsMenu q b = r == q && a == b
+  ClassMenu r a == ClassMenu q b = r == q && a == b
+  NameEntry r a c s == NameEntry q b d t = r == q && a == b && c == d && s == t
   JoinMenu == JoinMenu = True
   LeaveMenu == LeaveMenu = True
   History a == History b = a == b
@@ -88,8 +92,10 @@ Show Menu where
   show (SpellTarget i s) = "SpellTarget " ++ show i ++ " " ++ show s
   show (FoeTarget i s) = "FoeTarget " ++ show i ++ " " ++ show s
   show TavernMenu = "TavernMenu"
-  show ClassMenu = "ClassMenu"
-  show (NameEntry c s) = "NameEntry " ++ show c ++ " " ++ show s
+  show RaceMenu = "RaceMenu"
+  show (StatsMenu r a) = "StatsMenu " ++ show r ++ " " ++ show a
+  show (ClassMenu r a) = "ClassMenu " ++ show r ++ " " ++ show a
+  show (NameEntry r a c s) = "NameEntry " ++ show r ++ " " ++ show a ++ " " ++ show c ++ " " ++ show s
   show JoinMenu = "JoinMenu"
   show LeaveMenu = "LeaveMenu"
   show (History n) = "History " ++ show n
@@ -182,6 +188,11 @@ fitTarget : Spell -> Character -> Bool
 fitTarget Raise c = not (alive c)
 fitTarget _ c = alive c
 
+||| The bonus points not yet spent.
+export
+pointsLeft : Game -> Race -> Abilities -> Int
+pointsLeft g r a = cast g.bonus - spent r a
+
 castCommand : Game -> Nat -> Spell -> Maybe Nat -> Action
 castCommand g i s t = Core (if fighting g then Give (Cast s t) else CastOutside i s t)
 
@@ -229,12 +240,26 @@ pick g (FoeTarget i s) n =
   case getAt n (groupsStanding g) of
     Nothing => (Nothing, FoeTarget i s)
     Just j => (Just (Core (Give (maybe (Fight j) (\sp => Cast sp (Just j)) s))), NoMenu)
-pick g TavernMenu 0 = (Nothing, ClassMenu)
+pick g TavernMenu 0 = (Nothing, RaceMenu)
 pick g TavernMenu 1 = (Nothing, JoinMenu)
 pick g TavernMenu 2 = (Nothing, LeaveMenu)
 pick g TavernMenu _ = (Nothing, TavernMenu)
-pick g ClassMenu n = (Nothing, maybe ClassMenu (\c => NameEntry c "") (getAt n allClasses))
-pick g (NameEntry c s) _ = (Just (Core (Recruit (trim s) c)), TavernMenu)
+pick g RaceMenu n =
+  case getAt n allRaces of
+    Just r => (Just (Core RollBonus), StatsMenu r (raceBase r))
+    Nothing => (Nothing, RaceMenu)
+pick g (StatsMenu r a) n =
+  let left = pointsLeft g r a in
+  case n of
+    6 => (Nothing, StatsMenu r (raceBase r))
+    7 => (Just (Core RollBonus), StatsMenu r (raceBase r))
+    8 => (Nothing, if left == 0 then ClassMenu r a else StatsMenu r a)
+    _ => (Nothing, if n < 6 && left > 0 then StatsMenu r (raise n a) else StatsMenu r a)
+pick g (ClassMenu r a) n =
+  case getAt n allClasses of
+    Just c => (Nothing, if qualifies c a then NameEntry r a c "" else ClassMenu r a)
+    Nothing => (Nothing, ClassMenu r a)
+pick g (NameEntry r a c s) _ = (Just (Core (Recruit (trim s) r a c)), TavernMenu)
 pick g JoinMenu n = (Just (Core (Join n)), JoinMenu)
 pick g LeaveMenu n = (Just (Core (Leave n)), LeaveMenu)
 pick g (History n) _ = (Nothing, History n)
@@ -267,10 +292,12 @@ back g CasterMenu = if camping g then CampMenu else NoMenu
 back g DetailPick = if camping g then CampMenu else NoMenu
 back _ (GearPick i _) = Detail i
 back _ (Detail _) = DetailPick
-back _ ClassMenu = TavernMenu
+back _ RaceMenu = TavernMenu
+back _ (StatsMenu _ _) = RaceMenu
+back _ (ClassMenu r a) = StatsMenu r a
 back _ JoinMenu = TavernMenu
 back _ LeaveMenu = TavernMenu
-back _ (NameEntry _ _) = ClassMenu
+back _ (NameEntry r a _ _) = ClassMenu r a
 back _ (SpellTarget i _) = SpellMenu i
 back _ (FoeTarget i (Just _)) = SpellMenu i
 back g (SpellMenu _) = if fighting g then NoMenu else CasterMenu
@@ -279,23 +306,23 @@ back _ _ = NoMenu
 ||| Typing a name: the keys are letters, not choices.
 export
 typing : Menu -> Bool
-typing (NameEntry _ _) = True
+typing (NameEntry _ _ _ _) = True
 typing _ = False
 
 ||| Add a typed character to the name, if the longer name still `fits`.
 export
 typeChar : (String -> Bool) -> Char -> Menu -> Menu
-typeChar fits c (NameEntry k s) =
-  let s' = s ++ pack [c] in if fits s' then NameEntry k s' else NameEntry k s
+typeChar fits c (NameEntry r a k s) =
+  let s' = s ++ pack [c] in if fits s' then NameEntry r a k s' else NameEntry r a k s
 typeChar _ _ m = m
 
 ||| Backspace while typing: one character back, or back to the classes.
 export
 erase : Menu -> Menu
-erase (NameEntry k s) =
+erase (NameEntry r a k s) =
   case unpack s of
-    [] => ClassMenu
-    cs => NameEntry k (pack (reverse (drop 1 (reverse cs))))
+    [] => ClassMenu r a
+    cs => NameEntry r a k (pack (reverse (drop 1 (reverse cs))))
 erase m = m
 
 ||| The key of the n-th entry (0-based) of a menu: 1 to 9, then a to z.

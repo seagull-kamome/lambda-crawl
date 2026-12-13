@@ -320,6 +320,12 @@ castSpell i c s t st =
         Just (j, m) => if alive m then f j m.name else say (Fizzled c.name) (spendSp i (spellCost s) st)
         Nothing => say (Fizzled c.name) (spendSp i (spellCost s) st)
 
+||| The harm `hurt` befalls the member unless luck turns it aside.
+unlessLucky : Character -> RoundState -> RoundState -> RoundState
+unlessLucky c hurt st =
+  let (escaped, g) = lucky c st.gen
+  in if escaped then say (Resisted c.name) ({ gen := g } st) else { gen := g } hurt
+
 ||| A giant rat's bite may poison and a zombie's touch may paralyse, one
 ||| time in four, a member who is not already so.
 afflict : MonsterKind -> Nat -> RoundState -> RoundState
@@ -328,7 +334,7 @@ afflict k t st =
     (GiantRat, Just c) => if c.poisoned then st else
                           let (yes, g) = chance 1 4 st.gen
                               st' : RoundState = { gen := g } st
-                          in if yes then say (Poisoned c.name) ({ crew $= updateAt t ({ poisoned := True }) } st') else st'
+                          in if yes then unlessLucky c (say (Poisoned c.name) ({ crew $= updateAt t ({ poisoned := True }) } st')) st' else st'
     (Zombie, Just c) => paralyse c
     (Wraith, Just c) => paralyse c
     _ => st
@@ -337,7 +343,7 @@ afflict k t st =
     paralyse c = if c.paralyzed then st else
                         let (yes, g) = chance 1 4 st.gen
                             st' : RoundState = { gen := g } st
-                        in if yes then say (Paralyzed c.name) ({ crew $= updateAt t ({ paralyzed := True }) } st') else st'
+                        in if yes then unlessLucky c (say (Paralyzed c.name) ({ crew $= updateAt t ({ paralyzed := True }) } st')) st' else st'
 
 foeAttack : MonsterKind -> RoundState -> RoundState
 foeAttack k st =
@@ -446,7 +452,7 @@ initiative members groups party g =
   in (map (\(_, _, actor) => actor) sorted, g2)
   where
     memberLevel : Nat -> Int
-    memberLevel i = maybe 0 (\c => cast c.level) (memberAt i party)
+    memberLevel i = maybe 0 (\c => cast c.level + modifier c.abilities.agi) (memberAt i party)
 
     speedOf : Nat -> Int
     speedOf j = maybe 0 (\gr => (stats gr.kind).speed) (getAt j groups)

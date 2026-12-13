@@ -20,7 +20,7 @@ import LambdaCrawl.Core.Rng
 
 export
 header : String
-header = "lambda-crawl save 5"
+header = "lambda-crawl save 6"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -42,6 +42,12 @@ parseClass s = find (\c => classCode c == s) [Fighter, Thief, Priest, Mage]
 
 parseGear : String -> Maybe GearKind
 parseGear s = find (\k => show k == s) allGear
+
+raceCode : Race -> String
+raceCode r = toLower (show r)
+
+parseRace : String -> Maybe Race
+parseRace s = find (\r => raceCode r == s) allRaces
 
 itemCode : Item -> String
 itemCode Potion = "potion"
@@ -94,17 +100,24 @@ memberCode : Character -> String
 memberCode c =
   joinBy "|" [ c.name, classCode c.cls, show c.level, show c.hp, show c.maxHp, show c.sp, show c.xp
              , maybe "-" show c.wielded, maybe "-" show c.worn
-             , if c.poisoned then "poisoned" else "-", if c.paralyzed then "paralyzed" else "-" ]
+             , if c.poisoned then "poisoned" else "-", if c.paralyzed then "paralyzed" else "-"
+             , raceCode c.race, joinBy "," (map show (abilityList c.abilities)) ]
 
 parseMember : String -> Maybe Character
 parseMember s =
   case forget (split (== '|') s) of
     [n, c, l, hp, m, sp, xp, w, a] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
-                     (parseNat sp) (parseNat xp) (gear w) (gear a) (Just False) (Just False) |]
+                     (parseNat sp) (parseNat xp) (gear w) (gear a) (Just False) (Just False)
+                     (Just Human) (map standard (parseClass c)) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
-                     (parseNat sp) (parseNat xp) (gear w) (gear a) (flag "poisoned" p) (flag "paralyzed" z) |]
+                     (parseNat sp) (parseNat xp) (gear w) (gear a) (flag "poisoned" p) (flag "paralyzed" z)
+                     (Just Human) (map standard (parseClass c)) |]
+    [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab] =>
+      [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
+                     (parseNat sp) (parseNat xp) (gear w) (gear a) (flag "poisoned" p) (flag "paralyzed" z)
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fromList) |]
     _ => Nothing
   where
     flag : String -> String -> Maybe Bool
@@ -176,9 +189,10 @@ loadText : Dungeon -> String -> Maybe Game
 loadText d text = do
   (h :: rest) <- Just (lines text)
     | [] => Nothing
-  -- Version 4 counts no days; version 3 also has nobody waiting at the
-  -- tavern; version 2 also has no poison or paralysis.
-  if not (elem h [header, "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
+  -- Version 5 has no races or abilities; version 4 also counts no days;
+  -- version 3 also has nobody waiting at the tavern; version 2 also has
+  -- no poison or paralysis.
+  if not (elem h [header, "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
   let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
@@ -207,7 +221,7 @@ loadText d text = do
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
-  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0)
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 0)
   where
     ||| The world never changes in play, so it always comes from the
     ||| definition: its walls must match its terrain.
@@ -216,5 +230,5 @@ loadText d text = do
       if isOutdoor orig || null rows then Just orig else
       case parseLevel orig.name rows of
         Right l => if l.width == orig.width && l.height == orig.height
-                      then Just ({ look := orig.look } l) else Nothing
+                      then Just (restoreStairs orig ({ look := orig.look } l)) else Nothing
         Left _ => Nothing

@@ -4,6 +4,7 @@ module LambdaCrawl.Core.Party
 import Data.List
 import Data.String
 import public LambdaCrawl.Core.Class
+import public LambdaCrawl.Core.Race
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Rng
@@ -26,6 +27,8 @@ record Character where
   poisoned : Bool
   ||| A paralysed member takes no orders until cured.
   paralyzed : Bool
+  race : Race
+  abilities : Abilities
 
 public export
 alive : Character -> Bool
@@ -70,7 +73,10 @@ casts _ = False
 
 export
 maxSp : Character -> Nat
-maxSp c = if casts c.cls then S c.level else 0
+maxSp c =
+  if not (casts c.cls) then 0 else
+  let wits = if c.cls == Mage then c.abilities.iq else c.abilities.piety
+  in cast (max 1 (cast (S c.level) + modifier wits))
 
 ||| Total experience needed to reach level `n + 1`.
 export
@@ -87,7 +93,7 @@ nextLevelAt n = 2000 + 700 * (n `minus` 7)
 ||| A character with nothing equipped.
 export
 plainCharacter : String -> Class -> (level : Nat) -> (hp, maxHp : Int) -> (sp, xp : Nat) -> Character
-plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing False False
+plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing False False Human (standard c)
 
 ||| Which classes may use a piece of gear.
 export
@@ -105,17 +111,17 @@ canUse c Mithril = c /= Mage
 ||| Armour class with the armour worn.
 export
 armourClass : Character -> Int
-armourClass c = baseAc c.cls + maybe 0 acBonus c.worn
+armourClass c = baseAc c.cls + modifier c.abilities.agi + maybe 0 acBonus c.worn
 
 ||| The to-hit bonus with the weapon wielded.
 export
 attackBonus : Character -> Int
-attackBonus c = toHit c + maybe 0 hitBonus c.wielded
+attackBonus c = toHit c + modifier c.abilities.str + maybe 0 hitBonus c.wielded
 
 ||| The damage of a blow with the weapon wielded.
 export
 damageDice : Character -> Dice
-damageDice c = { bonus $= (+ maybe 0 damageBonus c.wielded) } (weapon c.cls)
+damageDice c = { bonus $= (+ (modifier c.abilities.str + maybe 0 damageBonus c.wielded)) } (weapon c.cls)
 
 mkCharacter : String -> Class -> Int -> Character
 mkCharacter n c hp = let ch = plainCharacter n c 1 hp hp 0 0 in { sp := maxSp ch } ch
@@ -128,10 +134,26 @@ startHp Thief = 7
 startHp Priest = 8
 startHp Mage = 5
 
-||| A new level 1 character, as the tavern makes them.
+||| A new level 1 character of this race and these abilities.
+export
+recruitAs : String -> Race -> Abilities -> Class -> Character
+recruitAs n r a c =
+  let hp = max 1 (startHp c + modifier a.vit)
+      ch = { race := r, abilities := a } (plainCharacter n c 1 hp hp 0 0)
+  in { sp := maxSp ch } ch
+
+||| A new level 1 human with the class's standard abilities.
 export
 recruit : String -> Class -> Character
-recruit n c = mkCharacter n c (startHp c)
+recruit n c = recruitAs n Human (standard c) c
+
+||| Luck may turn harm aside: a member with a positive luck modifier `m`
+||| escapes `m` times in 6.  Nobody else draws for it.
+export
+lucky : Character -> Rng -> (Bool, Rng)
+lucky c g =
+  let m = modifier c.abilities.luck
+  in if m > 0 then chance (cast m) 6 g else (False, g)
 
 ||| A name the save and the party panel can hold: 1 to 6 characters, no
 ||| `|` (the save's separator), no control characters (C0, DEL or C1),
@@ -212,7 +234,8 @@ gainXp amount c g = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
     levelUps (S fuel) ch ns g =
       if ch.xp < nextLevelAt ch.level
          then (ch, ns, g)
-         else let (gain, g') = roll (hpDie ch.cls) g
+         else let (roll', g') = roll (hpDie ch.cls) g
+                  gain = max 1 (roll' + modifier ch.abilities.vit)
                   ch' = { level $= S, maxHp $= (+ gain), hp $= (+ gain) } ch
                   ch'' = { sp $= (+ (maxSp ch' `minus` maxSp ch)) } ch'
               in levelUps fuel ch'' (ns ++ [LevelUp ch''.name ch''.level]) g'

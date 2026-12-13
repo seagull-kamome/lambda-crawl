@@ -13,6 +13,7 @@ import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Spell
+import LambdaCrawl.Core.Race
 import LambdaCrawl.Render.Theme
 
 %default total
@@ -65,6 +66,21 @@ facilityName Shop = "the shop"
 facilityName Chapel = "the temple"
 facilityName Tavern = "the tavern"
 
+abilityEn : Nat -> String
+abilityEn 0 = "Strength"
+abilityEn 1 = "Intelligence"
+abilityEn 2 = "Piety"
+abilityEn 3 = "Vitality"
+abilityEn 4 = "Agility"
+abilityEn _ = "Luck"
+
+||| The ability a class asks for, in screen order.
+needed : Class -> Nat
+needed Fighter = 0
+needed Thief = 4
+needed Priest = 2
+needed Mage = 1
+
 export
 label : Label -> String
 label (InnTitle g) = "The inn  Gold " ++ show g
@@ -94,6 +110,17 @@ label RecruitEntry = "Make a character"
 label JoinEntry = "Add to the party"
 label LeaveEntry = "Leave the party"
 label (ClassFull c) = show c
+label RaceTitle = "Which race?"
+label (RaceName r) = show r
+label (StatsTitle r n) = show r ++ "  bonus points left " ++ show n
+label (AbilityName n) = abilityEn n
+label ResetPoints = "Undo the points"
+label Reroll = "Roll the bonus again"
+label Decide = "Done"
+label (ClassNeed c) = "(" ++ abilityEn (needed c) ++ " 11+)"
+label (AbilitiesLine a) =
+  "St" ++ show a.str ++ " IQ" ++ show a.iq ++ " Pi" ++ show a.piety
+  ++ " Vi" ++ show a.vit ++ " Ag" ++ show a.agi ++ " Lu" ++ show a.luck
 label ClassTitle = "Which class?"
 label NameTitle = "Name? (up to 6 letters)"
 label NameGuide = "Enter done  BS erase  Esc close"
@@ -214,6 +241,9 @@ noteText (NotPoisoned a) = a ++ " is not poisoned."
 noteText (Recruited a) = a ++ " is ready at the tavern."
 noteText (Joined a) = a ++ " joins the party."
 noteText (LeftParty a) = a ++ " waits at the tavern."
+noteText (Resisted a) = a ++ " is lucky and shrugs it off"
+noteText (Dodged a) = a ++ " is lucky and dodges the trap."
+noteText (NotQualified c) = "Those abilities do not make a " ++ show c ++ "."
 noteText BadName = "That name will not do."
 noteText (NameTaken a) = "There is already a " ++ a ++ "."
 noteText TavernFull = "The tavern is full (12 at most)."
@@ -294,6 +324,7 @@ inventoryText items =
   in (if potions > 0 then " Pot" ++ show potions else "")
      ++ (if keys > 0 then " Key" else "")
      ++ (if elem Orb items then " Orb" else "")
+     ++ (if elem DragonFang items then " Fang" else "")
 
 export
 place : Place -> Int -> Int -> String
