@@ -79,7 +79,7 @@ inn, shop, chapel, tavern : Game
 inn = atDoorOf 'i'
 shop = atDoorOf 's'
 chapel = atDoorOf 't'
-tavern = atDoorOf 'p'
+tavern = { bonus := 20 } (atDoorOf 'p')
 
 ||| On the world map, at the gate of the town.
 townGate : Game
@@ -1049,6 +1049,12 @@ raceTests =
       (map (\c => (c.race, c.abilities, c.sp)) (head' (step (Recruit "リナ" Elf (MkAbilities 7 14 10 6 9 6) Mage) tavern).roster))
   , check "but not a class the abilities forbid" [NotQualified Mage]
       (take 1 (step (Recruit "リナ" Elf (raceBase Elf) Mage) tavern).notes)
+  , check "nor more points than were rolled" [NotQualified Fighter]
+      (take 1 (step (Recruit "リナ" Human (MkAbilities 18 18 18 18 18 18) Fighter) tavern).notes)
+  , check "the points are gone once spent" 0 (step (Recruit "リナ" Elf (MkAbilities 7 14 10 6 9 6) Mage) tavern).bonus
+  , check "a save with an ability past 18 is refused" Nothing
+      (map (const ()) (loadText dun (unlines (map (\l => if isPrefixOf "member アルド" l then "member アルド|fighter|1|12|12|0|0|-|-|-|-|human|19,8,8,12,10,9" else l)
+                                                (lines (saveText start))))))
   , check "nor abilities the race could not have" [NotQualified Fighter]
       (take 1 (step (Recruit "リナ" Hobbit (MkAbilities 11 7 7 6 10 19) Fighter) tavern).notes)
   , check "races and abilities are saved" (Just [(Elf, MkAbilities 7 14 10 6 9 6)])

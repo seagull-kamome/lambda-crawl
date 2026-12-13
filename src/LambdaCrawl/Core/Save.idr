@@ -117,11 +117,14 @@ parseMember s =
     [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (flag "poisoned" p) (flag "paralyzed" z)
-                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fromList) |]
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) |]
     _ => Nothing
   where
     flag : String -> String -> Maybe Bool
     flag word v = if v == word then Just True else if v == "-" then Just False else Nothing
+
+    fitting : List Int -> Maybe Abilities
+    fitting vs = if all (\v => v >= 3 && v <= abilityMax) vs then fromList vs else Nothing
 
     gear : String -> Maybe (Maybe GearKind)
     gear "-" = Just Nothing

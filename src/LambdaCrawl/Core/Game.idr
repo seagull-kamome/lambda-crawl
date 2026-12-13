@@ -356,11 +356,13 @@ openChest g =
       in if disarmed
             then addNotes [Disarmed (maybe "" (.name) (livingThief g.party >>= \t => memberAt t g.party))] g'
             else case take 1 (livingIndices g.party) of
-                   [i] => let (dmg, r') = roll (MkDice 2 4 0) g'.rng
+                   [i] => let (escaped, r0) = maybe (False, g'.rng) (\c => lucky c g'.rng) (memberAt i g.party)
+                              (dmg, r') = roll (MkDice 2 4 0) r0
                               (party', fell) = hurt i dmg g.party
                               name = maybe "" (.name) (memberAt i g.party)
                               poisoned = updateAt i (\c => if alive c then { poisoned := True } c else c) party'
-                          in checkWipe (addNotes (NeedleHurt name dmg :: (if fell then [Fallen name] else [Poisoned name]))
+                          in if escaped then addNotes [Dodged name] ({ rng := r0 } g') else
+                             checkWipe (addNotes (NeedleHurt name dmg :: (if fell then [Fallen name] else [Poisoned name]))
                                           ({ party := poisoned, rng := r' } g'))
                    _ => g'
 
@@ -521,8 +523,8 @@ recruitAt n r a c g =
   if not (goodName n) then addNotes [BadName] g else
   if any (\m => m.name == n) (g.party ++ g.roster) then addNotes [NameTaken n] g else
   if length g.party + length g.roster >= tavernLimit then addNotes [TavernFull] g else
-  if not (withinRace r a && qualifies c a) then addNotes [NotQualified c] g else
-  addNotes [Recruited n] ({ roster $= (++ [recruitAs n r a c]) } g)
+  if not (withinRace r a && qualifies c a && spent r a <= cast g.bonus) then addNotes [NotQualified c] g else
+  addNotes [Recruited n] ({ roster $= (++ [recruitAs n r a c]), bonus := 0 } g)
 
 join : Nat -> Game -> Game
 join i g =
