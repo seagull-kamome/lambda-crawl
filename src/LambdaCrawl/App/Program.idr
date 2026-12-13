@@ -375,7 +375,10 @@ parameters (t : Catalog, cm : ColorMode)
     (t.giveTitle Antidote, memberEntries (\c => alive c && c.poisoned) hpText g)
   menuLines g (ItemTarget i) = (t.giveTitle i, memberEntries alive hpText g)
   menuLines g CasterMenu =
-    (t.casterTitle, memberEntries (\c => alive c && c.sp > 0) (\c => hpText c ++ " SP" ++ show c.sp) g)
+    ( t.casterTitle
+    , map (\(i, c) => entry i (canAct c && c.sp > 0 && not (null (spellsFor g i)))
+                             (padTo 7 c.name ++ t.className c.cls ++ " " ++ hpText c ++ " SP" ++ show c.sp))
+          (numbered g.party) )
   menuLines g (SpellMenu i) =
     ( t.spellsTitle (maybe "?" (.name) (memberAt i g.party))
     , case spellsFor g i of
