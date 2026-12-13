@@ -90,6 +90,11 @@ label (DetailStatus m) = "Status" ++ m
 label DetailSpells = "Spells"
 label NoSpellsKnown = "(casts no spells)"
 label DetailGuide = "digit another  BS back  Esc close"
+label HistoryTitle = "Messages"
+label HistoryGuide = "Up/Down scroll  Esc close"
+label NoHistory = "(nothing yet)"
+label HelpTitle = "Keys"
+label HelpText = "w s Up Down  forward, back\na d L R      turn\nq e          step aside\nEnter x      look, go in\nu            potion (most wounded)\ni            items and gear\nv            a member's details\nc            spells\nm            messages\no            options\nin battle    f fight p parry c cast r run\n             BS take back\nEsc          quit"
 label TakeOffTitle = "Whose gear?"
 label (TakeOffFrom a) = "Take off which of " ++ a ++ "'s?"
 
@@ -204,7 +209,7 @@ dirName West = "West"
 
 export
 exploreGuide : String
-exploreGuide = "wasdqe move Enter look/enter u potion i items v view c cast o opts Esc quit"
+exploreGuide = "wasd move Enter look/enter i items c cast m log ? keys"
 
 export
 menuGuide : String

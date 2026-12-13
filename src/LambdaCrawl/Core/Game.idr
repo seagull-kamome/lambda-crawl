@@ -100,7 +100,7 @@ record Game where
   roster : List Character
 
 noteLimit : Nat
-noteLimit = 20
+noteLimit = 100
 
 ||| Add notes given oldest first.
 addNotes : List Note -> Game -> Game

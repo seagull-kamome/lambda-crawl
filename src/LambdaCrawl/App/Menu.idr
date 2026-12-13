@@ -37,6 +37,8 @@ data Menu
   | NameEntry Class String  -- typing the new character's name
   | JoinMenu              -- who waiting joins the party
   | LeaveMenu             -- which member goes to wait
+  | History Nat           -- the messages, this many back from the newest
+  | HelpMenu
   | DetailPick            -- whose details to show
   | Detail Nat            -- the details of this member
   | UnequipMenu           -- whose gear to take off
@@ -62,6 +64,8 @@ Eq Menu where
   NameEntry c s == NameEntry d t = c == d && s == t
   JoinMenu == JoinMenu = True
   LeaveMenu == LeaveMenu = True
+  History a == History b = a == b
+  HelpMenu == HelpMenu = True
   DetailPick == DetailPick = True
   Detail a == Detail b = a == b
   UnequipMenu == UnequipMenu = True
@@ -88,6 +92,8 @@ Show Menu where
   show (NameEntry c s) = "NameEntry " ++ show c ++ " " ++ show s
   show JoinMenu = "JoinMenu"
   show LeaveMenu = "LeaveMenu"
+  show (History n) = "History " ++ show n
+  show HelpMenu = "HelpMenu"
   show DetailPick = "DetailPick"
   show (Detail i) = "Detail " ++ show i
   show UnequipMenu = "UnequipMenu"
@@ -203,6 +209,8 @@ pick g ClassMenu n = (Nothing, maybe ClassMenu (\c => NameEntry c "") (getAt n a
 pick g (NameEntry c s) _ = (Just (Core (Recruit (trim s) c)), TavernMenu)
 pick g JoinMenu n = (Just (Core (Join n)), JoinMenu)
 pick g LeaveMenu n = (Just (Core (Leave n)), LeaveMenu)
+pick g (History n) _ = (Nothing, History n)
+pick g HelpMenu _ = (Nothing, HelpMenu)
 pick g DetailPick n = (Nothing, if n < length g.party then Detail n else DetailPick)
 pick g (Detail i) n = (Nothing, if n < length g.party then Detail n else Detail i)
 pick g UnequipMenu n =
@@ -260,3 +268,18 @@ erase m = m
 export
 pickKey : Nat -> String
 pickKey n = if n < 9 then show (S n) else pack [chr (ord 'a' + cast n - 9)]
+
+||| The rows the message history shows at once.
+export
+historyRows : Nat
+historyRows = 14
+
+||| Scroll the history `d` messages older (or newer, if negative), staying
+||| within the `count` messages.
+export
+scroll : Int -> Nat -> Menu -> Menu
+scroll d count (History n) =
+  let top = cast (count `minus` historyRows)
+      n' = max 0 (min top (cast n + d))
+  in History (cast n')
+scroll _ _ m = m

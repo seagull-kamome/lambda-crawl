@@ -40,3 +40,8 @@ data Label
   | DetailSpells                  -- the heading of the spells
   | NoSpellsKnown
   | DetailGuide
+  | HistoryTitle
+  | HistoryGuide
+  | NoHistory
+  | HelpTitle
+  | HelpText                      -- the key list, a line per key

@@ -96,6 +96,7 @@ update' (TypeChar c) m = ({ menu $= typeChar fits c } m, NoCmd)
     fits : String -> Bool
     fits s = cast (stringWidth s) <= the Int 6 && all (\c => c /= '|' && ord c >= 32 && (ord c < 127 || ord c > 159)) (unpack s)
 update' Erase m = ({ menu $= erase } m, NoCmd)
+update' (Scroll d) m = ({ menu $= scroll d (length m.game.notes) } m, NoCmd)
 update' (Pick n) m =
   let (action, menu) = pick m.game m.menu n
       m' : Model = { menu := menu } m
@@ -313,6 +314,12 @@ parameters (t : Catalog, cm : ColorMode)
     ( t.label LeaveTitle
     , map (\(i, c) => entry i (canLeave i g.party) (padTo 7 c.name ++ t.className c.cls ++ " " ++ hpText c))
           (numbered g.party) )
+  menuLines g (History n) =
+    ( t.label HistoryTitle
+    , case g.notes of
+        [] => [styled dim (t.label NoHistory)]
+        ns => map (truncated plain . t.noteText) (reverse (take historyRows (drop n ns))) )
+  menuLines g HelpMenu = (t.label HelpTitle, map (truncated plain) (lines (t.label HelpText)))
   menuLines g DetailPick = (t.label DetailPickTitle, memberEntries (const True) hpText g)
   menuLines g (Detail i) =
     case memberAt i g.party of
@@ -372,6 +379,7 @@ parameters (t : Catalog, cm : ColorMode)
         guide = case menu of
                   NameEntry _ _ => t.label NameGuide
                   Detail _ => t.label DetailGuide
+                  History _ => t.label HistoryGuide
                   _ => t.menuGuide
     in column [] ([styled (withAttr Bold plain) title, text ""] ++ entries ++ [text "", styled dim guide])
 
@@ -426,6 +434,8 @@ exploreMenu (Press (KChar 'i') _) = Just ItemMenu
 exploreMenu (Press (KChar 'c') _) = Just CasterMenu
 exploreMenu (Press (KChar 'o') _) = Just OptionsMenu
 exploreMenu (Press (KChar 'v') _) = Just DetailPick
+exploreMenu (Press (KChar 'm') _) = Just (History 0)
+exploreMenu (Press (KChar '?') _) = Just HelpMenu
 exploreMenu _ = Nothing
 
 ||| Keys while a menu is open: digits choose, Esc closes, Backspace goes back.
@@ -436,6 +446,25 @@ menuKey (Press (KChar c) _) =
   if c >= '1' && c <= '9' then Just (Pick (cast (ord c - ord '1')))
   else if c >= 'a' && c <= 'z' then Just (Pick (cast (ord c - ord 'a' + 9))) else Nothing
 menuKey _ = Nothing
+
+isHistory : Menu -> Bool
+isHistory (History _) = True
+isHistory _ = False
+
+||| Keys in the message history: up for older, down for newer.
+historyKey : Input -> Maybe Msg
+historyKey (Press KUp _) = Just (Scroll 1)
+historyKey (Press KDown _) = Just (Scroll (-1))
+historyKey (Press KPageUp _) = Just (Scroll (cast historyRows))
+historyKey (Press KPageDown _) = Just (Scroll (- cast historyRows))
+historyKey (Press (KChar 'k') _) = Just (Scroll 1)
+historyKey (Press (KChar 'j') _) = Just (Scroll (-1))
+historyKey (Press (KChar 'w') _) = Just (Scroll 1)
+historyKey (Press (KChar 's') _) = Just (Scroll (-1))
+historyKey (Press KEscape _) = Just Close
+historyKey (Press KBackspace _) = Just Close
+historyKey (Press (KChar 'm') _) = Just Close
+historyKey _ = Nothing
 
 ||| Keys while typing a name: letters are typed, Enter accepts.
 nameKey : Input -> Maybe Msg
@@ -467,6 +496,7 @@ keyMsg : Model -> Input -> Maybe Msg
 keyMsg m i =
   if isCtrlC i then Just Exit else
   if typing m.menu then nameKey i else
+  if isHistory m.menu then historyKey i else
   if m.menu /= NoMenu then menuKey i else
   case i of
     Press KEscape _ => Just Exit

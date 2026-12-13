@@ -96,6 +96,11 @@ label (DetailStatus m) = "状態" ++ m
 label DetailSpells = "覚えた呪文"
 label NoSpellsKnown = "（呪文は使えない）"
 label DetailGuide = "数字 ほかの仲間  BS 戻る  Esc 閉じる"
+label HistoryTitle = "メッセージ履歴"
+label HistoryGuide = "↑↓ 送る  Esc 閉じる"
+label NoHistory = "（まだ何もない）"
+label HelpTitle = "操作説明"
+label HelpText = "w s ↑↓      前進・後退\na d ←→      左旋回・右旋回\nq e         横移動\nEnter x     調べる・施設に入る\nu           回復薬（最も傷の深い仲間に）\ni           持ち物・装備\nv           仲間の詳細\nc           呪文\nm           メッセージ履歴\no           設定\n戦闘中      f 戦う p 防御 c 呪文 r 逃げる\n            BS 取り消し\nEsc         終了"
 label TakeOffTitle = "誰の装備を外しますか？"
 label (TakeOffFrom a) = a ++ "の何を外しますか？"
 
@@ -210,7 +215,7 @@ dirName West = "西"
 
 export
 exploreGuide : String
-exploreGuide = "w/s前後 a/d旋回 q/e横 Enter調べる・入る u薬 i持ち物 v詳細 c呪文 o設定 Esc終了"
+exploreGuide = "w/s前後 a/d旋回 Enter調べる・入る i持ち物 c呪文 m履歴 ?操作説明"
 
 export
 menuGuide : String

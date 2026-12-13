@@ -903,6 +903,10 @@ tavernTests =
   , check "the details of a member, then another" ((Nothing, Detail 2), (Nothing, Detail 4), DetailPick)
       (pick start DetailPick 2, pick start (Detail 2) 4, back start (Detail 4))
   , check "no details past the party" (Nothing, Detail 1) (pick start (Detail 1) 7)
+  , check "the history scrolls within the messages" [History 1, History 0, History 6, History 0]
+      [scroll 1 20 (History 0), scroll (-3) 20 (History 2), scroll 50 20 (History 0), scroll 5 10 (History 0)]
+  , check "a hundred messages are kept" 100
+      (length (foldl (\g, _ => step Forward g) ({ facing := West } start) (replicate 120 ())).notes)
   , check "join and leave by number" ((Just (Core (Join 1)), JoinMenu), (Just (Core (Leave 4)), LeaveMenu))
       (pick start JoinMenu 1, pick start LeaveMenu 4)
   ]

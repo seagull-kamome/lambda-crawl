@@ -22,6 +22,7 @@ data Msg
   | Pick Nat     -- a digit in a menu, 0-based
   | TypeChar Char  -- a letter of a name being typed
   | Erase        -- Backspace while typing a name
+  | Scroll Int   -- through the message history, older when positive
   | Failed String  -- writing a file failed
 
 public export
