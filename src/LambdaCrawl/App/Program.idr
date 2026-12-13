@@ -336,7 +336,7 @@ parameters (t : Catalog) (cm : ColorMode)
             done = elem q g.questsDone
             mark = if done then t.label DoneMark else if taken then t.label TakenMark else ""
             (gold, xp) = questPay q
-        in [ entry n (not taken && not done) (t.label (QuestName q) ++ mark)
+        in [ entry n (not taken && not done && length g.quests < questLimit) (t.label (QuestName q) ++ mark)
            , styled dim ("   " ++ t.label (QuestGoalText q) ++ "  " ++ t.label (QuestPayText gold xp)) ])
         (numbered allQuests) )
   menuLines g (GearPick i w) =

@@ -164,7 +164,7 @@ label LeaveEntry = "Leave the party"
 label (ClassFull c) = show c
 label QuestBoardEntry = "Quest board"
 label ReportEntry = "Report quests"
-label (QuestBoardTitle n) = "Quest board (taken " ++ show n ++ "/3)"
+label (QuestBoardTitle n) = "Quest board (taken " ++ show n ++ "/" ++ show questLimit ++ ")"
 label QuestLogTitle = "Quests"
 label CampQuests = "Quests"
 label NoQuests = "(no quests taken)"
@@ -205,7 +205,7 @@ label HistoryTitle = "Messages"
 label HistoryGuide = "Up/Down scroll  Esc close"
 label NoHistory = "(nothing yet)"
 label HelpTitle = "Keys"
-label HelpText = "w s Up Down  forward, back\na d L R      turn\nq e          step aside\nEnter x      look, go in\nc            camp (items, spells, members, sleep)\nm            messages\no            options\nin battle    f fight p parry c cast r run\n             BS take back  v details\nEsc          quit"
+label HelpText = "w s Up Down  forward, back\na d L R      turn\nq e          step aside\nEnter x      look, go in\nc            camp (items, spells, members, quests, sleep)\nm            messages\no            options\nin battle    f fight p parry c cast r run\n             BS take back  v details\nEsc          quit"
 
 export
 placeName : Place -> String
