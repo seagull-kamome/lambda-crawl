@@ -26,6 +26,7 @@ data Note
   | Poisoned String
   | Paralyzed String
   | Cured String
+  | Returned                         -- by the spell, to the town
   | Fizzled String                   -- the target had fallen
   | CannotCast String Spell
   | Slain MonsterKind
@@ -80,6 +81,7 @@ Show Note where
   show (Poisoned a) = "Poisoned " ++ a
   show (Paralyzed a) = "Paralyzed " ++ a
   show (Cured a) = "Cured " ++ a
+  show Returned = "Returned"
   show (Fizzled a) = "Fizzled " ++ a
   show (CannotCast a s) = "CannotCast " ++ a ++ " " ++ show s
   show (Slain k) = "Slain " ++ show k

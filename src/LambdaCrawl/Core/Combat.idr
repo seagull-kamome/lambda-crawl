@@ -106,12 +106,18 @@ export
 frontKind : List Group -> Maybe MonsterKind
 frontKind gs = head' (livingGroups gs) >>= \j => map (.kind) (getAt j gs)
 
-||| A battle against one group for each kind, each of its own size.
+||| A battle against one group for each kind.  The first group is of any
+||| size its kind comes in; the others come at their smallest, so a second
+||| or third group adds a few monsters, not a crowd.
 export
 startBattle : List MonsterKind -> Rng -> (Battle, Rng)
-startBattle ks g =
-  let (groups, g') = rollGroups ks g
-  in (MkBattle groups [] 1 [], g')
+startBattle [] g = (MkBattle [] [] 1 [], g)
+startBattle (k :: ks) g =
+  let st = stats k
+      (extra, g1) = uniform (S (st.maxCount `minus` st.minCount)) g
+      (first, g2) = rollGroup k (st.minCount + extra) g1
+      (rest, g3) = rollGroups ks g2
+  in (MkBattle (first :: rest) [] 1 [], g3)
   where
     rollAll : Nat -> Dice -> Rng -> (List Int, Rng)
     rollAll Z _ g = ([], g)
@@ -120,14 +126,15 @@ startBattle ks g =
           (rest, g'') = rollAll n d g'
       in (max 1 h :: rest, g'')
 
+    rollGroup : MonsterKind -> Nat -> Rng -> (Group, Rng)
+    rollGroup k n g = let (hps, g') = rollAll n (stats k).hitDice g in (MkGroup k hps [], g')
+
     rollGroups : List MonsterKind -> Rng -> (List Group, Rng)
     rollGroups [] g = ([], g)
     rollGroups (k :: rest) g =
-      let st = stats k
-          (extra, g1) = uniform (S (st.maxCount `minus` st.minCount)) g
-          (hps, g2) = rollAll (st.minCount + extra) st.hitDice g1
-          (more, g3) = rollGroups rest g2
-      in (MkGroup k hps [] :: more, g3)
+      let (gr, g1) = rollGroup k (stats k).minCount g
+          (more, g2) = rollGroups rest g1
+      in (gr :: more, g2)
 
 ||| The member whose order is asked for next, while orders are missing.
 export
@@ -141,7 +148,7 @@ canOrder party i (Fight _) = elem i (frontRow party)
 canOrder party i Parry = True
 canOrder party i (Cast s t) =
   case memberAt i party of
-    Just c => elem s (knownSpells c.cls c.level) && c.sp >= spellCost s
+    Just c => battleSpell s && elem s (knownSpells c.cls c.level) && c.sp >= spellCost s
               && (aim s /= OneAlly || maybe False (\j => maybe False alive (memberAt j party)) t)
     Nothing => False
 
@@ -274,6 +281,7 @@ castSpell i c s t st =
            (Just f, st1) => blast st1 f
        Sleep => lull st0
        Thunder => foldl blast st0 (standing st0.pack)
+       Return => st0 -- never ordered: not a battle spell
        IronSkin => onAlly (\j, who => say (Warded who 4) ({ shields $= setWard j 4 } st0))
        Heal => onAlly (\j, _ => healMember heal j st0)
        Prayer => say (PartyWarded 2)

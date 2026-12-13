@@ -176,13 +176,14 @@ maybeEncounter g =
   in if not meet then { rng := g1 } g else
      let table = monstersOn g.dungeon g.floor
          (k1, g2) = pick table g1
+         first = maybe Slime id k1
          (two, g3) = chance 1 3 g2
          (three, g4) = chance 1 3 g3
-         (k2, g5) = pick table g4
-         (k3, g6) = pick table g5
-         kind = maybe Slime id
-         extra = if two then kind k2 :: (if three then [kind k3] else []) else []
-         (b, g7) = startBattle (kind k1 :: extra) g6
+         -- Each group is of a kind not met yet in this battle.
+         (k2, g5) = pick (filter (/= first) table) g4
+         (k3, g6) = pick (filter (\k => k /= first && Just k /= k2) table) g5
+         extra = if two then maybe [] pure k2 ++ (if three then maybe [] pure k3 else []) else []
+         (b, g7) = startBattle (first :: extra) g6
      in addNotes [Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)] ({ rng := g7, mode := Fighting b } g)
 
 ||| What happens on arriving at a cell: the win, a trap, then perhaps a
@@ -376,7 +377,7 @@ healOutside dice g t =
                    ({ party $= updateAt t ({ hp $= (+ healed) }), rng := r } g)
     Nothing => g
 
-||| Cast a healing or curing spell while exploring.
+||| Cast a healing or curing spell, or the return, while exploring.
 castOutside : Nat -> Spell -> Maybe Nat -> Game -> Game
 castOutside i s t g =
   case memberAt i g.party of
@@ -390,6 +391,8 @@ castOutside i s t g =
                   dice = MkDice 1 8 (cast c.level)
               in case s of
                    GreatHeal => foldl (healOutside dice) g0 (livingIndices g0.party)
+                   Return => let (f, p) = g0.dungeon.town
+                             in arrive (addNotes [Returned] ({ floor := f, pos := p, visited $= add (f, p) } g0))
                    Cure => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
                              Just (j, m) => if alive m then addNotes [Cured m.name] ({ party $= updateAt j cure } g0)
                                             else addNotes [Fizzled c.name] g0

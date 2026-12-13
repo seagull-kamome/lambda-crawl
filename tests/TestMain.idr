@@ -271,6 +271,12 @@ groupTests =
       (any (\s => case inBattle (step Forward ({ encounterRate := 1, rng := fromSeed s } start)) of
                     Just b => length b.groups > 1
                     Nothing => False) seeds)
+  , check "groups after the first come at their smallest" [2, 1]
+      (map (length . (.hp)) (drop 1 (fst (startBattle [Slime, GiantRat, Kobold] (fromSeed 1))).groups))
+  , check "the groups of an encounter are of different kinds" True
+      (all (\s => case inBattle (step Forward ({ encounterRate := 1, rng := fromSeed s } start)) of
+                    Just b => let ks = map (.kind) b.groups in length (nub ks) == length ks
+                    Nothing => True) seeds)
   , check "the picture is of the first group standing" (Just Kobold)
       (frontKind [MkGroup Slime [0] [], MkGroup Kobold [3] []])
   , check "fighting with two groups standing asks which" (Left (FoeTarget 0 Nothing))
@@ -284,7 +290,7 @@ groupTests =
       (pick (fighting (MkBattle [MkGroup Slime [3] [], MkGroup Kobold [3] []] [] 1 []) start) (SpellMenu 5) 0)
   , check "back from the group menu of a spell is the spell menu" (SpellMenu 5)
       (back (fighting (MkBattle [MkGroup Slime [3] [], MkGroup Kobold [3] []] [] 1 []) start) (FoeTarget 5 (Just FireBolt)))
-  , check "several groups are named in the encounter" "スライム 2 体、コボルド 1 体が現れた！"
+  , check "several groups are counted in the encounter" "2 つの群れが現れた！"
       ((catalog Japanese).noteText (Encounter [(Slime, 2), (Kobold, 1)]))
   ]
 
@@ -682,6 +688,20 @@ statusTests =
                             (lines (saveText start)))
        in map saveText (loadText dun v2) == Just (saveText start))
   , check "the party panel marks poison" " 毒" (catalog Japanese).poisonMark
+  , check "a level 4 mage knows the return" [FireBolt, IronSkin, Sleep, Thunder, Return] (knownSpells Mage 4)
+  , check "the return takes the party from B3 to the town for 3 SP" (Just (fst dun.town, snd dun.town, Just 1))
+      (let g = step (CastOutside 5 Return Nothing) (trained 5 4 4 (onFloor 2 (MkPos 9 9) North))
+       in Just (g.floor, g.pos, map (.sp) (memberAt 5 g.party)))
+  , check "returning with the orb wins" True
+      (case (step (CastOutside 5 Return Nothing) ({ inventory := [Orb] } (trained 5 4 4 (onFloor 2 (MkPos 9 9) North)))).mode of
+         Triumph => True
+         _ => False)
+  , check "a level 3 mage cannot return" [CannotCast "ネロ" Return]
+      (step (CastOutside 5 Return Nothing) (trained 5 3 4 start)).notes
+  , check "the return is not offered in battle" False
+      (elem Return (spellsFor (fighting (MkBattle [MkGroup Slime [5] []] [] 1 []) (trained 5 4 4 start)) 5))
+  , check "the return cannot be ordered in battle" False
+      (canOrder (trained 5 4 4 start).party 5 (Cast Return Nothing))
   ]
 
 menuTests : List Result

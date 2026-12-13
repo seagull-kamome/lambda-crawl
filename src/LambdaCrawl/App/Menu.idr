@@ -84,15 +84,15 @@ fighting g = case g.mode of
   Fighting _ => True
   _ => False
 
-||| The spells member `i` may choose from now: all known ones in battle,
-||| only those usable outside battle otherwise.
+||| The spells member `i` may choose from now: the known ones usable in
+||| battle or outside it, whichever this is.
 export
 spellsFor : Game -> Nat -> List Spell
 spellsFor g i =
   case memberAt i g.party of
     Nothing => []
     Just c => let known = knownSpells c.cls c.level
-              in if fighting g then known else filter outsideBattle known
+              in filter (if fighting g then battleSpell else outsideBattle) known
 
 ||| The groups still standing, numbered from 0 on the screen in this order.
 export
