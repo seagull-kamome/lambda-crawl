@@ -98,13 +98,16 @@ record Game where
   encounterRate : Nat
   ||| The characters waiting at the tavern.
   roster : List Character
+  ||| How many notes have been added since the game was made or loaded;
+  ||| the app uses it to show a round's notes one at a time.
+  told : Nat
 
 noteLimit : Nat
 noteLimit = 100
 
 ||| Add notes given oldest first.
 addNotes : List Note -> Game -> Game
-addNotes ns = { notes $= \old => take noteLimit (reverse ns ++ old) }
+addNotes ns = { notes $= \old => take noteLimit (reverse ns ++ old), told $= (+ length ns) }
 
 add : Eq a => a -> List a -> List a
 add x xs = if elem x xs then xs else x :: xs
@@ -124,7 +127,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12 []
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 0
 
 ||| Anywhere in the town, where no monster roams.
 export

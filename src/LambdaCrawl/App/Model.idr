@@ -23,6 +23,8 @@ data Msg
   | TypeChar Char  -- a letter of a name being typed
   | Erase        -- Backspace while typing a name
   | Scroll Int   -- through the message history, older when positive
+  | Reveal Nat   -- show one more note of a round; the number is the batch
+  | Skip         -- a key while notes are still coming: show them all
   | Failed String  -- writing a file failed
 
 public export
@@ -44,3 +46,7 @@ record Model where
   savePath : String
   ||| A problem to show until the next key.
   alert : Maybe String
+  ||| The newest notes not shown yet, while a round is told line by line.
+  hidden : Nat
+  ||| Which telling the pending `Reveal` belongs to; a stale one is ignored.
+  batch : Nat

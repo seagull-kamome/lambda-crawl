@@ -109,6 +109,11 @@ frontKind gs = head' (livingGroups gs) >>= \j => map (.kind) (getAt j gs)
 ||| A battle against one group for each kind.  The first group is of any
 ||| size its kind comes in; the others come at their smallest, so a second
 ||| or third group adds a few monsters, not a crowd.
+||| The kinds of the groups still standing, in screen order.
+export
+standingKinds : List Group -> List MonsterKind
+standingKinds gs = mapMaybe (\j => map (.kind) (getAt j gs)) (livingGroups gs)
+
 export
 startBattle : List MonsterKind -> Rng -> (Battle, Rng)
 startBattle [] g = (MkBattle [] [] 1 [], g)

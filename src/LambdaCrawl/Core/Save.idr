@@ -203,7 +203,7 @@ loadText d text = do
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
-  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster)
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster 0)
   where
     ||| The world never changes in play, so it always comes from the
     ||| definition: its walls must match its terrain.

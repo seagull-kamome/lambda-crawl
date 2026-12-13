@@ -907,6 +907,16 @@ tavernTests =
       [scroll 1 20 (History 0), scroll (-3) 20 (History 2), scroll 50 20 (History 0), scroll 5 10 (History 0)]
   , check "a hundred messages are kept" 100
       (length (foldl (\g, _ => step Forward g) ({ facing := West } start) (replicate 120 ())).notes)
+  , check "a picture placed at 32 is the old middle picture" True
+      (all (\(x, y) => placedAt (MkPlaced (sprite Ogre) 8 6 32) x y == spriteAt (sprite Ogre) x y)
+           [ (x, y) | x <- the (List Int) [0 .. 47], y <- the (List Int) [0 .. 39] ])
+  , check "pictures of three groups fit the view, side by side" True
+      (let ps = battleLayout (replicate 3 (sprite Slime))
+       in all (\p => p.left >= 0 && p.left + p.side <= 48 && p.top + p.side == 38) ps
+          && all id (zipWith (\p, q => p.left + p.side <= q.left) ps (drop 1 ps)))
+  , check "the front group is drawn biggest" [28, 18] (map (.side) (battleLayout [sprite Slime, sprite Bat]))
+  , check "notes are counted as they come" 3
+      (let g = step Forward ({ facing := West } start) in g.told + 2 `minus` start.told)
   , check "join and leave by number" ((Just (Core (Join 1)), JoinMenu), (Just (Core (Leave 4)), LeaveMenu))
       (pick start JoinMenu 1, pick start LeaveMenu 4)
   ]

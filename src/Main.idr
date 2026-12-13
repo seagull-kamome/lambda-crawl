@@ -62,7 +62,7 @@ main = do
       m <- newCanvas (cast mapCols) (cast mapRows)
       cm <- maybe detectColor pure (opts.color <|> settings.color)
       drawAll cm v m g
-      r <- runProgram (program (MkModel g v m NoMenu t lang settings cm cfg sp alert))
+      r <- runProgram (program (MkModel g v m NoMenu t lang settings cm cfg sp alert 0 0))
       case r of
         Left e => putStrLn (t.noTerminal (show e))
         Right _ => putStrLn t.farewell

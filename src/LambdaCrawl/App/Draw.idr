@@ -21,9 +21,9 @@ import TermUI.Style
 export
 drawView : ColorMode -> Canvas -> Game -> IO ()
 drawView cm c g =
-  let pic = map sprite (inBattle g >>= \b => frontKind b.groups)
+  let pics = maybe [] (\b => battleLayout (map sprite (standingKinds b.groups))) (inBattle g)
       bands = viewBands viewDepth (currentLevel g) g.pos g.facing
-  in for_ (indexed (pairRows (pixelRowsWith bands pic))) $ \(y, row) =>
+  in for_ (indexed (pairRows (pixelRowsPlaced bands pics))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
       putCell c (cast x) (cast y) '▀' (adaptStyle cm (MkStyle (surfaceColorAt x (2 * y) top) (surfaceColorAt x (2 * y + 1) bottom) 0 0))
 

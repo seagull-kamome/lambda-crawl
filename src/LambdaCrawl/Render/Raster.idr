@@ -177,16 +177,28 @@ indexed = go 0
     go _ [] = []
     go i (x :: xs) = (i, x) :: go (i + 1) xs
 
-||| All pixels, top row first, with a monster picture over the walls.
+||| All pixels, top row first, with monster pictures over the walls; the
+||| first picture covering a pixel wins.
 export
-pixelRowsWith : List Band -> Maybe (List (List Char)) -> List (List Surface)
-pixelRowsWith bands pic =
+pixelRowsPlaced : List Band -> List Placed -> List (List Surface)
+pixelRowsPlaced bands pics =
   map (\y => map (\x => pixel x y) (upTo viewW)) (upTo viewH)
   where
+    paintAt : List Placed -> Int -> Int -> Maybe Char
+    paintAt [] _ _ = Nothing
+    paintAt (p :: ps) x y = case placedAt p x y of
+                              Just c => Just c
+                              Nothing => paintAt ps x y
+
     pixel : Int -> Int -> Surface
-    pixel x y = case pic >>= \p => spriteAt p x y of
+    pixel x y = case paintAt pics x y of
                   Just c => Paint c
                   Nothing => surfaceAt bands x y
+
+||| All pixels with at most one picture, in the middle.
+export
+pixelRowsWith : List Band -> Maybe (List (List Char)) -> List (List Surface)
+pixelRowsWith bands pic = pixelRowsPlaced bands (maybe [] (\p => battleLayout [p]) pic)
 
 export
 pixelRows : List Band -> List (List Surface)

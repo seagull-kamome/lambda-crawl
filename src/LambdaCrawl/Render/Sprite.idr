@@ -174,3 +174,33 @@ spriteAt rows x y =
   case nth (cast ((y - 6) `div` 2)) rows >>= nth (cast ((x - 8) `div` 2)) of
     Just '.' => Nothing
     other => other
+
+||| A monster picture placed in the view: its rows, the top-left pixel and
+||| the side of the square it fills.
+public export
+record Placed where
+  constructor MkPlaced
+  rows : List (List Char)
+  left : Int
+  top : Int
+  side : Int
+
+||| The palette character of a placed picture at view pixel (x, y), taking
+||| the nearest of its 16 x 16 cells.
+export
+placedAt : Placed -> Int -> Int -> Maybe Char
+placedAt p x y =
+  if x < p.left || y < p.top || x >= p.left + p.side || y >= p.top + p.side || p.side <= 0 then Nothing else
+  case nth (cast (((y - p.top) * 16) `div` p.side)) p.rows >>= nth (cast (((x - p.left) * 16) `div` p.side)) of
+    Just '.' => Nothing
+    other => other
+
+||| Where the pictures of the groups standing go, the front group first:
+||| one fills the middle; two or three stand side by side on the same
+||| ground line, the front one biggest.
+export
+battleLayout : List (List (List Char)) -> List Placed
+battleLayout [a] = [MkPlaced a 8 6 32]
+battleLayout [a, b] = [MkPlaced a 1 10 28, MkPlaced b 29 20 18]
+battleLayout (a :: b :: c :: _) = [MkPlaced a 1 18 20, MkPlaced b 22 25 13, MkPlaced c 35 25 13]
+battleLayout [] = []

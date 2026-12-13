@@ -57,12 +57,20 @@ modeTag Triumph = 3
 
 ||| Run a command; a menu does not survive a change of mode, such as a
 ||| battle being won.
+||| The pause between the notes of a battle round, in milliseconds.
+revealDelay : Nat
+revealDelay = 300
+
 act : Command -> Model -> (Model, Cmd Msg)
 act c m =
   let g = step c m.game
       menu = if modeTag g.mode == modeTag m.game.mode then m.menu else NoMenu
-      m' = { game := g, menu := menu } m
-  in (m', redraw m')
+      new = g.told `minus` m.game.told
+      fought = modeTag m.game.mode == 1
+      -- A battle round is told a line at a time: the first now, the rest later.
+      hide = if fought && new > 1 then new `minus` 1 else 0
+      m' = { game := g, menu := menu, hidden := hide, batch $= S } m
+  in (m', if hide > 0 then Batch [redraw m', After revealDelay (Reveal m'.batch)] else redraw m')
 
 ||| Change the language and write the settings.
 toggleLang : Model -> (Model, Cmd Msg)
@@ -96,6 +104,11 @@ update' (TypeChar c) m = ({ menu $= typeChar fits c } m, NoCmd)
     fits : String -> Bool
     fits s = cast (stringWidth s) <= the Int 6 && all (\c => c /= '|' && ord c >= 32 && (ord c < 127 || ord c > 159)) (unpack s)
 update' Erase m = ({ menu $= erase } m, NoCmd)
+update' (Reveal n) m =
+  if n /= m.batch || m.hidden == 0 then (m, NoCmd) else
+  let m' : Model = { hidden $= (`minus` 1) } m
+  in (m', if m'.hidden > 0 then After revealDelay (Reveal n) else NoCmd)
+update' Skip m = ({ hidden := 0, batch $= S } m, NoCmd)
 update' (Scroll d) m = ({ menu $= scroll d (length m.game.notes) } m, NoCmd)
 update' (Pick n) m =
   let (action, menu) = pick m.game m.menu n
@@ -110,6 +123,7 @@ update' (Pick n) m =
 export
 update : Msg -> Model -> (Model, Cmd Msg)
 update Redrawn m = update' Redrawn m
+update (Reveal n) m = update' (Reveal n) m
 update (Failed e) m = update' (Failed e) m
 update msg m = update' msg ({ alert := Nothing } m)
 
@@ -191,7 +205,7 @@ parameters (t : Catalog, cm : ColorMode)
         column [height (Cells (cast mapRows))]
           (styled (withAttr Bold plain) (t.roundTitle b.round)
            :: groupRows b
-           ++ map line (logLines (cast mapRows `minus` (1 + length (livingGroups b.groups))) (sinceEncounter m.game.notes)))
+           ++ map line (logLines (cast mapRows `minus` (1 + length (livingGroups b.groups))) (sinceEncounter (drop m.hidden m.game.notes))))
 
   ||| Whether member `i` may cast anything now.
   canCast : Game -> Nat -> Bool
@@ -223,9 +237,9 @@ parameters (t : Catalog, cm : ColorMode)
       Fighting b =>
         map line (take 2 (orderLines g b ++ ["", ""]))
         ++ maybe [text "", text ""] (battleGuide g) (chooser g.party b)
-      Defeated => map line (logLines 3 g.notes) ++ [styled dim t.defeatGuide]
-      Triumph => map line (logLines 3 g.notes) ++ [styled dim t.defeatGuide]
-      Exploring => map line (logLines 3 g.notes) ++ [styled dim t.exploreGuide]
+      Defeated => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.defeatGuide]
+      Triumph => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.defeatGuide]
+      Exploring => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.exploreGuide]
 
   ||| The four rows below; an alert takes the place of the last one.
   bottom : Model -> List (Node Msg)
@@ -495,6 +509,7 @@ facilityMsg Tavern = Just (Open TavernMenu)
 keyMsg : Model -> Input -> Maybe Msg
 keyMsg m i =
   if isCtrlC i then Just Exit else
+  if m.hidden > 0 then Just Skip else
   if typing m.menu then nameKey i else
   if isHistory m.menu then historyKey i else
   if m.menu /= NoMenu then menuKey i else
