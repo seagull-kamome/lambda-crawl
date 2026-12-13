@@ -170,10 +170,11 @@ parameters (t : Catalog, cm : ColorMode)
   chooserOf : Game -> Maybe Nat
   chooserOf g = inBattle g >>= chooser g.party
 
-  orderLine : Game -> Battle -> String
-  orderLine g b =
-    unwords (zipWith (\i, o => maybe "?" (.name) (memberAt i g.party) ++ ":" ++ t.orderName o)
-                     (livingIndices g.party) b.orders)
+  ||| The orders given so far, wrapped onto two rows of the screen.
+  orderLines : Game -> Battle -> List String
+  orderLines g b =
+    take 2 (wrapWords 80 (zipWith (\i, o => maybe "?" (.name) (memberAt i g.party) ++ ":" ++ t.orderName o)
+                                  (livingIndices g.party) b.orders))
 
   battleGuide : Game -> Nat -> List (Node Msg)
   battleGuide g i =
@@ -190,7 +191,7 @@ parameters (t : Catalog, cm : ColorMode)
     let g = m.game in
     case g.mode of
       Fighting b =>
-        [ line (orderLine g b), text "" ]
+        map line (take 2 (orderLines g b ++ ["", ""]))
         ++ maybe [text "", text ""] (battleGuide g) (chooser g.party b)
       Defeated => map line (logLines 3 g.notes) ++ [styled dim t.defeatGuide]
       Triumph => map line (logLines 3 g.notes) ++ [styled dim t.defeatGuide]

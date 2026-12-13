@@ -564,7 +564,11 @@ spellTests =
 
 menuTests : List Result
 menuTests =
-  [ check "stacks count each kind" [(Potion, 2), (IronKey, 1)] (stacks [Potion, IronKey, Potion])
+  [ check "words wrap at the width" ["ab cd", "efg"] (wrapWords 5 ["ab", "cd", "efg"])
+  , check "wide characters count two columns" ["あい", "う"] (wrapWords 4 ["あい", "う"])
+  , check "six long Japanese orders fit on two rows" 2
+      (length (wrapWords 80 (replicate 6 ("シオン:" ++ (catalog Japanese).orderName (Cast GreatHeal Nothing)))))
+  , check "stacks count each kind" [(Potion, 2), (IronKey, 1)] (stacks [Potion, IronKey, Potion])
   , check "the shop buys by number" (Just (Core (Buy 2)), ShopMenu) (pick start ShopMenu 2)
   , check "a potion asks whom" (Nothing, ItemTarget Potion) (pick ({ inventory := [Potion] } start) ItemMenu 0)
   , check "then the member gets it" (Just (Core (PotionOn 3)), ItemMenu) (pick start (ItemTarget Potion) 3)

@@ -15,6 +15,8 @@ import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Spell
 import LambdaCrawl.Render.Theme
+import TermUI.Len
+import TermUI.Width
 
 %default total
 
@@ -160,3 +162,19 @@ export
 catalog : Lang -> Catalog
 catalog English = en
 catalog Japanese = ja
+
+||| Words joined by spaces into lines at most `w` columns wide; a word wider
+||| than a line gets a line of its own.
+export
+wrapWords : Int -> List String -> List String
+wrapWords w = go ""
+  where
+    width : String -> Int
+    width s = cast (stringWidth s)
+
+    go : String -> List String -> List String
+    go cur [] = if cur == "" then [] else [cur]
+    go cur (x :: xs) =
+      if cur == "" then go x xs else
+      let joined = cur ++ " " ++ x
+      in if width joined <= w then go joined xs else cur :: go x xs
