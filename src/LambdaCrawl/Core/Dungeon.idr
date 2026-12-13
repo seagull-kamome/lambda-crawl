@@ -11,11 +11,12 @@ import LambdaCrawl.Core.Monster
 %default total
 
 public export
-data Item = Potion | IronKey | Orb | Gear GearKind
+data Item = Potion | Antidote | IronKey | Orb | Gear GearKind
 
 public export
 Eq Item where
   Potion == Potion = True
+  Antidote == Antidote = True
   IronKey == IronKey = True
   Orb == Orb = True
   Gear a == Gear b = a == b
@@ -24,6 +25,7 @@ Eq Item where
 public export
 Show Item where
   show Potion = "Potion"
+  show Antidote = "Antidote"
   show IronKey = "IronKey"
   show Orb = "Orb"
   show (Gear k) = "Gear " ++ show k
@@ -31,13 +33,20 @@ Show Item where
 export
 itemPrice : Item -> Nat
 itemPrice Potion = 25
+itemPrice Antidote = 15
 itemPrice (Gear k) = gearPrice k
 itemPrice _ = 0
 
-||| What the shop at the entrance sells, in menu order.
+||| What the shop pays for an item: half its price.  Items without a
+||| price (the key and the orb) are not bought.
+export
+sellPrice : Item -> Nat
+sellPrice i = cast (the Integer (cast (itemPrice i) `div` 2))
+
+||| What the shop of the town sells, in menu order.
 export
 shopStock : List Item
-shopStock = [Potion, Gear Dagger, Gear Mace, Gear Leather, Gear Sword, Gear ChainMail]
+shopStock = [Potion, Antidote, Gear Dagger, Gear Mace, Gear Leather, Gear Sword, Gear ChainMail]
 
 public export
 data Loot = Gold Nat | Found Item

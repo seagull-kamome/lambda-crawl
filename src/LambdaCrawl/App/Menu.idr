@@ -1,4 +1,5 @@
-||| The menus of the app: the shop, the inventory and spell casting.
+||| The menus of the app: the town's facilities, the inventory and spell
+||| casting.
 |||
 ||| A menu only collects choices; when the last choice is made, `pick`
 ||| hands a complete `Command` to the core, which checks it again.  This
@@ -6,6 +7,7 @@
 module LambdaCrawl.App.Menu
 
 import Data.List
+import Data.Maybe
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Game
@@ -18,38 +20,56 @@ import LambdaCrawl.Core.Spell
 public export
 data Menu
   = NoMenu
-  | ShopMenu
+  | InnMenu
+  | ShopMenu              -- buy or sell
+  | BuyMenu
+  | SellMenu
+  | TempleMenu
   | ItemMenu
   | ItemTarget Item       -- whom to give the potion or the gear
   | CasterMenu            -- exploring: who casts
   | SpellMenu Nat         -- the spells of this member
   | SpellTarget Nat Spell -- the ally this member's spell is aimed at
   | FoeTarget Nat (Maybe Spell) -- the group this member fights or casts at
+  | UnequipMenu           -- whose gear to take off
+  | SlotMenu Nat          -- this member's weapon or armour
   | OptionsMenu
 
 public export
 Eq Menu where
   NoMenu == NoMenu = True
+  InnMenu == InnMenu = True
   ShopMenu == ShopMenu = True
+  BuyMenu == BuyMenu = True
+  SellMenu == SellMenu = True
+  TempleMenu == TempleMenu = True
   ItemMenu == ItemMenu = True
   ItemTarget a == ItemTarget b = a == b
   CasterMenu == CasterMenu = True
   SpellMenu a == SpellMenu b = a == b
   SpellTarget a s == SpellTarget b t = a == b && s == t
   FoeTarget a s == FoeTarget b t = a == b && s == t
+  UnequipMenu == UnequipMenu = True
+  SlotMenu a == SlotMenu b = a == b
   OptionsMenu == OptionsMenu = True
   _ == _ = False
 
 public export
 Show Menu where
   show NoMenu = "NoMenu"
+  show InnMenu = "InnMenu"
   show ShopMenu = "ShopMenu"
+  show BuyMenu = "BuyMenu"
+  show SellMenu = "SellMenu"
+  show TempleMenu = "TempleMenu"
   show ItemMenu = "ItemMenu"
   show (ItemTarget i) = "ItemTarget " ++ show i
   show CasterMenu = "CasterMenu"
   show (SpellMenu i) = "SpellMenu " ++ show i
   show (SpellTarget i s) = "SpellTarget " ++ show i ++ " " ++ show s
   show (FoeTarget i s) = "FoeTarget " ++ show i ++ " " ++ show s
+  show UnequipMenu = "UnequipMenu"
+  show (SlotMenu i) = "SlotMenu " ++ show i
   show OptionsMenu = "OptionsMenu"
 
 ||| What a choice in a menu does: a command for the core, or a change of
@@ -116,13 +136,24 @@ castCommand g i s t = Core (if fighting g then Give (Cast s t) else CastOutside 
 export
 pick : Game -> Menu -> Nat -> (Maybe Action, Menu)
 pick g NoMenu _ = (Nothing, NoMenu)
-pick g ShopMenu n = (Just (Core (Buy n)), ShopMenu)
+pick g InnMenu 0 = (Just (Core Lodge), NoMenu)
+pick g InnMenu _ = (Nothing, InnMenu)
+pick g ShopMenu 0 = (Nothing, BuyMenu)
+pick g ShopMenu 1 = (Nothing, SellMenu)
+pick g ShopMenu _ = (Nothing, ShopMenu)
+pick g BuyMenu n = (Just (Core (Buy n)), BuyMenu)
+pick g SellMenu n = (Just (Core (Sell n)), SellMenu)
+pick g TempleMenu n = (Just (Core (Care n)), TempleMenu)
 pick g ItemMenu n =
-  case memberAt n (stacks g.inventory) of
+  let st = stacks g.inventory in
+  if n == length st then (Nothing, UnequipMenu) else
+  case memberAt n st of
     Just (Potion, _) => (Nothing, ItemTarget Potion)
+    Just (Antidote, _) => (Nothing, ItemTarget Antidote)
     Just (Gear k, _) => (Nothing, ItemTarget (Gear k))
     _ => (Nothing, ItemMenu)
 pick g (ItemTarget Potion) n = (Just (Core (PotionOn n)), ItemMenu)
+pick g (ItemTarget Antidote) n = (Just (Core (AntidoteOn n)), ItemMenu)
 pick g (ItemTarget (Gear k)) n = (Just (Core (Equip k n)), ItemMenu)
 pick g (ItemTarget _) _ = (Nothing, ItemMenu)
 pick g CasterMenu n =
@@ -142,6 +173,13 @@ pick g (FoeTarget i s) n =
   case getAt n (groupsStanding g) of
     Nothing => (Nothing, FoeTarget i s)
     Just j => (Just (Core (Give (maybe (Fight j) (\sp => Cast sp (Just j)) s))), NoMenu)
+pick g UnequipMenu n =
+  case memberAt n g.party of
+    Just c => if isJust c.wielded || isJust c.worn then (Nothing, SlotMenu n) else (Nothing, UnequipMenu)
+    Nothing => (Nothing, UnequipMenu)
+pick g (SlotMenu i) 0 = (Just (Core (Unequip i True)), SlotMenu i)
+pick g (SlotMenu i) 1 = (Just (Core (Unequip i False)), SlotMenu i)
+pick g (SlotMenu i) _ = (Nothing, SlotMenu i)
 pick g OptionsMenu 0 = (Just ToggleLang, OptionsMenu)
 pick g OptionsMenu 1 = (Just ToggleColor, OptionsMenu)
 pick g OptionsMenu _ = (Nothing, OptionsMenu)
@@ -150,6 +188,10 @@ pick g OptionsMenu _ = (Nothing, OptionsMenu)
 export
 back : Game -> Menu -> Menu
 back _ (ItemTarget _) = ItemMenu
+back _ BuyMenu = ShopMenu
+back _ SellMenu = ShopMenu
+back _ UnequipMenu = ItemMenu
+back _ (SlotMenu _) = UnequipMenu
 back _ (SpellTarget i _) = SpellMenu i
 back _ (FoeTarget i (Just _)) = SpellMenu i
 back g (SpellMenu _) = if fighting g then NoMenu else CasterMenu

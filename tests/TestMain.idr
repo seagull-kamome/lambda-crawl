@@ -67,6 +67,17 @@ start = { encounterRate := 0, floor := 0, pos := MkPos 0 8, facing := North, vis
 town : Game
 town = { floor := fst dun.town, pos := snd dun.town, visited := [dun.town] } start
 
+||| At the door of a facility of the town.
+atDoorOf : Char -> Game
+atDoorOf c =
+  let p = maybe (MkPos 0 0) id (head' (cellsOf c townRows))
+  in { pos := p, visited := [(townMap, p)] } town
+
+inn, shop, chapel : Game
+inn = atDoorOf 'i'
+shop = atDoorOf 's'
+chapel = atDoorOf 't'
+
 ||| On the world map, at the gate of the town.
 townGate : Game
 townGate =
@@ -194,6 +205,10 @@ rngTests =
 
 kill : Nat -> List Character -> List Character
 kill i = updateAt i ({ hp := 0 })
+
+poison, paralyse : Nat -> Game -> Game
+poison i = { party $= updateAt i ({ poisoned := True }) }
+paralyse i = { party $= updateAt i ({ paralyzed := True }) }
 
 partyTests : List Result
 partyTests =
@@ -368,9 +383,13 @@ battleTests =
   , check "same seed, same battle"
       (map show (untilWon 30 (fighting (MkBattle [MkGroup Kobold [9, 9] []] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
       (map show (untilWon 30 (fighting (MkBattle [MkGroup Kobold [9, 9] []] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
-  , check "rest only at the entrance" [NoRestHere] (step Rest ({ pos := MkPos 0 7 } start)).notes
-  , check "rest in the town heals the living" (map (.maxHp) (startingParty names))
-      (map (.hp) (step Rest ({ party $= updateAt 0 ({ hp := 1 }) } town)).party)
+  , check "the inn is only at its door" [NotHere Inn] (step Lodge ({ gold := 100 } town)).notes
+  , check "a night at the inn heals the living for 5 G each" (map (.maxHp) (startingParty names), 70)
+      (let g = step Lodge ({ gold := 100, party $= updateAt 0 ({ hp := 1 }) } inn) in (map (.hp) g.party, g.gold))
+  , check "the dead do not pay and stay dead" (0, 75)
+      (let g = step Lodge ({ gold := 100, party $= kill 0 } inn) in (maybe 1 (.hp) (memberAt 0 g.party), g.gold))
+  , check "no gold, no bed" ([TooPoor 30], 1)
+      (let g = step Lodge ({ gold := 10, party $= updateAt 0 ({ hp := 1 }) } inn) in (g.notes, maybe 0 (.hp) (memberAt 0 g.party)))
   , check "a level adds SP without refilling it" (2, 1)
       (let (c, _, _) = gainXp 60 (plainCharacter "a" Priest 1 8 8 0 0) (fromSeed 1) in (c.level, c.sp))
   , check "every sprite is 16 x 16" True
@@ -490,7 +509,6 @@ exploreTests =
            traps : Game -> Bool
            traps g = any (\(_, _, _, r) => case r of { MapTrap => True; _ => False }) (automap g)
        in (traps ({ known := [(0, MkPos 4 6)] } base), traps ({ known := [(2, MkPos 4 6)] } base)))
-  , check "B2's copy of the entrance cell is not a rest stop" [NoRestHere] (step Rest (onFloor 1 (MkPos 0 8) North)).notes
   , check "encounters happen on B2's copy of the entrance cell" "Fighting"
       (isMode (step Forward ({ inventory := [IronKey], encounterRate := 1 } (onFloor 1 (MkPos 0 7) South))))
   , check "the key chest" ([IronKey], Plain)
@@ -512,11 +530,11 @@ exploreTests =
       (let g = step UsePotion ({ inventory := [Potion], party $= updateAt 0 ({ hp := 1 }) } start)
        in (maybe False (\c => c.hp > 1) (memberAt 0 g.party), g.inventory))
   , check "no potion" [NoPotion] (step UsePotion start).notes
-  , check "rest raises the dead for gold" (12, 50)
-      (let g = step Rest ({ gold := 100, party $= kill 0 } town)
+  , check "the temple raises the dead to 1 HP for 50 G a level" (1, 50)
+      (let g = step (Care 0) ({ gold := 100, party $= kill 0 } chapel)
        in (maybe 0 (.hp) (memberAt 0 g.party), g.gold))
   , check "no gold, no raising" (0, True)
-      (let g = step Rest ({ gold := 10, party $= kill 0 } town)
+      (let g = step (Care 0) ({ gold := 10, party $= kill 0 } chapel)
        in (maybe 1 (.hp) (memberAt 0 g.party), elem (CannotAfford "アルド" 50) g.notes))
   , check "bringing the orb into the town wins" "Triumph"
       (isMode (step Interact ({ inventory := [Orb] } townGate)))
@@ -539,12 +557,32 @@ exploreTests =
 
 gearTests : List Result
 gearTests =
-  [ check "buy in the town" (Just 80, [Gear Dagger])
-      (let g = step (Buy 1) ({ gold := 100 } town) in (Just g.gold, g.inventory))
-  , check "no shop away from the town" [ShopIsInTown]
-      (step (Buy 1) ({ gold := 100, pos := MkPos 0 7 } start)).notes
+  [ check "buy at the shop" (Just 80, [Gear Dagger])
+      (let g = step (Buy 2) ({ gold := 100 } shop) in (Just g.gold, g.inventory))
+  , check "no buying away from the shop" [NotHere Shop]
+      (step (Buy 1) ({ gold := 100 } town)).notes
   , check "too poor" ([TooPoor 150], 100)
-      (let g = step (Buy 5) ({ gold := 100 } town) in (g.notes, g.gold))
+      (let g = step (Buy 6) ({ gold := 100 } shop) in (g.notes, g.gold))
+  , check "the shop sells antidotes" (Just 85, [Antidote])
+      (let g = step (Buy 1) ({ gold := 100 } shop) in (Just g.gold, g.inventory))
+  , check "the shop buys for half the price" (Just 60, [Potion])
+      (let g = step (Sell 1) ({ gold := 0, inventory := [Potion, Gear Sword] } shop) in (Just g.gold, g.inventory))
+  , check "the key and the orb are not bought" [Potion]
+      (sellable [IronKey, Potion, Orb, Potion])
+  , check "no selling away from the shop" [NotHere Shop]
+      (step (Sell 0) ({ inventory := [Potion] } town)).notes
+  , check "gear taken off goes to the inventory" (Just Nothing, [Gear Leather])
+      (let g = step (Unequip 0 False) ({ party $= updateAt 0 ({ worn := Just Leather }) } start)
+       in (map (.worn) (memberAt 0 g.party), g.inventory))
+  , check "nothing to take off, nothing happens" []
+      (step (Unequip 5 True) start).inventory
+  , check "an antidote cures the poisoned" (Just False, [])
+      (let g = step (AntidoteOn 0) ({ inventory := [Antidote] } (poison 0 start))
+       in (map (.poisoned) (memberAt 0 g.party), g.inventory))
+  , check "an antidote is kept when nobody needs it" [Antidote]
+      (step (AntidoteOn 0) ({ inventory := [Antidote] } start)).inventory
+  , check "antidotes are saved" (Just [Antidote, Potion])
+      (map (.inventory) (loadText dun (saveText ({ inventory := [Antidote, Potion] } start))))
   , check "a sword makes a fighter hit harder" (5, 4)
       (let g = step (Equip Sword 0) ({ inventory := [Gear Sword] } start)
            c = maybe (plainCharacter "" Fighter 1 1 1 0 0) id (memberAt 0 g.party)
@@ -655,9 +693,6 @@ spellTests =
        , elem (Gear Sword) (step Interact (onFloor 2 (MkPos 9 9) North)).inventory ))
   ]
 
-poison, paralyse : Nat -> Game -> Game
-poison i = { party $= updateAt i ({ poisoned := True }) }
-paralyse i = { party $= updateAt i ({ paralyzed := True }) }
 
 ||| `n` rounds in which everyone parries, or as many as the battle lasts.
 parryRounds : Nat -> Game -> Game
@@ -701,8 +736,14 @@ statusTests =
   , check "the cure works in battle" (Just False)
       (let g = spellRound [Parry, Parry, Cast Cure (Just 0), Parry, Parry, Parry] (trained 2 3 1 (poison 0 start))
        in map (.poisoned) (memberAt 0 g.party))
-  , check "resting in the town cures" (Just (False, False))
-      (map (\c => (c.poisoned, c.paralyzed)) (memberAt 0 (step Rest (paralyse 0 (poison 0 town))).party))
+  , check "the inn cures poison, not paralysis" (Just (False, True))
+      (map (\c => (c.poisoned, c.paralyzed)) (memberAt 0 (step Lodge ({ gold := 100 } (paralyse 0 (poison 0 inn)))).party))
+  , check "the temple cures both for 20 G" (Just (False, False), 80)
+      (let g = step (Care 0) ({ gold := 100 } (paralyse 0 (poison 0 chapel)))
+       in (map (\c => (c.poisoned, c.paralyzed)) (memberAt 0 g.party), g.gold))
+  , check "the temple charges nothing for the healthy" ([NoTreatment "アルド"], 100)
+      (let g = step (Care 0) ({ gold := 100 } chapel) in (g.notes, g.gold))
+  , check "the temple is only at its door" [NotHere Chapel] (step (Care 0) ({ gold := 100 } inn)).notes
   , check "a poisoned and paralysed member round-trips the save" (Just (True, True))
       (loadText dun (saveText (paralyse 0 (poison 0 start))) >>= \g => map (\c => (c.poisoned, c.paralyzed)) (memberAt 0 g.party))
   , check "a version 2 save is read as unafflicted" True
@@ -735,7 +776,17 @@ menuTests =
   , check "six long Japanese orders fit on two rows" 2
       (length (wrapWords 80 (replicate 6 ("シオン:" ++ (catalog Japanese).orderName (Cast GreatHeal Nothing)))))
   , check "stacks count each kind" [(Potion, 2), (IronKey, 1)] (stacks [Potion, IronKey, Potion])
-  , check "the shop buys by number" (Just (Core (Buy 2)), ShopMenu) (pick start ShopMenu 2)
+  , check "the shop asks to buy or sell" ((Nothing, BuyMenu), (Nothing, SellMenu)) (pick start ShopMenu 0, pick start ShopMenu 1)
+  , check "the shop buys by number" (Just (Core (Buy 2)), BuyMenu) (pick start BuyMenu 2)
+  , check "and sells by number" (Just (Core (Sell 1)), SellMenu) (pick start SellMenu 1)
+  , check "back from buying is the shop" ShopMenu (back start BuyMenu)
+  , check "the inn has one choice" (Just (Core Lodge), NoMenu) (pick start InnMenu 0)
+  , check "the temple cares for the member chosen" (Just (Core (Care 3)), TempleMenu) (pick start TempleMenu 3)
+  , check "the last entry of the items takes off gear" (Nothing, UnequipMenu) (pick ({ inventory := [Potion] } start) ItemMenu 1)
+  , check "only members with gear are asked" ((Nothing, UnequipMenu), (Nothing, SlotMenu 0))
+      (pick start UnequipMenu 0, pick ({ party $= updateAt 0 ({ wielded := Just Sword }) } start) UnequipMenu 0)
+  , check "then weapon or armour" (Just (Core (Unequip 2 False)), SlotMenu 2) (pick start (SlotMenu 2) 1)
+  , check "an antidote asks whom" (Nothing, ItemTarget Antidote) (pick ({ inventory := [Antidote] } start) ItemMenu 0)
   , check "a potion asks whom" (Nothing, ItemTarget Potion) (pick ({ inventory := [Potion] } start) ItemMenu 0)
   , check "then the member gets it" (Just (Core (PotionOn 3)), ItemMenu) (pick start (ItemTarget Potion) 3)
   , check "gear asks whom to equip" (Just (Core (Equip Sword 1)), ItemMenu) (pick start (ItemTarget (Gear Sword)) 1)

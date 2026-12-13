@@ -3,6 +3,7 @@ module LambdaCrawl.App.Text.Ja
 
 import Data.String
 import LambdaCrawl.App.Config
+import LambdaCrawl.App.Label
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
@@ -37,6 +38,7 @@ gearName Cloak = "守りの外套"
 export
 itemName : Item -> String
 itemName Potion = "回復薬"
+itemName Antidote = "解毒薬"
 itemName IronKey = "鉄の鍵"
 itemName Orb = "古の宝珠"
 itemName (Gear k) = gearName k
@@ -52,6 +54,22 @@ facilityName Inn = "宿屋"
 facilityName Shop = "商店"
 facilityName Chapel = "寺院"
 facilityName Tavern = "酒場"
+
+export
+label : Label -> String
+label (InnTitle g) = "宿屋  所持金 " ++ show g ++ " G"
+label (StayFor n) = "泊まる（" ++ show n ++ " G）"
+label BuyEntry = "買う"
+label SellEntry = "売る"
+label (SellTitle g) = "何を売りますか？  所持金 " ++ show g ++ " G"
+label NothingToSell = "（売れる物がない）"
+label (TempleTitle g) = "寺院  所持金 " ++ show g ++ " G"
+label (ReviveFor n) = "蘇生 " ++ show n ++ " G"
+label (TreatFor n) = "治療 " ++ show n ++ " G"
+label Healthy = "-"
+label TakeOffEntry = "装備を外す"
+label TakeOffTitle = "誰の装備を外しますか？"
+label (TakeOffFrom a) = a ++ "の何を外しますか？"
 
 export
 placeName : Place -> String
@@ -114,8 +132,6 @@ noteText NoEscape = "逃げられなかった！"
 noteText (Victory x g) = "勝利！ 経験 " ++ show x ++ " 金 " ++ show g
 noteText (LevelUp a l) = a ++ "は Lv" ++ show l ++ " になった！"
 noteText Wiped = "パーティは全滅した…"
-noteText Rested = "宿で休み、傷を癒した。"
-noteText NoRestHere = "ここでは休めない。町へ戻ろう。"
 noteText Unlocked = "鉄の鍵で扉を開けた。"
 noteText LockedDoor = "鍵が掛かっている。"
 noteText (TrapAvoided a) = a ++ "が罠に気づいて避けた。"
@@ -129,7 +145,15 @@ noteText NothingHere = "何もない。"
 noteText (Entered Overworld) = "地上に出た。"
 noteText (Entered p) = placeName p ++ "に入った。"
 noteText (AtDoor f) = facilityName f ++ "の入口だ。Enter で入る。"
-noteText InTown = "町だ。r で休み、b で店に入れる。"
+noteText (NotHere f) = "それは" ++ facilityName f ++ "でしかできない。"
+noteText (Lodged n) = "宿屋に泊まった（" ++ show n ++ " G）。傷が癒えた。"
+noteText (Treated a) = a ++ "の体が元に戻った。"
+noteText (NoTreatment a) = a ++ "に治す所はない。"
+noteText (Sold i n) = itemName i ++ "を " ++ show n ++ " G で売った。"
+noteText (TookOff a k) = a ++ "は" ++ gearName k ++ "を外した。"
+noteText (UsedAntidote a) = a ++ "は解毒薬を飲んだ。毒が消えた。"
+noteText (NotPoisoned a) = a ++ "は毒に冒されていない。"
+noteText InTown = "町の通りだ。建物の入口で Enter を押すと中に入れる。"
 noteText (UsedPotion a d) = "回復薬で" ++ a ++ "が " ++ show d ++ " 回復"
 noteText NoPotion = "回復薬がない。"
 noteText NoNeed = "傷ついた仲間はいない。"
@@ -138,7 +162,6 @@ noteText (CannotAfford a n) = a ++ "の蘇生には " ++ show n ++ " G 要る。
 noteText Triumphed = "古の宝珠を持ち帰った！ 探索成功！"
 noteText (Bought i) = itemName i ++ "を買った。"
 noteText (TooPoor n) = "金が足りない（" ++ show n ++ " G）。"
-noteText ShopIsInTown = "店は町にある。"
 noteText (Equipped a k) = a ++ "は" ++ gearName k ++ "を装備した。"
 noteText (CannotEquip a k) = a ++ "は" ++ gearName k ++ "を装備できない。"
 
@@ -151,7 +174,7 @@ dirName West = "西"
 
 export
 exploreGuide : String
-exploreGuide = "w/s前後 a/d旋回 q/e横 Enter調べる u薬 r休む b店 i持ち物 c呪文 o設定 Esc終了"
+exploreGuide = "w/s前後 a/d旋回 q/e横 Enter調べる・入る u薬 i持ち物 c呪文 o設定 Esc終了"
 
 export
 menuGuide : String

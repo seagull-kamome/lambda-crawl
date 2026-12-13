@@ -188,10 +188,11 @@ gainXp amount c g = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
                   ch'' = { sp $= (+ (maxSp ch' `minus` maxSp ch)) } ch'
               in levelUps fuel ch'' (ns ++ [LevelUp ch''.name ch''.level]) g'
 
-||| Rest: living members recover all HP and SP; the dead stay dead.
+||| A night at the inn: living members recover all HP and SP and lose
+||| their poison; the dead stay dead and paralysis needs the temple.
 export
 rest : Character -> Character
-rest c = if alive c then cure ({ hp := c.maxHp, sp := maxSp c } c) else c
+rest c = if alive c then { hp := c.maxHp, sp := maxSp c, poisoned := False } c else c
 
 ||| The living member who lacks the most HP; `Nothing` if nobody is hurt.
 export

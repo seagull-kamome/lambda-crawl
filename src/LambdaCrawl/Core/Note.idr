@@ -38,8 +38,6 @@ data Note
   | Victory Nat Nat                   -- experience for each survivor, gold
   | LevelUp String Nat
   | Wiped
-  | Rested
-  | NoRestHere
   | Unlocked
   | LockedDoor
   | TrapAvoided String              -- the thief spots the trap
@@ -53,6 +51,14 @@ data Note
   | Entered Place                    -- by stairs or an entrance
   | InTown
   | AtDoor Facility                  -- stepped up to a door in the town
+  | NotHere Facility                 -- a facility's service away from its door
+  | Lodged Nat                       -- the price of the night
+  | Treated String
+  | NoTreatment String
+  | Sold Item Nat
+  | TookOff String GearKind
+  | UsedAntidote String
+  | NotPoisoned String
   | UsedPotion String Int
   | NoPotion
   | NoNeed
@@ -61,7 +67,6 @@ data Note
   | Triumphed
   | Bought Item
   | TooPoor Nat                       -- the price
-  | ShopIsInTown
   | Equipped String GearKind
   | CannotEquip String GearKind
 
@@ -94,8 +99,6 @@ Show Note where
   show (Victory x g) = "Victory " ++ show x ++ " " ++ show g
   show (LevelUp a l) = "LevelUp " ++ a ++ " " ++ show l
   show Wiped = "Wiped"
-  show Rested = "Rested"
-  show NoRestHere = "NoRestHere"
   show Unlocked = "Unlocked"
   show LockedDoor = "LockedDoor"
   show (TrapAvoided a) = "TrapAvoided " ++ a
@@ -109,6 +112,14 @@ Show Note where
   show (Entered p) = "Entered " ++ show p
   show InTown = "InTown"
   show (AtDoor f) = "AtDoor " ++ show f
+  show (NotHere f) = "NotHere " ++ show f
+  show (Lodged n) = "Lodged " ++ show n
+  show (Treated a) = "Treated " ++ a
+  show (NoTreatment a) = "NoTreatment " ++ a
+  show (Sold i n) = "Sold " ++ show i ++ " " ++ show n
+  show (TookOff a k) = "TookOff " ++ a ++ " " ++ show k
+  show (UsedAntidote a) = "UsedAntidote " ++ a
+  show (NotPoisoned a) = "NotPoisoned " ++ a
   show (UsedPotion a d) = "UsedPotion " ++ a ++ " " ++ show d
   show NoPotion = "NoPotion"
   show NoNeed = "NoNeed"
@@ -117,7 +128,6 @@ Show Note where
   show Triumphed = "Triumphed"
   show (Bought i) = "Bought " ++ show i
   show (TooPoor n) = "TooPoor " ++ show n
-  show ShopIsInTown = "ShopIsInTown"
   show (Equipped a k) = "Equipped " ++ a ++ " " ++ show k
   show (CannotEquip a k) = "CannotEquip " ++ a ++ " " ++ show k
 
@@ -137,6 +147,4 @@ Eq Note where
   Victory x g == Victory x' g' = x == x' && g == g'
   LevelUp a l == LevelUp a' l' = a == a' && l == l'
   Wiped == Wiped = True
-  Rested == Rested = True
-  NoRestHere == NoRestHere = True
   a == b = show a == show b

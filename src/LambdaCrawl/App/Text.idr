@@ -3,6 +3,7 @@
 module LambdaCrawl.App.Text
 
 import LambdaCrawl.App.Config
+import LambdaCrawl.App.Label
 import LambdaCrawl.App.Lang
 import LambdaCrawl.App.Text.En as En
 import LambdaCrawl.App.Text.Ja as Ja
@@ -28,6 +29,7 @@ record Catalog where
   itemName : Item -> String
   placeName : Place -> String
   facilityName : Facility -> String
+  label : Label -> String
   className : Class -> String
   spellName : Spell -> String
   orderName : Order -> String
@@ -80,6 +82,7 @@ en = MkCatalog
   En.itemName
   En.placeName
   En.facilityName
+  En.label
   En.className
   En.spellName
   En.orderName
@@ -131,6 +134,7 @@ ja = MkCatalog
   Ja.itemName
   Ja.placeName
   Ja.facilityName
+  Ja.label
   Ja.className
   Ja.spellName
   Ja.orderName

@@ -18,12 +18,15 @@ import LambdaCrawl.Core.Spell
 public export
 data Command
   = Forward | Backward | StrafeLeft | StrafeRight | TurnLeft | TurnRight
-  | Rest
   | Interact     -- use the stairs or open the chest underfoot
   | UsePotion          -- on the most wounded member
   | PotionOn Nat        -- on this member
-  | Buy Nat             -- the n-th item of `shopStock`, at the entrance
-  | VisitShop           -- only says where the shop is when away from it
+  | AntidoteOn Nat      -- on this member
+  | Buy Nat             -- the n-th item of `shopStock`, at the shop
+  | Sell Nat            -- the n-th item of `sellable`, at the shop
+  | Lodge               -- a night at the inn
+  | Care Nat            -- the temple raises or cures this member
+  | Unequip Nat Bool    -- take off this member's weapon (True) or armour
   | Equip GearKind Nat  -- give this gear to this member
   | CastOutside Nat Spell (Maybe Nat)  -- caster, spell, ally target
   | Give Order   -- the order of the member whose turn it is to choose
@@ -39,12 +42,15 @@ Show Command where
   show StrafeRight = "StrafeRight"
   show TurnLeft = "TurnLeft"
   show TurnRight = "TurnRight"
-  show Rest = "Rest"
   show Interact = "Interact"
   show UsePotion = "UsePotion"
   show (PotionOn i) = "PotionOn " ++ show i
+  show (AntidoteOn i) = "AntidoteOn " ++ show i
   show (Buy n) = "Buy " ++ show n
-  show VisitShop = "VisitShop"
+  show (Sell n) = "Sell " ++ show n
+  show Lodge = "Lodge"
+  show (Care i) = "Care " ++ show i
+  show (Unequip i w) = "Unequip " ++ show i ++ " " ++ show w
   show (Equip k i) = "Equip " ++ show k ++ " " ++ show i
   show (CastOutside i s t) = "CastOutside " ++ show i ++ " " ++ show s ++ " " ++ show t
   show (Give o) = "Give (" ++ show o ++ ")"
@@ -268,28 +274,6 @@ fight Run b g = settle (fleeRound g.party b g.rng) g
 fight Undo b g = { mode := Fighting (undoOrder b) } g
 fight _ _ g = g
 
-||| Pay to raise the dead in party order while the gold lasts, then heal.
-restInTown : Game -> Game
-restInTown g =
-  let g' : Game = foldl revive g (numbered g.party)
-  in addNotes [Rested] ({ party $= map rest } g')
-  where
-    numbered : List Character -> List (Nat, Character)
-    numbered = go 0
-      where
-        go : Nat -> List Character -> List (Nat, Character)
-        go _ [] = []
-        go i (c :: cs) = (i, c) :: go (S i) cs
-
-    revive : Game -> (Nat, Character) -> Game
-    revive g (i, c) =
-      if alive c then g else
-      let cost = 50 * c.level in
-      if g.gold >= cost
-         then addNotes [Revived c.name]
-                ({ gold $= (`minus` cost), party $= updateAt i ({ hp := 1 }) } g)
-         else addNotes [CannotAfford c.name cost] g
-
 openChest : Game -> Game
 openChest g =
   case chestAt g.dungeon g.floor g.pos of
@@ -352,9 +336,14 @@ usePotion g =
   if not (has Potion g) then addNotes [NoPotion] g else
   maybe (addNotes [NoNeed] g) (\i => potionOn i g) (mostWounded g.party)
 
+||| At the door of this facility.
+export
+atDoor : Facility -> Game -> Bool
+atDoor f g = facilityHere g == Just f
+
 buy : Nat -> Game -> Game
 buy n g =
-  if not (atTown g) then addNotes [ShopIsInTown] g else
+  if not (atDoor Shop g) then addNotes [NotHere Shop] g else
   case memberAt n shopStock of
     Nothing => g
     Just item =>
@@ -362,6 +351,93 @@ buy n g =
       in if g.gold < price
             then addNotes [TooPoor price] g
             else addNotes [Bought item] ({ gold $= (`minus` price), inventory $= (++ [item]) } g)
+
+||| What the shop buys from the inventory, one entry per kind of item, in
+||| the order first acquired.
+export
+sellable : List Item -> List Item
+sellable inv = nub (filter (\i => sellPrice i > 0) inv)
+
+sell : Nat -> Game -> Game
+sell n g =
+  if not (atDoor Shop g) then addNotes [NotHere Shop] g else
+  case getAt n (sellable g.inventory) of
+    Nothing => g
+    Just item => let price = sellPrice item
+                 in addNotes [Sold item price] ({ gold $= (+ price), inventory $= removeOne item } g)
+
+||| A night at the inn costs this much: 5 G for each living member.
+export
+innCost : Game -> Nat
+innCost g = 5 * length (livingIndices g.party)
+
+lodge : Game -> Game
+lodge g =
+  if not (atDoor Inn g) then addNotes [NotHere Inn] g else
+  let cost = innCost g
+  in if g.gold < cost then addNotes [TooPoor cost] g
+     else addNotes [Lodged cost] ({ gold $= (`minus` cost), party $= map rest } g)
+
+||| The temple raises the dead for 50 G a level, back to 1 HP.
+export
+reviveCost : Character -> Nat
+reviveCost c = 50 * c.level
+
+||| The temple cures poison and paralysis for this much.
+export
+treatCost : Nat
+treatCost = 20
+
+raise : Character -> Character
+raise c = cure ({ hp := 1 } c)
+
+||| The temple's care for member `i`: raising the dead, or curing.
+care : Nat -> Game -> Game
+care i g =
+  if not (atDoor Chapel g) then addNotes [NotHere Chapel] g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      if not (alive c)
+        then let cost = reviveCost c
+             in if g.gold < cost then addNotes [CannotAfford c.name cost] g
+                else addNotes [Revived c.name] ({ gold $= (`minus` cost), party $= updateAt i raise } g)
+      else if c.poisoned || c.paralyzed
+        then if g.gold < treatCost then addNotes [TooPoor treatCost] g
+             else addNotes [Treated c.name] ({ gold $= (`minus` treatCost), party $= updateAt i cure } g)
+      else addNotes [NoTreatment c.name] g
+
+takeOffWeapon : Character -> Character
+takeOffWeapon c = { wielded := Nothing } c
+
+takeOffArmour : Character -> Character
+takeOffArmour c = { worn := Nothing } c
+
+||| Take off a member's weapon or armour, even from the dead, and put it
+||| in the inventory.
+unequip : Nat -> Bool -> Game -> Game
+unequip i weapon g =
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      case the (Maybe GearKind) (if weapon then c.wielded else c.worn) of
+        Nothing => g
+        Just k => addNotes [TookOff c.name k]
+                    ({ party $= updateAt i (if weapon then takeOffWeapon else takeOffArmour)
+                     , inventory $= (++ [Gear k]) } g)
+
+||| An antidote cures one living member of poison.
+antidoteOn : Nat -> Game -> Game
+antidoteOn i g =
+  if not (has Antidote g) then g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      if not (alive c) || not c.poisoned then addNotes [NotPoisoned c.name] g
+      else addNotes [UsedAntidote c.name] ({ party $= updateAt i cure', inventory $= removeOne Antidote } g)
+  where
+    cure' : Character -> Character
+    cure' m = { poisoned := False } m
 
 ||| Equip a living member who may use the gear; what they had goes back to
 ||| the inventory.
@@ -417,12 +493,15 @@ castOutside i s t g =
 explore : Command -> Game -> Game
 explore TurnLeft g = { facing $= turnLeft } g
 explore TurnRight g = { facing $= turnRight } g
-explore Rest g = if atTown g then restInTown g else addNotes [NoRestHere] g
 explore Interact g = interact g
 explore UsePotion g = usePotion g
 explore (PotionOn i) g = potionOn i g
 explore (Buy n) g = buy n g
-explore VisitShop g = if atTown g then g else addNotes [ShopIsInTown] g
+explore (AntidoteOn i) g = antidoteOn i g
+explore (Sell n) g = sell n g
+explore Lodge g = lodge g
+explore (Care i) g = care i g
+explore (Unequip i w) g = unequip i w g
 explore (Equip k i) g = equip k i g
 explore (CastOutside i s t) g = castOutside i s t g
 explore c g = maybe g (\d => move d g) (moveDir c g.facing)

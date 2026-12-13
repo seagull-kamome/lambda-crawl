@@ -45,12 +45,14 @@ parseGear s = find (\k => show k == s) [Dagger, Mace, Sword, Leather, ChainMail,
 
 itemCode : Item -> String
 itemCode Potion = "potion"
+itemCode Antidote = "antidote"
 itemCode IronKey = "key"
 itemCode Orb = "orb"
 itemCode (Gear k) = "gear:" ++ show k
 
 parseItem : String -> Maybe Item
 parseItem "potion" = Just Potion
+parseItem "antidote" = Just Antidote
 parseItem "key" = Just IronKey
 parseItem "orb" = Just Orb
 parseItem s = if isPrefixOf "gear:" s then map Gear (parseGear (pack (drop 5 (unpack s)))) else Nothing

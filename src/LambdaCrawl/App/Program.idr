@@ -6,8 +6,10 @@
 module LambdaCrawl.App.Program
 
 import Data.List
+import Data.Maybe
 import Data.String
 import LambdaCrawl.App.Config
+import LambdaCrawl.App.Label
 import LambdaCrawl.App.Lang
 import LambdaCrawl.App.Draw
 import LambdaCrawl.App.Menu
@@ -84,8 +86,6 @@ update' (Act c) m = act c m
 update' Redrawn m = (m, NoCmd)
 update' Exit m = (m, Quit)
 update' (Failed e) m = ({ alert := Just (m.text.writeFailed e) } m, NoCmd)
-update' (Open ShopMenu) m =
-  if atTown m.game then ({ menu := ShopMenu } m, NoCmd) else act VisitShop m
 update' (Open menu) m = ({ menu := menu } m, NoCmd)
 update' Close m = ({ menu := NoMenu } m, NoCmd)
 update' Back m = ({ menu $= back m.game } m, NoCmd)
@@ -122,12 +122,12 @@ parameters (t : Catalog, cm : ColorMode)
   line : String -> Node Msg
   line = truncated plain
 
+  statusMarks : Character -> String
+  statusMarks c = (if c.poisoned then t.poisonMark else "") ++ (if c.paralyzed then t.paralysisMark else "")
+
   memberLine : Maybe Nat -> (Nat, Character) -> Node Msg
   memberLine current (i, c) =
-    let hp = if alive c then "HP" ++ show c.hp ++ "/" ++ show c.maxHp
-                             ++ (if c.poisoned then t.poisonMark else "")
-                             ++ (if c.paralyzed then t.paralysisMark else "")
-             else t.dead
+    let hp = if alive c then "HP" ++ show c.hp ++ "/" ++ show c.maxHp ++ statusMarks c else t.dead
         sp = if casts c.cls then " SP" ++ show c.sp else ""
         txt = show (S i) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " L"
               ++ show c.level ++ " " ++ hp ++ sp
@@ -232,20 +232,56 @@ parameters (t : Catalog, cm : ColorMode)
   ||| The title and entries of the open menu.
   menuLines : Game -> Menu -> (String, List (Node Msg))
   menuLines g NoMenu = ("", [])
+  menuLines g InnMenu =
+    (t.label (InnTitle g.gold), [entry 0 (g.gold >= innCost g) (t.label (StayFor (innCost g)))])
   menuLines g ShopMenu =
+    (t.shopTitle g.gold, [entry 0 True (t.label BuyEntry), entry 1 True (t.label SellEntry)])
+  menuLines g BuyMenu =
     ( t.shopTitle g.gold
     , map (\(n, i) => entry n (g.gold >= itemPrice i) (padTo 16 (t.itemName i) ++ show (itemPrice i) ++ " G"))
           (numbered shopStock) )
+  menuLines g SellMenu =
+    ( t.label (SellTitle g.gold)
+    , case sellable g.inventory of
+        [] => [styled dim (t.label NothingToSell)]
+        is => map (\(n, i) => entry n True (padTo 16 (t.itemName i ++ " ×" ++ show (count i)) ++ show (sellPrice i) ++ " G"))
+                  (numbered is) )
+    where
+      count : Item -> Nat
+      count i = length (filter (== i) g.inventory)
+  menuLines g TempleMenu =
+    (t.label (TempleTitle g.gold), memberEntries needsCare careText g)
+    where
+      needsCare : Character -> Bool
+      needsCare c = not (alive c) || c.poisoned || c.paralyzed
+
+      careText : Character -> String
+      careText c =
+        if not (alive c) then t.dead ++ "  " ++ t.label (ReviveFor (reviveCost c))
+        else if c.poisoned || c.paralyzed then hpText c ++ statusMarks c ++ "  " ++ t.label (TreatFor treatCost)
+        else hpText c ++ "  " ++ t.label Healthy
   menuLines g ItemMenu =
     ( t.itemsTitle
-    , case stacks g.inventory of
-        [] => [styled dim t.noItems]
-        st => map (\(n, (i, k)) => entry n (usable i) (t.itemName i ++ " ×" ++ show k)) (numbered st) )
+    , (case stacks g.inventory of
+         [] => [styled dim t.noItems]
+         st => map (\(n, (i, k)) => entry n (usable i) (t.itemName i ++ " ×" ++ show k)) (numbered st))
+      ++ [entry (length (stacks g.inventory)) True (t.label TakeOffEntry)] )
     where
       usable : Item -> Bool
       usable Potion = True
+      usable Antidote = True
       usable (Gear _) = True
       usable _ = False
+  menuLines g UnequipMenu =
+    (t.label TakeOffTitle, memberEntries (\c => isJust c.wielded || isJust c.worn) gearText g)
+  menuLines g (SlotMenu i) =
+    case memberAt i g.party of
+      Nothing => ("", [])
+      Just c => ( t.label (TakeOffFrom c.name)
+                , [ entry 0 (isJust c.wielded) (maybe "-" t.gearName c.wielded)
+                  , entry 1 (isJust c.worn) (maybe "-" t.gearName c.worn) ] )
+  menuLines g (ItemTarget Antidote) =
+    (t.giveTitle Antidote, memberEntries (\c => alive c && c.poisoned) hpText g)
   menuLines g (ItemTarget (Gear k)) =
     (t.giveTitle (Gear k), memberEntries (\c => alive c && canUse c.cls k) gearText g)
   menuLines g (ItemTarget i) = (t.giveTitle i, memberEntries alive hpText g)
@@ -315,14 +351,12 @@ exploreKey (Press (KChar c) _) =
     '4' => Just StrafeLeft
     'e' => Just StrafeRight
     '6' => Just StrafeRight
-    'r' => Just Rest
     'x' => Just Interact
     'u' => Just UsePotion
     _ => Nothing
 exploreKey _ = Nothing
 
 exploreMenu : Input -> Maybe Menu
-exploreMenu (Press (KChar 'b') _) = Just ShopMenu
 exploreMenu (Press (KChar 'i') _) = Just ItemMenu
 exploreMenu (Press (KChar 'c') _) = Just CasterMenu
 exploreMenu (Press (KChar 'o') _) = Just OptionsMenu
@@ -350,8 +384,8 @@ defeatKey _ = Nothing
 ||| Enter at a facility's door.
 facilityMsg : Facility -> Maybe Msg
 facilityMsg Shop = Just (Open ShopMenu)
-facilityMsg Inn = Just (Act Rest)
-facilityMsg Chapel = Just (Act Rest)
+facilityMsg Inn = Just (Open InnMenu)
+facilityMsg Chapel = Just (Open TempleMenu)
 facilityMsg Tavern = Just (Act Interact)
 
 keyMsg : Model -> Input -> Maybe Msg

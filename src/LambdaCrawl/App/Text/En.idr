@@ -3,6 +3,7 @@ module LambdaCrawl.App.Text.En
 
 import Data.String
 import LambdaCrawl.App.Config
+import LambdaCrawl.App.Label
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
@@ -37,6 +38,7 @@ gearName Cloak = "Ward Cloak"
 export
 itemName : Item -> String
 itemName Potion = "Potion"
+itemName Antidote = "Antidote"
 itemName IronKey = "Iron Key"
 itemName Orb = "Ancient Orb"
 itemName (Gear k) = gearName k
@@ -52,6 +54,22 @@ facilityName Inn = "the inn"
 facilityName Shop = "the shop"
 facilityName Chapel = "the temple"
 facilityName Tavern = "the tavern"
+
+export
+label : Label -> String
+label (InnTitle g) = "The inn  Gold " ++ show g
+label (StayFor n) = "Stay the night (" ++ show n ++ " G)"
+label BuyEntry = "Buy"
+label SellEntry = "Sell"
+label (SellTitle g) = "Sell what?  Gold " ++ show g
+label NothingToSell = "(nothing to sell)"
+label (TempleTitle g) = "The temple  Gold " ++ show g
+label (ReviveFor n) = "raise " ++ show n ++ " G"
+label (TreatFor n) = "cure " ++ show n ++ " G"
+label Healthy = "-"
+label TakeOffEntry = "Take off gear"
+label TakeOffTitle = "Whose gear?"
+label (TakeOffFrom a) = "Take off which of " ++ a ++ "'s?"
 
 export
 placeName : Place -> String
@@ -114,8 +132,6 @@ noteText NoEscape = "No escape!"
 noteText (Victory x g) = "Victory! XP " ++ show x ++ " Gold " ++ show g
 noteText (LevelUp a l) = a ++ " reaches Lv" ++ show l ++ "!"
 noteText Wiped = "The party is wiped out..."
-noteText Rested = "You rest at the inn."
-noteText NoRestHere = "No rest here. Go back to the town."
 noteText Unlocked = "The iron key opens the door."
 noteText LockedDoor = "The door is locked."
 noteText (TrapAvoided a) = a ++ " spots a trap and avoids it."
@@ -129,7 +145,15 @@ noteText NothingHere = "Nothing here."
 noteText (Entered Overworld) = "You step out into the open."
 noteText (Entered p) = "You enter " ++ placeName p ++ "."
 noteText (AtDoor f) = "The door of " ++ facilityName f ++ ". Enter to go in."
-noteText InTown = "The town. r to rest, b for the shop."
+noteText (NotHere f) = "That is done at " ++ facilityName f ++ "."
+noteText (Lodged n) = "A night at the inn (" ++ show n ++ " G). Wounds are healed."
+noteText (Treated a) = a ++ " is well again."
+noteText (NoTreatment a) = a ++ " needs no care."
+noteText (Sold i n) = "Sold " ++ itemName i ++ " for " ++ show n ++ " G."
+noteText (TookOff a k) = a ++ " takes off the " ++ gearName k ++ "."
+noteText (UsedAntidote a) = a ++ " drinks an antidote. The poison is gone."
+noteText (NotPoisoned a) = a ++ " is not poisoned."
+noteText InTown = "A street of the town. Press Enter at a door to go in."
 noteText (UsedPotion a d) = "A potion heals " ++ a ++ " " ++ show d
 noteText NoPotion = "No potions."
 noteText NoNeed = "Nobody is hurt."
@@ -138,7 +162,6 @@ noteText (CannotAfford a n) = "Reviving " ++ a ++ " costs " ++ show n ++ " G."
 noteText Triumphed = "You brought back the Ancient Orb! Victory!"
 noteText (Bought i) = "Bought " ++ itemName i ++ "."
 noteText (TooPoor n) = "Not enough gold (" ++ show n ++ " G)."
-noteText ShopIsInTown = "The shop is in the town."
 noteText (Equipped a k) = a ++ " equips " ++ gearName k ++ "."
 noteText (CannotEquip a k) = a ++ " cannot use " ++ gearName k ++ "."
 
@@ -151,7 +174,7 @@ dirName West = "West"
 
 export
 exploreGuide : String
-exploreGuide = "wasdqe move Enter look u potion r rest b shop i items c cast o opts Esc quit"
+exploreGuide = "wasdqe move Enter look/enter u potion i items c cast o opts Esc quit"
 
 export
 menuGuide : String
