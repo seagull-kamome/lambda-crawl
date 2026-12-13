@@ -256,15 +256,15 @@ groupTests =
   [ check "a battle has a group for each kind" [Slime, Kobold]
       (map (.kind) (fst (startBattle [Slime, Kobold] (fromSeed 1))).groups)
   , check "fighting a group leaves the others alone" True
-      (all (\s => let g = fightGroup 1 (fighting (MkBattle [MkGroup Slime [99], MkGroup Ogre [999]] [] 1 [])
+      (all (\s => let g = fightGroup 1 (fighting (MkBattle [MkGroup Slime [99] [], MkGroup Ogre [999] []] [] 1 [])
                                                  ({ rng := fromSeed s } start))
                   in take 1 (groupHps g) == [[99]]) seeds)
   , check "an order at a fallen group strikes another" True
-      (any (\s => let g = fightGroup 0 (fighting (MkBattle [MkGroup Slime [0], MkGroup Ogre [999]] [] 1 [])
+      (any (\s => let g = fightGroup 0 (fighting (MkBattle [MkGroup Slime [0] [], MkGroup Ogre [999] []] [] 1 [])
                                                  ({ rng := fromSeed s } start))
                   in groupHps g /= [[0], [999]]) seeds)
   , check "every group pays out" (True, True)
-      (wonAll (\s => untilWon 5 (fighting (MkBattle [MkGroup Slime [1], MkGroup Slime [1]] [] 1 [])
+      (wonAll (\s => untilWon 5 (fighting (MkBattle [MkGroup Slime [1] [], MkGroup Slime [1] []] [] 1 [])
                                           ({ rng := fromSeed s } start)))
               (\g => g.gold == 6))
   , check "some encounters bring more than one group" True
@@ -272,18 +272,18 @@ groupTests =
                     Just b => length b.groups > 1
                     Nothing => False) seeds)
   , check "the picture is of the first group standing" (Just Kobold)
-      (frontKind [MkGroup Slime [0], MkGroup Kobold [3]])
+      (frontKind [MkGroup Slime [0] [], MkGroup Kobold [3] []])
   , check "fighting with two groups standing asks which" (Left (FoeTarget 0 Nothing))
-      (fightChoice (fighting (MkBattle [MkGroup Slime [3], MkGroup Kobold [3]] [] 1 []) start) 0)
+      (fightChoice (fighting (MkBattle [MkGroup Slime [3] [], MkGroup Kobold [3] []] [] 1 []) start) 0)
   , check "fighting with one group standing goes straight at it" (Right (Give (Fight 1)))
-      (fightChoice (fighting (MkBattle [MkGroup Slime [0], MkGroup Kobold [3]] [] 1 []) start) 0)
+      (fightChoice (fighting (MkBattle [MkGroup Slime [0] [], MkGroup Kobold [3] []] [] 1 []) start) 0)
   , check "the group menu counts only groups standing" (Just (Core (Give (Fight 2))), NoMenu)
-      (pick (fighting (MkBattle [MkGroup Slime [0], MkGroup Bat [2], MkGroup Kobold [3]] [] 1 []) start)
+      (pick (fighting (MkBattle [MkGroup Slime [0] [], MkGroup Bat [2] [], MkGroup Kobold [3] []] [] 1 []) start)
             (FoeTarget 0 Nothing) 1)
   , check "a fire bolt asks which group" (Nothing, FoeTarget 5 (Just FireBolt))
-      (pick (fighting (MkBattle [MkGroup Slime [3], MkGroup Kobold [3]] [] 1 []) start) (SpellMenu 5) 0)
+      (pick (fighting (MkBattle [MkGroup Slime [3] [], MkGroup Kobold [3] []] [] 1 []) start) (SpellMenu 5) 0)
   , check "back from the group menu of a spell is the spell menu" (SpellMenu 5)
-      (back (fighting (MkBattle [MkGroup Slime [3], MkGroup Kobold [3]] [] 1 []) start) (FoeTarget 5 (Just FireBolt)))
+      (back (fighting (MkBattle [MkGroup Slime [3] [], MkGroup Kobold [3] []] [] 1 []) start) (FoeTarget 5 (Just FireBolt)))
   , check "several groups are named in the encounter" "スライム 2 体、コボルド 1 体が現れた！"
       ((catalog Japanese).noteText (Encounter [(Slime, 2), (Kobold, 1)]))
   ]
@@ -299,29 +299,29 @@ battleTests =
   , check "no encounter on the town" False
       (isFighting (step Backward ({ encounterRate := 1, pos := MkPos 4 8, facing := North } town)))
   , check "moving is ignored in battle" (MkPos 0 8)
-      (step Forward (fighting (MkBattle [MkGroup Slime [5]] [] 1 []) start)).pos
+      (step Forward (fighting (MkBattle [MkGroup Slime [5] []] [] 1 []) start)).pos
   , check "back row cannot fight" [Fight 0, Fight 0, Fight 0]
-      (ordersOf (step (Give (Fight 0)) (fighting (MkBattle [MkGroup Slime [5]] [Fight 0, Fight 0, Fight 0] 1 []) start)))
-  , check "a fighter cannot cast" [] (ordersOf (step (Give (Cast Heal (Just 0))) (fighting (MkBattle [MkGroup Slime [5]] [] 1 []) start)))
+      (ordersOf (step (Give (Fight 0)) (fighting (MkBattle [MkGroup Slime [5] []] [Fight 0, Fight 0, Fight 0] 1 []) start)))
+  , check "a fighter cannot cast" [] (ordersOf (step (Give (Cast Heal (Just 0))) (fighting (MkBattle [MkGroup Slime [5] []] [] 1 []) start)))
   , check "a priest can cast a heal" [Fight 0, Fight 0, Cast Heal (Just 0)]
-      (ordersOf (step (Give (Cast Heal (Just 0))) (fighting (MkBattle [MkGroup Slime [5]] [Fight 0, Fight 0] 1 []) start)))
+      (ordersOf (step (Give (Cast Heal (Just 0))) (fighting (MkBattle [MkGroup Slime [5] []] [Fight 0, Fight 0] 1 []) start)))
   , check "a priest knows no fire bolt" [Fight 0, Fight 0]
-      (ordersOf (step (Give (Cast FireBolt Nothing)) (fighting (MkBattle [MkGroup Slime [5]] [Fight 0, Fight 0] 1 []) start)))
+      (ordersOf (step (Give (Cast FireBolt Nothing)) (fighting (MkBattle [MkGroup Slime [5] []] [Fight 0, Fight 0] 1 []) start)))
   , check "a heal needs a living target" [Fight 0, Fight 0]
-      (ordersOf (step (Give (Cast Heal (Just 0))) (fighting (MkBattle [MkGroup Slime [5]] [Fight 0, Fight 0] 1 []) ({ party $= kill 0 } start))))
+      (ordersOf (step (Give (Cast Heal (Just 0))) (fighting (MkBattle [MkGroup Slime [5] []] [Fight 0, Fight 0] 1 []) ({ party $= kill 0 } start))))
   , check "undo takes back an order" [Fight 0]
-      (ordersOf (step Undo (fighting (MkBattle [MkGroup Slime [5]] [Fight 0, Fight 0] 1 []) start)))
+      (ordersOf (step Undo (fighting (MkBattle [MkGroup Slime [5] []] [Fight 0, Fight 0] 1 []) start)))
   , check "with member 2 down, member 4 joins the front and may fight" ([Fight 0, Fight 0, Fight 0], Just 4)
-      (let g = foldl (flip step) (fighting (MkBattle [MkGroup Skeleton [99]] [] 1 []) ({ party $= kill 1 } start))
+      (let g = foldl (flip step) (fighting (MkBattle [MkGroup Skeleton [99] []] [] 1 []) ({ party $= kill 1 } start))
                      (replicate 4 (Give (Fight 0)))
        in (ordersOf g, inBattle g >>= chooser g.party))
   , check "six orders resolve a round" True
-      (let g = foldl (flip step) (fighting (MkBattle [MkGroup Skeleton [99]] [] 1 []) start) (replicate 6 (Give Parry))
+      (let g = foldl (flip step) (fighting (MkBattle [MkGroup Skeleton [99] []] [] 1 []) start) (replicate 6 (Give Parry))
        in maybe False (\b => b.round == 2 && null b.orders) (inBattle g))
   , check "every won battle against one slime pays 3 gold" (True, True)
-      (wonAll (\s => untilWon 5 (fighting (MkBattle [MkGroup Slime [1]] [] 1 []) ({ rng := fromSeed s } start))) (\g => g.gold == 3))
+      (wonAll (\s => untilWon 5 (fighting (MkBattle [MkGroup Slime [1] []] [] 1 []) ({ rng := fromSeed s } start))) (\g => g.gold == 3))
   , check "victory shares experience among the survivors only" (True, True)
-      (wonAll (\s => untilWon 5 (fighting (MkBattle [MkGroup Skeleton [1, 1]] [] 1 [])
+      (wonAll (\s => untilWon 5 (fighting (MkBattle [MkGroup Skeleton [1, 1] []] [] 1 [])
                                   ({ rng := fromSeed s, party $= kill 1 . kill 3 } start)))
               (\g => let living = filter alive g.party
                          share = cast {to = Nat} (50 `div` cast {to = Integer} (length living))
@@ -330,27 +330,27 @@ battleTests =
                         && length living <= 4))
   , check "a lone weak fighter is wiped out" True
       (any (\s => isDefeated (untilOver 50 (Give Parry)
-                     (fighting (MkBattle [MkGroup Skeleton [99, 99]] [] 1 []) ({ rng := fromSeed s, party := weakParty } start)))) seeds)
+                     (fighting (MkBattle [MkGroup Skeleton [99, 99] []] [] 1 []) ({ rng := fromSeed s, party := weakParty } start)))) seeds)
   , check "a wipe is noted" True
       (any (\s => let g = untilOver 50 (Give Parry)
-                         (fighting (MkBattle [MkGroup Skeleton [99, 99]] [] 1 []) ({ rng := fromSeed s, party := weakParty } start))
+                         (fighting (MkBattle [MkGroup Skeleton [99, 99] []] [] 1 []) ({ rng := fromSeed s, party := weakParty } start))
                   in isDefeated g && take 1 g.notes == [Wiped]) seeds)
   , check "restart after a wipe" True
       (let g = step Restart ({ mode := Defeated, party := weakParty, pos := MkPos 3 3 } start)
        in not (isDefeated g) && (g.floor, g.pos) == dun.town && map (.hp) g.party == map (.hp) (startingParty names))
   , check "running away works in some seed" True
-      (any (\s => let g = step Run (fighting (MkBattle [MkGroup Skeleton [99]] [] 1 []) ({ rng := fromSeed s } start))
+      (any (\s => let g = step Run (fighting (MkBattle [MkGroup Skeleton [99] []] [] 1 []) ({ rng := fromSeed s } start))
                   in not (isFighting g) && take 1 g.notes == [Escaped]) seeds)
   , check "a failed escape cancels the orders and gives the monsters a round" True
-      (let gs = map (\s => step Run (fighting (MkBattle [MkGroup Skeleton [99]] [Fight 0, Fight 0] 1 []) ({ rng := fromSeed s } start))) seeds
+      (let gs = map (\s => step Run (fighting (MkBattle [MkGroup Skeleton [99] []] [Fight 0, Fight 0] 1 []) ({ rng := fromSeed s } start))) seeds
            failed = filter isFighting gs
        in not (null failed)
           && all (\g => elem NoEscape g.notes
                         && maybe False (\b => b.round == 2 && null b.orders && map (.hp) b.groups == [[99]]) (inBattle g)
                         && all (\n => case n of { Hit _ _ _ => False; _ => True }) g.notes) failed)
   , check "same seed, same battle"
-      (map show (untilWon 30 (fighting (MkBattle [MkGroup Kobold [9, 9]] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
-      (map show (untilWon 30 (fighting (MkBattle [MkGroup Kobold [9, 9]] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
+      (map show (untilWon 30 (fighting (MkBattle [MkGroup Kobold [9, 9] []] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
+      (map show (untilWon 30 (fighting (MkBattle [MkGroup Kobold [9, 9] []] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
   , check "rest only at the entrance" [NoRestHere] (step Rest ({ pos := MkPos 0 7 } start)).notes
   , check "rest in the town heals the living" (map (.maxHp) (startingParty names))
       (map (.hp) (step Rest ({ party $= updateAt 0 ({ hp := 1 }) } town)).party)
@@ -545,7 +545,7 @@ trained i l sp = { party $= updateAt i ({ level := l, sp := sp }) }
 
 ||| One round against two tough skeletons with these orders.
 spellRound : List Order -> Game -> Game
-spellRound os g = foldl (\acc, o => step (Give o) acc) (fighting (MkBattle [MkGroup Skeleton [99, 99]] [] 1 []) g) os
+spellRound os g = foldl (\acc, o => step (Give o) acc) (fighting (MkBattle [MkGroup Skeleton [99, 99] []] [] 1 []) g) os
 
 isFoeHit : Note -> Bool
 isFoeHit (FoeHit _ _ _) = True
@@ -560,7 +560,26 @@ wardsOf g = maybe [] (.wards) (inBattle g)
 
 spellTests : List Result
 spellTests =
-  [ check "a level 1 mage knows the fire bolt" [FireBolt] (knownSpells Mage 1)
+  [ check "a level 2 mage knows the sleep mist" [FireBolt, IronSkin, Sleep] (knownSpells Mage 2)
+  , check "the sleep mist does nothing to the undead" (True, [[]])
+      (let g = spellRound (replicate 5 Parry ++ [Cast Sleep (Just 0)]) (trained 5 2 1 start)
+       in (elem (Slept Skeleton 0) g.notes, maybe [] (map (.asleep) . (.groups)) (inBattle g)))
+  , check "in some seed the mist puts slimes to sleep" True
+      (any (\s => let b = MkBattle [MkGroup Slime [99, 99, 99] []] [] 1 []
+                      g = foldl (\acc, o => step (Give o) acc) (fighting b ({ rng := fromSeed s } (trained 5 2 1 start)))
+                                (replicate 5 Parry ++ [Cast Sleep (Just 0)])
+                  in any (\n => case n of { Slept Slime k => k > 0; _ => False }) g.notes) seeds)
+  , check "a sleeping monster does not attack" True
+      (all (\s => let b = MkBattle [MkGroup Ogre [999] [0]] [] 1 []
+                      g = foldl (\acc, o => step (Give o) acc) (fighting b ({ rng := fromSeed s } start)) (replicate 6 Parry)
+                  in not (any (\n => isFoeHit n || isPrefixOf "FoeMiss" (show n)) g.notes)) seeds)
+  , check "sleepers wake some rounds and not others" (True, True)
+      (let after = \s => let b = MkBattle [MkGroup Ogre [999] [0]] [] 1 []
+                             g = foldl (\acc, o => step (Give o) acc) (fighting b ({ rng := fromSeed s } start)) (replicate 6 Parry)
+                         in maybe [] (map (.asleep) . (.groups)) (inBattle g)
+       in (any (\s => after s == [[]]) seeds, any (\s => after s == [[0]]) seeds))
+  , check "the panel counts the sleepers" "1 スライム ×3（2 体が眠り）" ((catalog Japanese).groupLine 1 Slime 3 2)
+  , check "a level 1 mage knows the fire bolt" [FireBolt] (knownSpells Mage 1)
   , check "a level 4 priest knows three prayers" [Heal, Prayer, GreatHeal] (knownSpells Priest 4)
   , check "thunder hurts every foe and costs 2 SP" (True, Just 2)
       (let g = spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) (trained 5 3 4 start)
@@ -570,15 +589,15 @@ spellTests =
   , check "iron skin wards one member" [(0, 4)]
       (wardsOf (spellRound (replicate 5 Parry ++ [Cast IronSkin (Just 0)]) (trained 5 2 3 start)))
   , check "a stronger ward replaces a weaker one" (Just 4)
-      (let b = MkBattle [MkGroup Skeleton [99, 99]] [] 1 [(0, 2)]
+      (let b = MkBattle [MkGroup Skeleton [99, 99] []] [] 1 [(0, 2)]
            g = foldl (\acc, o => step (Give o) acc) (fighting b (trained 5 2 3 start)) (replicate 5 Parry ++ [Cast IronSkin (Just 0)])
        in map (\b' => wardOf b'.wards 0) (inBattle g))
   , check "a weaker ward does not lower a stronger one" (Just 4, Just 2)
-      (let b = MkBattle [MkGroup Skeleton [99, 99]] [] 1 [(0, 4)]
+      (let b = MkBattle [MkGroup Skeleton [99, 99] []] [] 1 [(0, 4)]
            g = foldl (\acc, o => step (Give o) acc) (fighting b (trained 2 2 3 start)) [Parry, Parry, Cast Prayer Nothing, Parry, Parry, Parry]
        in (map (\b' => wardOf b'.wards 0) (inBattle g), map (\b' => wardOf b'.wards 1) (inBattle g)))
   , check "wards turn monster blows aside" True
-      (all (\s => let b = MkBattle [MkGroup Ogre [99]] [] 1 [(0, 40), (1, 40), (2, 40)]
+      (all (\s => let b = MkBattle [MkGroup Ogre [99] []] [] 1 [(0, 40), (1, 40), (2, 40)]
                       g = foldl (\acc, o => step (Give o) acc) (fighting b ({ rng := fromSeed s } start)) (replicate 6 Parry)
                   in not (any isFoeHit g.notes)) seeds)
   , check "thunder rolls for each foe" True
@@ -624,15 +643,15 @@ menuTests =
   , check "a heal asks for a target" (Nothing, SpellTarget 2 Heal) (pick start (SpellMenu 2) 0)
   , check "the target completes the cast" (Just (Core (CastOutside 2 Heal (Just 0))), NoMenu) (pick start (SpellTarget 2 Heal) 0)
   , check "in battle a fire bolt becomes an order" (Just (Core (Give (Cast FireBolt Nothing))), NoMenu)
-      (pick (fighting (MkBattle [MkGroup Slime [5]] [] 1 []) start) (SpellMenu 5) 0)
+      (pick (fighting (MkBattle [MkGroup Slime [5] []] [] 1 []) start) (SpellMenu 5) 0)
   , check "a spell without the SP stays in the list" (Nothing, SpellMenu 5)
-      (pick (fighting (MkBattle [MkGroup Slime [5]] [] 1 []) (trained 5 1 0 start)) (SpellMenu 5) 0)
+      (pick (fighting (MkBattle [MkGroup Slime [5] []] [] 1 []) (trained 5 1 0 start)) (SpellMenu 5) 0)
   , check "a dead caster cannot be chosen" (Nothing, CasterMenu) (pick ({ party $= kill 2 } start) CasterMenu 2)
   , check "a dead target cannot be chosen" (Nothing, SpellTarget 2 Heal) (pick ({ party $= kill 0 } start) (SpellTarget 2 Heal) 0)
   , check "a number past the party cannot be chosen" (Nothing, SpellTarget 2 Heal) (pick start (SpellTarget 2 Heal) 6)
   , check "backspace from a target goes back to the spells" (SpellMenu 2) (back start (SpellTarget 2 Heal))
   , check "backspace from the spells in battle closes" NoMenu
-      (back (fighting (MkBattle [MkGroup Slime [5]] [] 1 []) start) (SpellMenu 5))
+      (back (fighting (MkBattle [MkGroup Slime [5] []] [] 1 []) start) (SpellMenu 5))
   ]
 
 configTests : List Result

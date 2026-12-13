@@ -6,12 +6,13 @@ import LambdaCrawl.Core.Class
 %default total
 
 public export
-data Spell = FireBolt | IronSkin | Thunder | Heal | Prayer | GreatHeal
+data Spell = FireBolt | IronSkin | Sleep | Thunder | Heal | Prayer | GreatHeal
 
 public export
 Eq Spell where
   FireBolt == FireBolt = True
   IronSkin == IronSkin = True
+  Sleep == Sleep = True
   Thunder == Thunder = True
   Heal == Heal = True
   Prayer == Prayer = True
@@ -22,13 +23,15 @@ public export
 Show Spell where
   show FireBolt = "FireBolt"
   show IronSkin = "IronSkin"
+  show Sleep = "Sleep"
   show Thunder = "Thunder"
   show Heal = "Heal"
   show Prayer = "Prayer"
   show GreatHeal = "GreatHeal"
 
-||| Whom a spell is aimed at.  Only `OneAlly` needs a target from the
-||| player; a foe is drawn when the spell goes off.
+||| Whom a spell is aimed at.  `OneFoe` is aimed at a group (the fire
+||| bolt strikes one monster of it, the sleep mist the whole group);
+||| `OneAlly` at a member.
 public export
 data Aim = OneFoe | AllFoes | OneAlly | AllAllies
 
@@ -44,6 +47,7 @@ export
 aim : Spell -> Aim
 aim FireBolt = OneFoe
 aim IronSkin = OneAlly
+aim Sleep = OneFoe
 aim Thunder = AllFoes
 aim Heal = OneAlly
 aim Prayer = AllAllies
@@ -53,6 +57,7 @@ export
 spellClass : Spell -> Class
 spellClass FireBolt = Mage
 spellClass IronSkin = Mage
+spellClass Sleep = Mage
 spellClass Thunder = Mage
 spellClass _ = Priest
 
@@ -60,6 +65,7 @@ export
 spellLevel : Spell -> Nat
 spellLevel FireBolt = 1
 spellLevel IronSkin = 2
+spellLevel Sleep = 2
 spellLevel Thunder = 3
 spellLevel Heal = 1
 spellLevel Prayer = 2
@@ -80,7 +86,7 @@ outsideBattle _ = False
 
 export
 allSpells : List Spell
-allSpells = [FireBolt, IronSkin, Thunder, Heal, Prayer, GreatHeal]
+allSpells = [FireBolt, IronSkin, Sleep, Thunder, Heal, Prayer, GreatHeal]
 
 ||| The spells a member of this class and level knows, in menu order.
 export

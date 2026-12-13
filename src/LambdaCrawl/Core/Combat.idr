@@ -45,6 +45,8 @@ record Group where
   kind : MonsterKind
   ||| The HP of each monster of the group; 0 or less is dead.
   hp : List Int
+  ||| The monsters asleep, by index.
+  asleep : List Nat
 
 public export
 record Battle where
@@ -125,7 +127,7 @@ startBattle ks g =
           (extra, g1) = uniform (S (st.maxCount `minus` st.minCount)) g
           (hps, g2) = rollAll (st.minCount + extra) st.hitDice g1
           (more, g3) = rollGroups rest g2
-      in (MkGroup k hps :: more, g3)
+      in (MkGroup k hps [] :: more, g3)
 
 ||| The member whose order is asked for next, while orders are missing.
 export
@@ -177,6 +179,23 @@ say n = { log $= (++ [n]) }
 kindOf : Nat -> RoundState -> MonsterKind
 kindOf j st = maybe Slime (.kind) (getAt j st.pack)
 
+||| Undead do not sleep.
+export
+sleepy : MonsterKind -> Bool
+sleepy Skeleton = False
+sleepy Zombie = False
+sleepy _ = True
+
+isAsleep : (Nat, Nat) -> List Group -> Bool
+isAsleep (j, k) gs = maybe False (\gr => elem k gr.asleep) (getAt j gs)
+
+||| Each monster the mist touches falls asleep two times in three.
+trySleep : (List Nat, Rng) -> Nat -> (List Nat, Rng)
+trySleep (acc, g) i = let (ok, g') = chance 2 3 g in (if ok then acc ++ [i] else acc, g')
+
+lullGroup : List Nat -> Group -> Group
+lullGroup ks gr = { asleep $= (++ ks) } gr
+
 foeHp : (Nat, Nat) -> List Group -> Maybe Int
 foeHp (j, k) gs = getAt j gs >>= \gr => getAt k gr.hp
 
@@ -206,7 +225,7 @@ melee j c st =
     (Just f, st') =>
       let k = kindOf (fst f) st'
           (d20, g1) = roll (MkDice 1 20 0) st'.gen
-      in if d20 + attackBonus c >= (stats k).ac
+      in if d20 + attackBonus c + (if isAsleep f st'.pack then 4 else 0) >= (stats k).ac
             then let (dmg, g2) = roll (damageDice c) g1
                      dmg' = max 1 dmg
                  in woundFoe f dmg' (say (Hit c.name k dmg') ({ gen := g2 } st'))
@@ -253,6 +272,7 @@ castSpell i c s t st =
          case pickFoe t st0 of
            (Nothing, st1) => st1
            (Just f, st1) => blast st1 f
+       Sleep => lull st0
        Thunder => foldl blast st0 (standing st0.pack)
        IronSkin => onAlly (\j, who => say (Warded who 4) ({ shields $= setWard j 4 } st0))
        Heal => onAlly (\j, _ => healMember heal j st0)
@@ -260,6 +280,17 @@ castSpell i c s t st =
                    ({ shields $= \ws => foldl (\acc, j => setWard j 2 acc) ws (livingIndices st0.crew) } st0)
        GreatHeal => foldl (\acc, j => healMember heal j acc) st0 (livingIndices st0.crew)
   where
+    lull : RoundState -> RoundState
+    lull st0 =
+      case pickFoe t st0 of
+        (Nothing, st1) => st1
+        (Just (j, _), st1) =>
+          let k = kindOf j st1
+              awake = [ i | (j', i) <- standing st1.pack, j' == j, not (isAsleep (j, i) st1.pack) ]
+              (newly, g) = if sleepy k then foldl trySleep ([], st1.gen) awake else ([], st1.gen)
+              st2 : RoundState = { gen := g, pack $= updateAt j (lullGroup newly) } st1
+          in say (Slept k (length newly)) st2
+
     onAlly : (Nat -> String -> RoundState) -> RoundState
     onAlly f =
       case t >>= \j => map (\m => (j, m)) (memberAt j st.crew) of
@@ -295,7 +326,8 @@ act st (Member i o) =
         Parry => st
         Cast s t => castSpell i c s t st
 act st (Foe j k) =
-  if maybe False (> 0) (foeHp (j, k) st.pack) && not (null (livingIndices st.crew))
+  if maybe False (> 0) (foeHp (j, k) st.pack) && not (isAsleep (j, k) st.pack)
+     && not (null (livingIndices st.crew))
      then foeAttack (kindOf j st) st
      else st
 
@@ -332,6 +364,21 @@ parryingOf [] = []
 parryingOf ((i, Parry) :: rest) = i :: parryingOf rest
 parryingOf (_ :: rest) = parryingOf rest
 
+||| At the end of a round each sleeper wakes one time in three; the dead
+||| are forgotten.
+wakeUp : List Group -> Rng -> (List Group, Rng)
+wakeUp [] g = ([], g)
+wakeUp (gr :: rest) g =
+  let (still, g1) = foldl stay ([], g) gr.asleep
+      (more, g2) = wakeUp rest g1
+  in (keep still gr :: more, g2)
+  where
+    stay : (List Nat, Rng) -> Nat -> (List Nat, Rng)
+    stay (acc, g) k = let (wakes, g') = chance 1 3 g in (if wakes then acc else acc ++ [k], g')
+
+    keep : List Nat -> Group -> Group
+    keep ks gr = { asleep := filter (\k => maybe False (> 0) (getAt k gr.hp)) ks } gr
+
 runRound : List (Nat, Order) -> List Character -> Battle -> Rng -> List Note
         -> (List Character, Battle, Rng, List Note, Outcome)
 runRound members party b g pre =
@@ -340,7 +387,8 @@ runRound members party b g pre =
       st : RoundState = foldl act (MkRound party b.groups g1 pre parrying b.wards) actors
       outcome = outcomeOf st.crew st.pack
       notes = if outcome == Lost then st.log ++ [Wiped] else st.log
-  in (st.crew, { groups := st.pack, orders := [], round $= S, wards := st.shields } b, st.gen, notes, outcome)
+      (groups', g2) = wakeUp st.pack st.gen
+  in (st.crew, { groups := groups', orders := [], round $= S, wards := st.shields } b, g2, notes, outcome)
 
 ||| Resolve a round once every living member has an order.
 export

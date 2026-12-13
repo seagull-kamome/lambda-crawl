@@ -157,7 +157,8 @@ parameters (t : Catalog, cm : ColorMode)
   groupRows : Battle -> List (Node Msg)
   groupRows b =
     zipWith (\n, j => case getAt j b.groups of
-                        Just gr => line (t.groupLine n gr.kind (length (livingFoes gr.hp)) 0)
+                        Just gr => let up = livingFoes gr.hp
+                                   in line (t.groupLine n gr.kind (length up) (length (filter (`elem` gr.asleep) up)))
                         Nothing => text "")
             [1 .. length (livingGroups b.groups)] (livingGroups b.groups)
 

@@ -62,6 +62,7 @@ export
 spellName : Spell -> String
 spellName FireBolt = "炎の矢"
 spellName IronSkin = "鋼の皮膚"
+spellName Sleep = "眠りの霧"
 spellName Thunder = "雷撃"
 spellName Heal = "癒し"
 spellName Prayer = "守りの祈り"
@@ -86,6 +87,8 @@ noteText (FoeHurt k d) = monsterName k ++ "に " ++ show d
 noteText (Healed a d) = a ++ "が " ++ show d ++ " 回復"
 noteText (Warded a w) = a ++ "の AC が " ++ show w ++ " 上がった"
 noteText (PartyWarded w) = "全員の AC が " ++ show w ++ " 上がった"
+noteText (Slept k 0) = monsterName k ++ "は眠らなかった"
+noteText (Slept k n) = monsterName k ++ "が " ++ show n ++ " 体眠った"
 noteText (Fizzled a) = a ++ "の呪文は空振りした"
 noteText (CannotCast a s) = a ++ "は" ++ spellName s ++ "を唱えられない。"
 noteText (Slain k) = monsterName k ++ "を倒した"

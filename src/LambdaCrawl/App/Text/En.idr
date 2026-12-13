@@ -62,6 +62,7 @@ export
 spellName : Spell -> String
 spellName FireBolt = "Fire Bolt"
 spellName IronSkin = "Iron Skin"
+spellName Sleep = "Sleep Mist"
 spellName Thunder = "Thunder"
 spellName Heal = "Heal"
 spellName Prayer = "Prayer"
@@ -85,6 +86,8 @@ noteText (FoeHurt k d) = monsterName k ++ " takes " ++ show d
 noteText (Healed a d) = a ++ " heals " ++ show d
 noteText (Warded a w) = a ++ "'s AC +" ++ show w
 noteText (PartyWarded w) = "Party AC +" ++ show w
+noteText (Slept k 0) = monsterName k ++ " stay awake."
+noteText (Slept k n) = show n ++ " " ++ monsterName k ++ " fall asleep."
 noteText (Fizzled a) = a ++ "'s spell fizzles"
 noteText (CannotCast a s) = a ++ " cannot cast " ++ spellName s ++ "."
 noteText (Slain k) = monsterName k ++ " is slain"

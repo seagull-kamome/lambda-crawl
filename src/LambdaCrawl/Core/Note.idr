@@ -22,6 +22,7 @@ data Note
   | Healed String Int                -- a member regains HP
   | Warded String Int                -- a member's AC rises for the battle
   | PartyWarded Int
+  | Slept MonsterKind Nat            -- this many of a group fell asleep
   | Fizzled String                   -- the target had fallen
   | CannotCast String Spell
   | Slain MonsterKind
@@ -72,6 +73,7 @@ Show Note where
   show (Healed a d) = "Healed " ++ a ++ " " ++ show d
   show (Warded a w) = "Warded " ++ a ++ " " ++ show w
   show (PartyWarded w) = "PartyWarded " ++ show w
+  show (Slept k n) = "Slept " ++ show k ++ " " ++ show n
   show (Fizzled a) = "Fizzled " ++ a
   show (CannotCast a s) = "CannotCast " ++ a ++ " " ++ show s
   show (Slain k) = "Slain " ++ show k

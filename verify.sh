@@ -95,7 +95,9 @@ expect "$blog" '迷宮を後にした' "clean exit after a battle"
 # Open the shop in the town, close it with Esc (which must not quit),
 # then walk into the wall.
 slog=build/smoke-shop.typescript
-SMOKE_ARGS="--lang ja" smoke "$slog" 1 b $'\033' ww
+# The empty argument is an extra pause, so the walk is not read as the
+# rest of an escape sequence.
+SMOKE_ARGS="--lang ja" smoke "$slog" 1 b $'\033' '' ww
 expect "$slog" '町の店' "the shop opens in the town"
 expect "$slog" '壁にぶつかった' "Esc closed the shop without quitting"
 # English is the default.
