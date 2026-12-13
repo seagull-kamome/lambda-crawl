@@ -898,6 +898,11 @@ tavernTests =
   , check "menu keys go on past 9 with letters" ["1", "9", "a", "c"] (map pickKey [0, 8, 9, 11])
   , check "who may leave: someone able to act must stay" [False, True]
       (map (\i => canLeave i (kill 1 (take 2 (startingParty names)))) [0, 1])
+  , check "HP levels: plain, yellow at half, red at a quarter" [0, 1, 1, 2, 2] (map (\h => hpLevel h 20) [11, 10, 6, 5, 1])
+  , check "the HP gauge in eighths" (unpack "█▅▁▁") (map (\h => hpGauge h 16) [16, 9, 1, 0])
+  , check "the details of a member, then another" ((Nothing, Detail 2), (Nothing, Detail 4), DetailPick)
+      (pick start DetailPick 2, pick start (Detail 2) 4, back start (Detail 4))
+  , check "no details past the party" (Nothing, Detail 1) (pick start (Detail 1) 7)
   , check "join and leave by number" ((Just (Core (Join 1)), JoinMenu), (Just (Core (Leave 4)), LeaveMenu))
       (pick start JoinMenu 1, pick start LeaveMenu 4)
   ]

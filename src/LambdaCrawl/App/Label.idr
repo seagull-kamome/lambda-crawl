@@ -31,3 +31,12 @@ data Label
   | JoinTitle
   | NobodyWaiting
   | LeaveTitle
+  | DetailPickTitle
+  | DetailHead Class Nat          -- class and level
+  | DetailFight Int Int String    -- AC, to-hit bonus, damage dice
+  | DetailGear String String      -- weapon, armour
+  | DetailXp Nat Nat              -- experience, the next level at
+  | DetailStatus String           -- the marks, or "" when well
+  | DetailSpells                  -- the heading of the spells
+  | NoSpellsKnown
+  | DetailGuide

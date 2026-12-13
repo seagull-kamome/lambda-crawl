@@ -56,6 +56,12 @@ facilityName Shop = "商店"
 facilityName Chapel = "寺院"
 facilityName Tavern = "酒場"
 
+classFull : Class -> String
+classFull Fighter = "戦士"
+classFull Thief = "盗賊"
+classFull Priest = "僧侶"
+classFull Mage = "魔術師"
+
 export
 label : Label -> String
 label (InnTitle g) = "宿屋  所持金 " ++ show g ++ " G"
@@ -73,16 +79,23 @@ label (TavernTitle p w) = "酒場  パーティ " ++ show p ++ " 人・控え " 
 label RecruitEntry = "仲間を作る"
 label JoinEntry = "パーティに入れる"
 label LeaveEntry = "パーティから外す"
-label (ClassFull Fighter) = "戦士"
-label (ClassFull Thief) = "盗賊"
-label (ClassFull Priest) = "僧侶"
-label (ClassFull Mage) = "魔術師"
+label (ClassFull c) = classFull c
 label ClassTitle = "職業は？"
 label NameTitle = "名前は？（全角 3 文字・半角 6 文字まで）"
 label NameGuide = "Enter 決定  BS 1 文字消す  Esc 閉じる"
 label JoinTitle = "誰をパーティに入れますか？"
 label NobodyWaiting = "（控えの仲間はいない）"
 label LeaveTitle = "誰をパーティから外しますか？"
+label DetailPickTitle = "誰を見ますか？"
+label (DetailHead c l) = classFull c ++ "  レベル " ++ show l
+label (DetailFight ac h d) = "AC " ++ show ac ++ "  命中 " ++ (if h >= 0 then "+" else "") ++ show h ++ "  ダメージ " ++ d
+label (DetailGear w a) = "武器 " ++ w ++ "  防具 " ++ a
+label (DetailXp x n) = "経験値 " ++ show x ++ "  次のレベルまで " ++ show (n `minus` x)
+label (DetailStatus "") = "状態 良好"
+label (DetailStatus m) = "状態" ++ m
+label DetailSpells = "覚えた呪文"
+label NoSpellsKnown = "（呪文は使えない）"
+label DetailGuide = "数字 ほかの仲間  BS 戻る  Esc 閉じる"
 label TakeOffTitle = "誰の装備を外しますか？"
 label (TakeOffFrom a) = a ++ "の何を外しますか？"
 
@@ -197,7 +210,7 @@ dirName West = "西"
 
 export
 exploreGuide : String
-exploreGuide = "w/s前後 a/d旋回 q/e横 Enter調べる・入る u薬 i持ち物 c呪文 o設定 Esc終了"
+exploreGuide = "w/s前後 a/d旋回 q/e横 Enter調べる・入る u薬 i持ち物 v詳細 c呪文 o設定 Esc終了"
 
 export
 menuGuide : String

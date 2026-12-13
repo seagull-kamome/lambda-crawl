@@ -21,6 +21,28 @@ import TermUI.Width
 
 %default total
 
+||| How hurt a living member is: 0 above half HP, 1 at half or below,
+||| 2 at a quarter or below.
+export
+hpLevel : Int -> Int -> Nat
+hpLevel hp m = if m <= 0 || 4 * hp <= m then 2 else if 2 * hp <= m then 1 else 0
+
+||| One character showing what is left of the HP, in eighths (at least one
+||| eighth while alive).
+export
+hpGauge : Int -> Int -> Char
+hpGauge hp m =
+  let e = if m <= 0 then 1 else max 1 (min 8 ((8 * hp + m - 1) `div` m))
+  in case e of
+       1 => '▁'
+       2 => '▂'
+       3 => '▃'
+       4 => '▄'
+       5 => '▅'
+       6 => '▆'
+       7 => '▇'
+       _ => '█'
+
 public export
 record Catalog where
   constructor MkCatalog

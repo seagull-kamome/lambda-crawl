@@ -23,6 +23,7 @@ import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
+import LambdaCrawl.Core.Rng
 import LambdaCrawl.Core.Save
 import LambdaCrawl.Core.Spell
 import LambdaCrawl.Render.Automap
@@ -131,15 +132,25 @@ parameters (t : Catalog, cm : ColorMode)
   statusMarks : Character -> String
   statusMarks c = (if c.poisoned then t.poisonMark else "") ++ (if c.paralyzed then t.paralysisMark else "")
 
+  ||| The colour of the HP of a living member: plain, yellow, then red.
+  hpStyle : Style -> Character -> Style
+  hpStyle base c = case hpLevel c.hp c.maxHp of
+    0 => base
+    1 => fgColor (adapt cm (RGB 235 200 60)) base
+    _ => fgColor (adapt cm (RGB 235 80 64)) base
+
+  ||| A member's row: the HP in a colour of its own, with a gauge.
   memberLine : Maybe Nat -> (Nat, Character) -> Node Msg
   memberLine current (i, c) =
-    let hp = if alive c then "HP" ++ show c.hp ++ "/" ++ show c.maxHp ++ statusMarks c else t.dead
-        sp = if casts c.cls then " SP" ++ show c.sp else ""
-        txt = show (S i) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " L"
-              ++ show c.level ++ " " ++ hp ++ sp
-        st = if current == Just i then withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)
+    let st = if current == Just i then withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)
              else if canAct c then plain else dim
-    in truncated st txt
+        front = show (S i) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " L" ++ show c.level ++ " "
+        sp = if casts c.cls then " SP" ++ show c.sp else ""
+    in if not (alive c) then truncated st (front ++ t.dead) else
+       row []
+         [ styled st front
+         , styled (hpStyle st c) (pack [hpGauge c.hp c.maxHp] ++ "HP" ++ show c.hp ++ "/" ++ show c.maxHp)
+         , truncated st (statusMarks c ++ sp) ]
 
   numbered : List a -> List (Nat, a)
   numbered = go 0
@@ -236,6 +247,11 @@ parameters (t : Catalog, cm : ColorMode)
   gearText c = maybe "-" t.gearName c.wielded ++ " / " ++ maybe "-" t.gearName c.worn
 
   ||| The title and entries of the open menu.
+  diceText : Dice -> String
+  diceText d =
+    show d.count ++ "d" ++ show d.sides
+    ++ (if d.bonus > 0 then "+" ++ show d.bonus else if d.bonus < 0 then show d.bonus else "")
+
   menuLines : Game -> Menu -> (String, List (Node Msg))
   menuLines g NoMenu = ("", [])
   menuLines g InnMenu =
@@ -297,6 +313,26 @@ parameters (t : Catalog, cm : ColorMode)
     ( t.label LeaveTitle
     , map (\(i, c) => entry i (canLeave i g.party) (padTo 7 c.name ++ t.className c.cls ++ " " ++ hpText c))
           (numbered g.party) )
+  menuLines g DetailPick = (t.label DetailPickTitle, memberEntries (const True) hpText g)
+  menuLines g (Detail i) =
+    case memberAt i g.party of
+      Nothing => ("", [])
+      Just c =>
+        let dice = diceText (damageDice c)
+            sp = if casts c.cls then "  SP " ++ show c.sp ++ "/" ++ show (maxSp c) else ""
+            spells = map t.spellName (knownSpells c.cls c.level)
+        in ( c.name
+           , [ text (t.label (DetailHead c.cls c.level))
+             , text (hpText c ++ sp)
+             , text (t.label (DetailFight (armourClass c) (attackBonus c) dice))
+             , text (t.label (DetailGear (maybe "-" t.gearName c.wielded) (maybe "-" t.gearName c.worn)))
+             , text (t.label (DetailXp c.xp (nextLevelAt c.level)))
+             , text (t.label (DetailStatus (statusMarks c)))
+             , text ""
+             , styled (withAttr Bold plain) (t.label DetailSpells) ]
+             ++ (case spells of
+                   [] => [styled dim (t.label NoSpellsKnown)]
+                   ss => map text (wrapWords 46 ss)) )
   menuLines g (SlotMenu i) =
     case memberAt i g.party of
       Nothing => ("", [])
@@ -333,7 +369,10 @@ parameters (t : Catalog, cm : ColorMode)
   menuBox : Game -> Menu -> Node Msg
   menuBox g menu =
     let (title, entries) = menuLines g menu
-        guide = if typing menu then t.label NameGuide else t.menuGuide
+        guide = case menu of
+                  NameEntry _ _ => t.label NameGuide
+                  Detail _ => t.label DetailGuide
+                  _ => t.menuGuide
     in column [] ([styled (withAttr Bold plain) title, text ""] ++ entries ++ [text "", styled dim guide])
 
   export
@@ -386,6 +425,7 @@ exploreMenu : Input -> Maybe Menu
 exploreMenu (Press (KChar 'i') _) = Just ItemMenu
 exploreMenu (Press (KChar 'c') _) = Just CasterMenu
 exploreMenu (Press (KChar 'o') _) = Just OptionsMenu
+exploreMenu (Press (KChar 'v') _) = Just DetailPick
 exploreMenu _ = Nothing
 
 ||| Keys while a menu is open: digits choose, Esc closes, Backspace goes back.

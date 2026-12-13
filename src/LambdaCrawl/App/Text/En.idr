@@ -80,6 +80,16 @@ label NameGuide = "Enter done  BS erase  Esc close"
 label JoinTitle = "Who joins the party?"
 label NobodyWaiting = "(nobody is waiting)"
 label LeaveTitle = "Who leaves the party?"
+label DetailPickTitle = "Look at whom?"
+label (DetailHead c l) = show c ++ "  level " ++ show l
+label (DetailFight ac h d) = "AC " ++ show ac ++ "  hit " ++ (if h >= 0 then "+" else "") ++ show h ++ "  damage " ++ d
+label (DetailGear w a) = "Weapon " ++ w ++ "  armour " ++ a
+label (DetailXp x n) = "XP " ++ show x ++ "  next level in " ++ show (n `minus` x)
+label (DetailStatus "") = "Status well"
+label (DetailStatus m) = "Status" ++ m
+label DetailSpells = "Spells"
+label NoSpellsKnown = "(casts no spells)"
+label DetailGuide = "digit another  BS back  Esc close"
 label TakeOffTitle = "Whose gear?"
 label (TakeOffFrom a) = "Take off which of " ++ a ++ "'s?"
 
@@ -194,7 +204,7 @@ dirName West = "West"
 
 export
 exploreGuide : String
-exploreGuide = "wasdqe move Enter look/enter u potion i items c cast o opts Esc quit"
+exploreGuide = "wasdqe move Enter look/enter u potion i items v view c cast o opts Esc quit"
 
 export
 menuGuide : String

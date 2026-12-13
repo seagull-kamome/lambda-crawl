@@ -37,6 +37,8 @@ data Menu
   | NameEntry Class String  -- typing the new character's name
   | JoinMenu              -- who waiting joins the party
   | LeaveMenu             -- which member goes to wait
+  | DetailPick            -- whose details to show
+  | Detail Nat            -- the details of this member
   | UnequipMenu           -- whose gear to take off
   | SlotMenu Nat          -- this member's weapon or armour
   | OptionsMenu
@@ -60,6 +62,8 @@ Eq Menu where
   NameEntry c s == NameEntry d t = c == d && s == t
   JoinMenu == JoinMenu = True
   LeaveMenu == LeaveMenu = True
+  DetailPick == DetailPick = True
+  Detail a == Detail b = a == b
   UnequipMenu == UnequipMenu = True
   SlotMenu a == SlotMenu b = a == b
   OptionsMenu == OptionsMenu = True
@@ -84,6 +88,8 @@ Show Menu where
   show (NameEntry c s) = "NameEntry " ++ show c ++ " " ++ show s
   show JoinMenu = "JoinMenu"
   show LeaveMenu = "LeaveMenu"
+  show DetailPick = "DetailPick"
+  show (Detail i) = "Detail " ++ show i
   show UnequipMenu = "UnequipMenu"
   show (SlotMenu i) = "SlotMenu " ++ show i
   show OptionsMenu = "OptionsMenu"
@@ -197,6 +203,8 @@ pick g ClassMenu n = (Nothing, maybe ClassMenu (\c => NameEntry c "") (getAt n a
 pick g (NameEntry c s) _ = (Just (Core (Recruit (trim s) c)), TavernMenu)
 pick g JoinMenu n = (Just (Core (Join n)), JoinMenu)
 pick g LeaveMenu n = (Just (Core (Leave n)), LeaveMenu)
+pick g DetailPick n = (Nothing, if n < length g.party then Detail n else DetailPick)
+pick g (Detail i) n = (Nothing, if n < length g.party then Detail n else Detail i)
 pick g UnequipMenu n =
   case memberAt n g.party of
     Just c => if isJust c.wielded || isJust c.worn then (Nothing, SlotMenu n) else (Nothing, UnequipMenu)
@@ -215,6 +223,7 @@ back _ (ItemTarget _) = ItemMenu
 back _ BuyMenu = ShopMenu
 back _ SellMenu = ShopMenu
 back _ UnequipMenu = ItemMenu
+back _ (Detail _) = DetailPick
 back _ ClassMenu = TavernMenu
 back _ JoinMenu = TavernMenu
 back _ LeaveMenu = TavernMenu
