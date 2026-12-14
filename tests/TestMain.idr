@@ -403,6 +403,8 @@ battleTests =
   , check "each better room gives back a quarter more HP" [4, 8, 12, 16, 16]
       (map (\r => maybe 0 (.hp) (memberAt 0 (step (Lodge r) ({ gold := 1000, party $= updateAt 0 ({ maxHp := 16, hp := 4 }) } inn)).party))
            allRooms)
+  , check "a cot gives back at least 1 HP" (Just 2)
+      (map (.hp) (memberAt 0 (step (Lodge Cot) ({ gold := 1000, party $= updateAt 0 ({ maxHp := 3, hp := 1 }) } inn)).party))
   , check "no room heals past the most HP" (Just 16)
       (map (.hp) (memberAt 0 (step (Lodge Private) ({ gold := 1000, party $= updateAt 0 ({ maxHp := 16, hp := 10 }) } inn)).party))
   , check "the rooms cost 0, 60, 180, 360 and 720 G for six" [0, 60, 180, 360, 720] (map (\r => innCost r inn) allRooms)
