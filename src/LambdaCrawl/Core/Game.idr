@@ -743,12 +743,12 @@ equip k i g =
                    ({ party $= updateAt i (const c')
                     , inventory $= \inv => removeOne (Gear k) inv ++ maybe [] (\o => [Gear o]) old } g)
 
-||| Heal member `t` by a roll of `dice` while exploring.
-healOutside : Dice -> Game -> Nat -> Game
+||| Heal member `t` by a roll of `dice` while exploring; no dice heal fully.
+healOutside : Maybe Dice -> Game -> Nat -> Game
 healOutside dice g t =
   case memberAt t g.party of
     Just c => if not (alive c) then g else
-              let (amount, r) = roll dice g.rng
+              let (amount, r) = maybe (c.maxHp, g.rng) (\d => roll d g.rng) dice
                   healed = min amount (c.maxHp - c.hp)
               in addNotes [Healed c.name healed]
                    ({ party $= updateAt t ({ hp $= (+ healed) }), rng := r } g)
@@ -765,9 +765,8 @@ castOutside i s t g =
          then addNotes [CannotCast c.name s] g
          else let g0 = addNotes [SpellCast c.name s]
                          ({ party $= updateAt i ({ sp $= (`minus` spellCost s) }) } g)
-                  dice = MkDice 1 8 (cast c.level)
+                  dice = join (healDice s c.level)
               in case s of
-                   GreatHeal => foldl (healOutside dice) g0 (livingIndices g0.party)
                    Return => let (f, p) = gateOf g0.dungeon g0.home
                              in arrive (addNotes [Returned] ({ floor := f, pos := p, visited $= add (f, p) } g0))
                    Raise => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
@@ -778,9 +777,12 @@ castOutside i s t g =
                              Just (j, m) => if alive m then addNotes [Cured m.name] ({ party $= updateAt j cure } g0)
                                             else addNotes [Fizzled c.name] g0
                              Nothing => addNotes [Fizzled c.name] g0
-                   _ => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
-                          Just (j, m) => if alive m then healOutside dice g0 j
-                                         else addNotes [Fizzled c.name] g0
+                   _ => if aim s == AllAllies then foldl (healOutside dice) g0 (livingIndices g0.party) else
+                        case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
+                          Just (j, m) => if not (alive m) then addNotes [Fizzled c.name] g0 else
+                                         let g1 = healOutside dice g0 j
+                                         in if s == FullHeal && (m.poisoned || m.paralyzed)
+                                              then addNotes [Cured m.name] ({ party $= updateAt j cure } g1) else g1
                           Nothing => addNotes [Fizzled c.name] g0
 
 explore : Command -> Game -> Game

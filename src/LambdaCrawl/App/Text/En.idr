@@ -339,6 +339,10 @@ spellName GreatHeal = "Great Heal"
 spellName Blizzard = "Blizzard"
 spellName Raise = "Raise"
 spellName HolyLight = "Holy Light"
+spellName DeepHeal = "Deep Heal"
+spellName HealCircle = "Healing Ring"
+spellName FullHeal = "Restore"
+spellName FullCircle = "Perfect Heal"
 
 export
 orderName : Order -> String

@@ -353,6 +353,10 @@ spellName GreatHeal = "大いなる癒し"
 spellName Blizzard = "吹雪"
 spellName Raise = "蘇生"
 spellName HolyLight = "聖光"
+spellName DeepHeal = "深い癒し"
+spellName HealCircle = "癒しの輪"
+spellName FullHeal = "全快"
+spellName FullCircle = "完全なる癒し"
 
 export
 orderName : Order -> String

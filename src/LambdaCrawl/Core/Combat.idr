@@ -256,14 +256,15 @@ wardOf ws i = foldl (\acc, (j, w) => if i == j then max acc w else acc) 0 ws
 setWard : Nat -> Int -> List (Nat, Int) -> List (Nat, Int)
 setWard i w ws = (i, max w (wardOf ws i)) :: filter (\(j, _) => j /= i) ws
 
-||| Heal member `t` by a roll of `dice`, at most up to full HP.
-healMember : Dice -> Nat -> RoundState -> RoundState
+||| Heal member `t` by a roll of `dice`, at most up to full HP; no dice
+||| heal fully.
+healMember : Maybe Dice -> Nat -> RoundState -> RoundState
 healMember dice t st =
   case memberAt t st.crew of
     Nothing => st
     Just target =>
       if not (alive target) then st else
-      let (amount, g) = roll dice st.gen
+      let (amount, g) = maybe (target.maxHp, st.gen) (\d => roll d st.gen) dice
           healed = min amount (target.maxHp - target.hp)
           st' : RoundState = { gen := g, crew $= updateAt t ({ hp $= (+ healed) }) } st
       in say (Healed target.name healed) st'
@@ -283,7 +284,7 @@ castSpell : Nat -> Character -> Spell -> Maybe Nat -> RoundState -> RoundState
 castSpell i c s t st =
   if c.sp < spellCost s then st else
   let st0 = say (SpellCast c.name s) (spendSp i (spellCost s) st)
-      heal = MkDice 1 8 (cast c.level)
+      heal = join (healDice s c.level)
   in case s of
        FireBolt =>
          case pickFoe t st0 of
@@ -298,11 +299,22 @@ castSpell i c s t st =
                       (filter (\(j, _) => undead (kindOf j st0)) (standing st0.pack))
        IronSkin => onAlly (\j, who => say (Warded who 4) ({ shields $= setWard j 4 } st0))
        Heal => onAlly (\j, _ => healMember heal j st0)
+       DeepHeal => onAlly (\j, _ => healMember heal j st0)
+       FullHeal => onAlly (\j, who => restore j who (healMember heal j st0))
+       HealCircle => foldl (\acc, j => healMember heal j acc) st0 (livingIndices st0.crew)
+       FullCircle => foldl (\acc, j => healMember heal j acc) st0 (livingIndices st0.crew)
        Prayer => say (PartyWarded 2)
                    ({ shields $= \ws => foldl (\acc, j => setWard j 2 acc) ws (livingIndices st0.crew) } st0)
        Cure => onAlly (\j, who => say (Cured who) ({ crew $= updateAt j cure } st0))
        GreatHeal => foldl (\acc, j => healMember heal j acc) st0 (livingIndices st0.crew)
   where
+    ||| The full heal also cures poison and paralysis.
+    restore : Nat -> String -> RoundState -> RoundState
+    restore j who st =
+      case memberAt j st.crew of
+        Just m => if alive m && (m.poisoned || m.paralyzed) then say (Cured who) ({ crew $= updateAt j cure } st) else st
+        Nothing => st
+
     lull : RoundState -> RoundState
     lull st0 =
       case pickFoe t st0 of

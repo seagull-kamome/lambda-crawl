@@ -634,6 +634,10 @@ trained i l sp = { party $= updateAt i ({ level := l, sp := sp }) }
 spellRound : List Order -> Game -> Game
 spellRound os g = foldl (\acc, o => step (Give o) acc) (fighting (MkBattle [MkGroup Skeleton [99, 99] []] [] 1 []) g) os
 
+healedBy : Int -> Note -> Bool
+healedBy n (Healed _ m) = n == m
+healedBy _ _ = False
+
 isFoeHit : Note -> Bool
 isFoeHit (FoeHit _ _ _) = True
 isFoeHit _ = False
@@ -667,7 +671,7 @@ spellTests =
        in (any (\s => after s == [[]]) seeds, any (\s => after s == [[0]]) seeds))
   , check "the panel counts the sleepers" "1 スライム ×3（2 体が眠り）" ((catalog Japanese).groupLine 1 Slime 3 2)
   , check "a level 1 mage knows the fire bolt" [FireBolt] (knownSpells Mage 1)
-  , check "a level 4 priest knows four prayers" [Heal, Prayer, Cure, GreatHeal] (knownSpells Priest 4)
+  , check "a level 4 priest knows five prayers" [Heal, Prayer, Cure, DeepHeal, HealCircle] (knownSpells Priest 4)
   , check "thunder hurts every foe and costs 2 SP" (True, Just 2)
       (let g = spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) (trained 5 3 4 start)
        in (maybe False (\b => all (all (< 99) . (.hp)) b.groups) (inBattle g), map (.sp) (memberAt 5 g.party)))
@@ -701,11 +705,28 @@ spellTests =
   , check "a heal on the dead fizzles but spends SP" ([Fizzled "ゴウ", SpellCast "ゴウ" Heal], Just 1)
       (let g = step (CastOutside 2 Heal (Just 0)) ({ party $= kill 0 } start)
        in (g.notes, map (.sp) (memberAt 2 g.party)))
+  , check "a party heal costs two or three times the heal for one" True
+      (all (\(one, all') => spellCost all' >= 2 * spellCost one && spellLevel all' >= spellLevel one)
+           [(Heal, HealCircle), (DeepHeal, GreatHeal), (FullHeal, FullCircle)])
+  , check "the heals come in steps of level" [1, 3, 4, 6, 6, 9]
+      (map spellLevel [Heal, DeepHeal, HealCircle, FullHeal, GreatHeal, FullCircle])
+  , check "the full heal restores and cures one member" (Just (20, False, False), Just 0)
+      (let g0 = { party $= updateAt 0 ({ hp := 1, maxHp := 20, poisoned := True, paralyzed := True }) } (trained 2 6 4 start)
+           g = step (CastOutside 2 FullHeal (Just 0)) g0
+       in (map (\c => (c.hp, c.poisoned, c.paralyzed)) (memberAt 0 g.party), map (.sp) (memberAt 2 g.party)))
+  , check "the perfect heal fills everyone" True
+      (let g0 = { party $= map ({ hp := 1 }) } (trained 2 9 9 start)
+           g = step (CastOutside 2 FullCircle Nothing) g0
+       in all (\c => c.hp == c.maxHp) g.party)
+  , check "the full heal works in battle too" True
+      (let g = spellRound [Parry, Parry, Cast FullHeal (Just 0), Parry, Parry, Parry]
+                 (trained 2 6 4 ({ party $= updateAt 0 ({ hp := 1, maxHp := 20 }) } start))
+       in any (healedBy 19) g.notes)
   , check "no fire bolt outside battle" [CannotCast "ネロ" FireBolt]
       (step (CastOutside 5 FireBolt Nothing) start).notes
-  , check "the great heal reaches every living member and skips the dead" (True, Just 0)
+  , check "the healing ring reaches every living member and skips the dead" (True, Just 0)
       (let g0 = { party $= kill 0 . map ({ hp := 1 }) } (trained 2 4 5 start)
-           g = step (CastOutside 2 GreatHeal Nothing) g0
+           g = step (CastOutside 2 HealCircle Nothing) g0
        in (all (\c => c.hp > 1) (drop 1 g.party), map (.hp) (memberAt 0 g.party)))
   , check "the cloak, which a quest asks for, is sold nowhere" False (any (\b => elem (Gear Cloak) (shopStock b)) allBurgs)
   , check "the new chests hold the cloak and the sword" (True, True)
@@ -796,7 +817,7 @@ menuTests =
   [ check "words wrap at the width" ["ab cd", "efg"] (wrapWords 5 ["ab", "cd", "efg"])
   , check "wide characters count two columns" ["あい", "う"] (wrapWords 4 ["あい", "う"])
   , check "six long Japanese orders fit on two rows" 2
-      (length (wrapWords 80 (replicate 6 ("シオン:" ++ (catalog Japanese).orderName (Cast GreatHeal Nothing)))))
+      (length (wrapWords 80 (replicate 6 ("シオン:" ++ (catalog Japanese).orderName (Cast FullCircle Nothing)))))
   , check "stacks count each kind" [(Potion, 2), (IronKey, 1)] (stacks [Potion, IronKey, Potion])
   , check "the shop asks to buy or sell" ((Nothing, BuyMenu), (Nothing, SellMenu)) (pick start ShopMenu 0, pick start ShopMenu 1)
   , check "the shop buys by number" (Just (Core (Buy 2)), BuyMenu) (pick start BuyMenu 2)

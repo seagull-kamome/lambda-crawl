@@ -2,12 +2,14 @@
 module LambdaCrawl.Core.Spell
 
 import LambdaCrawl.Core.Class
+import LambdaCrawl.Core.Rng
 
 %default total
 
 public export
 data Spell = FireBolt | IronSkin | Sleep | Thunder | Return | Blizzard
            | Heal | Prayer | Cure | GreatHeal | Raise | HolyLight
+           | DeepHeal | HealCircle | FullHeal | FullCircle
 
 public export
 Eq Spell where
@@ -23,6 +25,10 @@ Eq Spell where
   Blizzard == Blizzard = True
   Raise == Raise = True
   HolyLight == HolyLight = True
+  DeepHeal == DeepHeal = True
+  HealCircle == HealCircle = True
+  FullHeal == FullHeal = True
+  FullCircle == FullCircle = True
   _ == _ = False
 
 public export
@@ -39,6 +45,10 @@ Show Spell where
   show Blizzard = "Blizzard"
   show Raise = "Raise"
   show HolyLight = "HolyLight"
+  show DeepHeal = "DeepHeal"
+  show HealCircle = "HealCircle"
+  show FullHeal = "FullHeal"
+  show FullCircle = "FullCircle"
 
 ||| Whom a spell is aimed at.  `OneFoe` is aimed at a group (the fire
 ||| bolt strikes one monster of it, the sleep mist the whole group);
@@ -68,6 +78,10 @@ aim GreatHeal = AllAllies
 aim Blizzard = AllFoes
 aim Raise = OneAlly
 aim HolyLight = AllFoes
+aim DeepHeal = OneAlly
+aim HealCircle = AllAllies
+aim FullHeal = OneAlly
+aim FullCircle = AllAllies
 
 export
 spellClass : Spell -> Class
@@ -89,7 +103,11 @@ spellLevel Return = 4
 spellLevel Heal = 1
 spellLevel Prayer = 2
 spellLevel Cure = 3
-spellLevel GreatHeal = 4
+spellLevel GreatHeal = 6
+spellLevel DeepHeal = 3
+spellLevel HealCircle = 4
+spellLevel FullHeal = 6
+spellLevel FullCircle = 9
 spellLevel Blizzard = 5
 spellLevel Raise = 5
 spellLevel HolyLight = 6
@@ -98,7 +116,11 @@ export
 spellCost : Spell -> Nat
 spellCost Thunder = 2
 spellCost Return = 3
-spellCost GreatHeal = 3
+spellCost GreatHeal = 6
+spellCost DeepHeal = 2
+spellCost HealCircle = 3
+spellCost FullHeal = 4
+spellCost FullCircle = 9
 spellCost Blizzard = 3
 spellCost Raise = 4
 spellCost HolyLight = 3
@@ -109,6 +131,10 @@ export
 outsideBattle : Spell -> Bool
 outsideBattle Heal = True
 outsideBattle GreatHeal = True
+outsideBattle DeepHeal = True
+outsideBattle HealCircle = True
+outsideBattle FullHeal = True
+outsideBattle FullCircle = True
 outsideBattle Cure = True
 outsideBattle Return = True
 outsideBattle Raise = True
@@ -123,9 +149,24 @@ battleSpell _ = True
 
 export
 allSpells : List Spell
-allSpells = [FireBolt, IronSkin, Sleep, Thunder, Return, Blizzard, Heal, Prayer, Cure, GreatHeal, Raise, HolyLight]
+allSpells = [ FireBolt, IronSkin, Sleep, Thunder, Return, Blizzard
+            , Heal, Prayer, Cure, DeepHeal, HealCircle, Raise, HolyLight, FullHeal, GreatHeal, FullCircle ]
 
 ||| The spells a member of this class and level knows, in menu order.
 export
 knownSpells : Class -> Nat -> List Spell
 knownSpells c l = filter (\s => spellClass s == c && spellLevel s <= l) allSpells
+
+||| What a healing spell gives back to each member it touches, cast by a
+||| caster of this level; `Just Nothing` heals fully, `Nothing` is no heal.
+||| The spells for the whole party cost more SP than the same heal cast on
+||| each member, so a full party heal is the dearest of all.
+export
+healDice : Spell -> Nat -> Maybe (Maybe Dice)
+healDice Heal l = Just (Just (MkDice 1 8 (cast l)))
+healDice DeepHeal l = Just (Just (MkDice 3 8 (cast l)))
+healDice FullHeal _ = Just Nothing
+healDice HealCircle _ = Just (Just (MkDice 1 8 0))
+healDice GreatHeal l = Just (Just (MkDice 2 8 (cast l)))
+healDice FullCircle _ = Just Nothing
+healDice _ _ = Nothing
