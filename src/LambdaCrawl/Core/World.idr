@@ -5,7 +5,10 @@
 |||     =  boardwalk    ~  deep water
 |||     :  sand         A  dune rock
 |||                     M  mountain
-|||     H  the town, 1 and 2 the dungeon entrances (meadow underfoot)
+|||     #  road         P  snowy pines
+|||     w  snow         r  reeds
+|||     m  marsh
+|||     H Q R U V  the towns, 1 to 9 the dungeon entrances (meadow underfoot)
 |||
 ||| and the town, of the same characters:
 |||
@@ -38,6 +41,22 @@ cellOf 'M' = Just (Block Mountain)
 cellOf 'H' = Just (Walk Meadow)
 cellOf '1' = Just (Walk Meadow)
 cellOf '2' = Just (Walk Meadow)
+cellOf '3' = Just (Walk Meadow)
+cellOf '4' = Just (Walk Meadow)
+cellOf '5' = Just (Walk Meadow)
+cellOf '6' = Just (Walk Meadow)
+cellOf '7' = Just (Walk Meadow)
+cellOf '8' = Just (Walk Meadow)
+cellOf '9' = Just (Walk Meadow)
+cellOf 'Q' = Just (Walk Meadow)
+cellOf 'R' = Just (Walk Meadow)
+cellOf 'U' = Just (Walk Meadow)
+cellOf 'V' = Just (Walk Meadow)
+cellOf '#' = Just (Walk Road)
+cellOf 'w' = Just (Walk Snow)
+cellOf 'm' = Just (Walk Marsh)
+cellOf 'P' = Just (Block Pines)
+cellOf 'r' = Just (Block Reeds)
 cellOf '_' = Just (Walk Cobble)
 cellOf 'B' = Just (Block Building)
 cellOf 'i' = Just (Walk Cobble)

@@ -80,6 +80,8 @@ barrierGlyph Hedge = 'h'
 barrierGlyph StoneWall = '#'
 barrierGlyph SandstoneWall = '#'
 barrierGlyph Building = 'B'
+barrierGlyph Pines = 'P'
+barrierGlyph Reeds = 'r'
 
 ||| A facility's door: its initial.
 facilityGlyph : Facility -> Char
@@ -93,6 +95,9 @@ groundGlyph Meadow = '"'
 groundGlyph ForestPath = ','
 groundGlyph Boardwalk = '='
 groundGlyph Sand = ':'
+groundGlyph Road = '#'
+groundGlyph Snow = 'w'
+groundGlyph Marsh = 'm'
 groundGlyph _ = '.'
 
 ||| Outdoors the terrain is per cell, so each cell is drawn whole, two

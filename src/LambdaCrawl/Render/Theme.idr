@@ -62,6 +62,15 @@ groundRGB ForestPath x y = case speckle x y of
   _ => (92, 80, 52)
 groundRGB Boardwalk x y = if x `mod` 5 == 0 then (70, 50, 30) else (138, 102, 64)
 groundRGB Sand x y = if (y + x `div` 6) `mod` 3 == 0 then (182, 156, 100) else (208, 184, 124)
+groundRGB Road x y = case speckle x y of
+  0 => (120, 100, 70)
+  1 => (150, 130, 96)
+  _ => (138, 116, 82)
+groundRGB Snow x y = if speckle x y == 0 then (196, 206, 222) else (236, 240, 246)
+groundRGB Marsh x y = case speckle x y of
+  0 => (60, 96, 86)
+  1 => (92, 112, 60)
+  _ => (70, 90, 58)
 groundRGB Cobble x y =
   if y `mod` 3 == 0 || (x + 2 * ((y `div` 3) `mod` 2)) `mod` 4 == 0 then (84, 82, 80) else (138, 134, 126)
 
@@ -90,6 +99,11 @@ barrierRGB Mountain x y =
   if y < 12 && speckle x y > 1 then (222, 224, 232)
   else if speckle x y == 0 then (132, 122, 114) else (106, 98, 92)
 barrierRGB Building x y = buildingRGB x y
+barrierRGB Pines x y =
+  if y < 19
+     then if (x + y) `mod` 5 == 0 then (236, 240, 246) else if speckle x y == 0 then (40, 80, 64) else (24, 60, 48)
+     else if x `mod` 5 < 2 then (88, 60, 36) else (232, 236, 242)
+barrierRGB Reeds x y = if x `mod` 3 == 0 then (150, 150, 80) else if y < 10 then (122, 128, 66) else (64, 92, 54)
 
 indoor : Barrier -> Bool
 indoor StoneWall = True

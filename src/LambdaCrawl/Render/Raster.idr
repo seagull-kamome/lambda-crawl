@@ -224,6 +224,8 @@ wallChar f DeepWater = if f then 'W' else 'w'
 wallChar f Dune = if f then 'A' else 'a'
 wallChar f Mountain = if f then 'M' else 'm'
 wallChar f Building = if f then 'B' else 'b'
+wallChar f Pines = if f then 'P' else 'p'
+wallChar f Reeds = if f then 'R' else 'r'
 
 ||| One character per surface, for tests and debugging.  The rock dungeon
 ||| keeps its old characters; other terrain gets a letter of its own,
@@ -242,6 +244,9 @@ surfaceChar (Floor _ g) = groundChar g
     groundChar Boardwalk = 'b'
     groundChar Sand = ':'
     groundChar Cobble = 'c'
+    groundChar Road = '#'
+    groundChar Snow = 'w'
+    groundChar Marsh = 'm'
 surfaceChar (Front _ k Face) = wallChar True k
 surfaceChar (Side _ k Face) = wallChar False k
 surfaceChar (Front _ _ Rim) = '+'

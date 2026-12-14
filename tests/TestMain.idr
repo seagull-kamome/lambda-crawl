@@ -1331,7 +1331,7 @@ worldTests =
   , check "ground and barriers come from the terrain" (ForestPath, Trees, DeepWater, Mountain)
       (groundAt testWorld (MkPos 2 4), barrierAt testWorld (MkPos 2 3) East, barrierAt testWorld (MkPos 6 4) East, barrierAt testWorld (MkPos 4 1) North)
   , check "indoors the look is rock" (StoneFloor, StoneWall) (groundAt level (MkPos 0 8), barrierAt level (MkPos 0 8) West)
-  , check "an unknown terrain is refused" True (isLeft (parseWorld "bad" ["MQM"]))
+  , check "an unknown terrain is refused" True (isLeft (parseWorld "bad" ["M@M"]))
   , check "the town is found" [MkPos 1 0] (cellsOf 'H' [".H."])
   ]
 
