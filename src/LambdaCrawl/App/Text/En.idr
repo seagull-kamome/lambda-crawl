@@ -211,10 +211,17 @@ label NoHistory = "(nothing yet)"
 label HelpTitle = "Keys"
 label HelpText = "w s Up Down  forward, back\na d L R      turn\nq e          step aside\nEnter x      look, go in\nc            camp (items, spells, members, quests, sleep)\nm            messages\no            options\nin battle    f fight p parry c cast r run\n             BS take back  v details\nEsc          quit"
 
+burgName : Burg -> String
+burgName Linden = "Linden"
+burgName Mare = "Mare"
+burgName Sahal = "Sahal"
+burgName Nord = "Nord"
+burgName Karst = "Karst"
+
 export
 placeName : Place -> String
 placeName Overworld = "The Wilds"
-placeName Town = "The Town"
+placeName (Town b) = burgName b
 placeName (Depth s n) = siteName s ++ " B" ++ show (S n)
 
 export

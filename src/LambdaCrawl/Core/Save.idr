@@ -20,7 +20,7 @@ import LambdaCrawl.Core.Rng
 
 export
 header : String
-header = "lambda-crawl save 8"
+header = "lambda-crawl save 9"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -107,6 +107,9 @@ parseCell s =
     [f, x, y] => [| MkPair (parseNat f) [| MkPos (parseInt x) (parseInt y) |] |]
     _ => Nothing
 
+parseBurg : String -> Maybe Burg
+parseBurg s = find (\b => show b == s) allBurgs
+
 ||| A quest done, with its day; before version 8 there is no day, so day 1.
 parseDone : String -> Maybe (Quest, Nat)
 parseDone s =
@@ -180,6 +183,7 @@ saveText g = unlines $
   , "quests " ++ unwords (map (\(q, n) => show q ++ ":" ++ show n) g.quests)
   , "done " ++ unwords (map (\(q, d) => show q ++ ":" ++ show d) g.questsDone)
   , "picked " ++ unwords (map (\(c, d) => cellCode c ++ ":" ++ show d) g.picked)
+  , "home " ++ show g.home
   ] ++ map (("member " ++) . memberCode) g.party
   ++ map (("reserve " ++) . memberCode) g.roster
   ++ concatMap levelLines (numbered g.floors)
@@ -219,11 +223,12 @@ loadText : Dungeon -> String -> Maybe Game
 loadText d text = do
   (h :: rest) <- Just (lines text)
     | [] => Nothing
-  -- Version 7 keeps no days for quests done and no herbs picked;
+  -- Version 8 keeps no home town;
+  -- version 7 keeps no days for quests done and no herbs picked;
   -- version 6 has no quests; version 5 also has no races or abilities; version 4 also counts no days;
   -- version 3 also has nobody waiting at the tavern; version 2 also has
   -- no poison or paralysis.
-  if not (elem h [header, "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
+  if not (elem h [header, "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
   let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
@@ -246,6 +251,7 @@ loadText d text = do
   quests <- maybe (Just []) (traverse parseTaken . words) (field "quests")
   done <- maybe (Just []) (traverse parseDone . words) (field "done")
   picked <- maybe (Just []) (traverse parsePicked . words) (field "picked")
+  home <- maybe (Just Linden) parseBurg (field "home")
   party <- traverse parseMember ps.members
   roster <- traverse parseMember ps.reserves
   if null party then Nothing else Just ()
@@ -255,7 +261,7 @@ loadText d text = do
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
-  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked 0)
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked home 0)
   where
     ||| The world never changes in play, so it always comes from the
     ||| definition: its walls must match its terrain.

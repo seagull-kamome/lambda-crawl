@@ -49,11 +49,6 @@ export
 sellPrice : Item -> Nat
 sellPrice i = cast (the Integer (cast (itemPrice i) `div` 2))
 
-||| What the shop of the town sells, in menu order.
-export
-shopStock : List Item
-shopStock = [Potion, Antidote, Gear Dagger, Gear Mace, Gear Leather, Gear Sword, Gear ChainMail]
-
 public export
 data Loot = Gold Nat | Found Item
 
@@ -77,22 +72,47 @@ Show Site where
   show Labyrinth = "Labyrinth"
   show Temple = "Temple"
 
-||| Where a map is: the outside world, the town, or a floor of a dungeon
+||| The towns of the world.
+public export
+data Burg = Linden | Mare | Sahal | Nord | Karst
+
+public export
+Eq Burg where
+  Linden == Linden = True
+  Mare == Mare = True
+  Sahal == Sahal = True
+  Nord == Nord = True
+  Karst == Karst = True
+  _ == _ = False
+
+public export
+Show Burg where
+  show Linden = "Linden"
+  show Mare = "Mare"
+  show Sahal = "Sahal"
+  show Nord = "Nord"
+  show Karst = "Karst"
+
+export
+allBurgs : List Burg
+allBurgs = [Linden, Mare, Sahal, Nord, Karst]
+
+||| Where a map is: the outside world, a town, or a floor of a dungeon
 ||| (0 = the first floor below ground).
 public export
-data Place = Overworld | Town | Depth Site Nat
+data Place = Overworld | Town Burg | Depth Site Nat
 
 public export
 Eq Place where
   Overworld == Overworld = True
-  Town == Town = True
+  Town a == Town b = a == b
   Depth s n == Depth t m = s == t && n == m
   _ == _ = False
 
 public export
 Show Place where
   show Overworld = "Overworld"
-  show Town = "Town"
+  show (Town b) = "Town " ++ show b
   show (Depth s n) = "Depth " ++ show s ++ " " ++ show n
 
 ||| The buildings of the town, entered from the cell at their door.
@@ -159,6 +179,12 @@ record Dungeon where
   writings : List ((Nat, Pos), Nat)
   ||| Where herbs grow.
   herbs : List (Nat, Pos)
+  ||| The gate of each town, where the Return spell and a new start bring
+  ||| the party.
+  towns : List (Burg, (Nat, Pos))
+  ||| Parts of a map with monsters of their own, as (map, west, north,
+  ||| east, south); the first that holds the cell wins over `monsters`.
+  zones : List (Nat, (Int, Int, Int, Int), List MonsterKind)
 
 export
 chestAt : Dungeon -> Nat -> Pos -> Maybe ChestSpec
@@ -195,3 +221,36 @@ placeOf d f = maybe Overworld id (getAt f d.places)
 export
 monstersOn : Dungeon -> Nat -> List MonsterKind
 monstersOn d f = maybe [Slime] id (getAt f d.monsters)
+
+||| The monsters that roam this cell.
+export
+monstersAt : Dungeon -> Nat -> Pos -> List MonsterKind
+monstersAt d f p =
+  case find (\(f', (w, n, e, s), _) => f == f' && p.x >= w && p.x <= e && p.y >= n && p.y <= s) d.zones of
+    Just (_, _, ks) => ks
+    Nothing => monstersOn d f
+
+||| The town a map is, if it is one.
+export
+townOf : Dungeon -> Nat -> Maybe Burg
+townOf d f = case getAt f d.places of
+  Just (Town b) => Just b
+  _ => Nothing
+
+||| The gate of a town.
+export
+gateOf : Dungeon -> Burg -> (Nat, Pos)
+gateOf d b = maybe d.town id (lookup b d.towns)
+
+||| What the shop of the town sells, in menu order.
+export
+shopStock : Burg -> List Item
+shopStock b = [Potion, Antidote, Gear Dagger, Gear Mace, Gear Leather, Gear Sword, Gear ChainMail] ++ more b
+  where
+    more : Burg -> List Item
+    more Mare = [Gear Cloak]
+    more Sahal = [Gear FlameSword]
+    more Nord = [Gear HolyMace]
+    more Karst = [Gear Mithril]
+    more Linden = []
+

@@ -54,7 +54,7 @@ level = case parseLevel "floor1" floor1 of
 dun : Dungeon
 dun = case dungeon of
         Right d => d
-        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] [] [] [] []
+        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] [] [] [] [] [] []
 
 ||| The Japanese names, so the notes in the tests do not depend on a catalogue.
 names : List String
@@ -461,7 +461,7 @@ linkTests =
       (all (\(f, p, _) => elem (f, p) everywhere) dun.chests)
   , check "every map can be reached from the town" [0, 1, 2, 3, 4, 5, 6, 7, 8]
       (sort (nub (map fst everywhere)))
-  , check "the town is paved and has no monsters" (townMap, Cobble, Town, [])
+  , check "the town is paved and has no monsters" (townMap, Cobble, Town Linden, [])
       (fst dun.town, groundAt (floorAt townMap) (snd dun.town), placeOf dun townMap, monstersOn dun townMap)
   , check "a new game starts in the town" dun.town (let g = newGame dun names 1 in (g.floor, g.pos))
   , check "stepping up to a door says so" [AtDoor Shop]
@@ -697,7 +697,7 @@ spellTests =
       (let g0 = { party $= kill 0 . map ({ hp := 1 }) } (trained 2 4 5 start)
            g = step (CastOutside 2 GreatHeal Nothing) g0
        in (all (\c => c.hp > 1) (drop 1 g.party), map (.hp) (memberAt 0 g.party)))
-  , check "the cloak is not for sale" False (elem (Gear Cloak) shopStock)
+  , check "the cloak is sold in Mare, not in Linden" (False, True) (elem (Gear Cloak) (shopStock Linden), elem (Gear Cloak) (shopStock Mare))
   , check "the new chests hold the cloak and the sword" (True, True)
       (( elem (Gear Cloak) (step Interact ({ party $= map ({ hp := 99, maxHp := 99 }) } (onFloor 1 (MkPos 9 5) North))).inventory
        , elem (Gear Sword) (step Interact (onFloor 2 (MkPos 9 9) North)).inventory ))

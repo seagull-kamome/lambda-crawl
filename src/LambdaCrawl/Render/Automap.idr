@@ -129,7 +129,7 @@ outdoorCell g p i j =
        Just (Walk ground) =>
          let base = case (facilityAt g.dungeon g.floor p, linkFrom g.dungeon g.floor p) of
                       (Just f, _) => two (facilityGlyph f) MapFeature
-                      (_, Just (to, _)) => two (if placeOf g.dungeon to == Town then 'H' else '*') MapFeature
+                      (_, Just (to, _)) => two (if isJust (townOf g.dungeon to) then 'H' else '*') MapFeature
                       _ => two (groundGlyph ground) MapFloor
          in if p == g.pos then base ++ [(x + 1, j, arrow g.facing, MapPlayer)] else base
 

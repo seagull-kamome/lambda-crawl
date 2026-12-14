@@ -225,10 +225,17 @@ label NoHistory = "（まだ何もない）"
 label HelpTitle = "操作説明"
 label HelpText = "w s ↑↓      前進・後退\na d ←→      左旋回・右旋回\nq e         横移動\nEnter x     調べる・施設に入る\nc           キャンプ（持ち物・呪文・仲間・依頼・野宿）\nm           メッセージ履歴\no           設定\n戦闘中      f 戦う p 防御 c 呪文 r 逃げる\n            BS 取り消し  v 仲間の詳細\nEsc         終了"
 
+burgName : Burg -> String
+burgName Linden = "リンデン"
+burgName Mare = "マーレ"
+burgName Sahal = "サハル"
+burgName Nord = "ノルド"
+burgName Karst = "カルスト"
+
 export
 placeName : Place -> String
 placeName Overworld = "地上"
-placeName Town = "町"
+placeName (Town b) = burgName b
 placeName (Depth s n) = siteName s ++ " 地下" ++ show (S n) ++ "階"
 
 export

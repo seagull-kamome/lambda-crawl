@@ -121,6 +121,9 @@ record Game where
   questsDone : List (Quest, Nat)
   ||| The herb patches picked, with the day.
   picked : List ((Nat, Pos), Nat)
+  ||| The town of the last night at an inn, where Return and a new start
+  ||| bring the party.
+  home : Burg
   ||| How many notes have been added since the game was made or loaded;
   ||| the app uses it to show a round's notes one at a time.
   told : Nat
@@ -150,12 +153,17 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] 0
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0
 
 ||| Anywhere in the town, where no monster roams.
 export
 atTown : Game -> Bool
-atTown g = placeOf g.dungeon g.floor == Town
+atTown g = isJust (townOf g.dungeon g.floor)
+
+||| The town the party is in, or the first town.
+export
+townHere : Game -> Burg
+townHere g = fromMaybe Linden (townOf g.dungeon g.floor)
 
 ||| The facility whose door the party stands at.
 export
@@ -272,7 +280,7 @@ maybeEncounter g =
   if g.encounterRate == 0 || atTown g then g else
   let (meet, g1) = chance 1 g.encounterRate g.rng
   in if not meet then { rng := g1 } g else
-     let table = monstersOn g.dungeon g.floor
+     let table = monstersAt g.dungeon g.floor g.pos
          (k1, g2) = pick table g1
          first = maybe Slime id k1
          (two, g3) = chance 1 3 g2
@@ -487,7 +495,7 @@ atDoor f g = facilityHere g == Just f
 buy : Nat -> Game -> Game
 buy n g =
   if not (atDoor Shop g) then addNotes [NotHere Shop] g else
-  case memberAt n shopStock of
+  case memberAt n (shopStock (townHere g)) of
     Nothing => g
     Just item =>
       let price = itemPrice item
@@ -519,7 +527,7 @@ lodge g =
   if not (atDoor Inn g) then addNotes [NotHere Inn] g else
   let cost = innCost g
   in if g.gold < cost then addNotes [TooPoor cost] g
-     else addNotes [Lodged cost] ({ gold $= (`minus` cost), party $= map rest, day $= S } g)
+     else addNotes [Lodged cost] ({ gold $= (`minus` cost), party $= map rest, day $= S, home := townHere g } g)
 
 ||| The temple raises the dead for 50 G a level, back to 1 HP.
 export
@@ -748,7 +756,7 @@ castOutside i s t g =
                   dice = MkDice 1 8 (cast c.level)
               in case s of
                    GreatHeal => foldl (healOutside dice) g0 (livingIndices g0.party)
-                   Return => let (f, p) = g0.dungeon.town
+                   Return => let (f, p) = gateOf g0.dungeon g0.home
                              in arrive (addNotes [Returned] ({ floor := f, pos := p, visited $= add (f, p) } g0))
                    Raise => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
                               Just (j, m) => if alive m then addNotes [Fizzled c.name] g0
@@ -791,8 +799,10 @@ explore c g = maybe g (\d => move d g) (moveDir c g.facing)
 ||| the encounter rate carry over.
 restart : Game -> Game
 restart g =
-  { rng := g.rng, encounterRate := g.encounterRate, party := map again g.party, roster := map again g.roster }
-    (newGame g.dungeon [] 0)
+  let (f, p) = gateOf g.dungeon g.home
+  in { rng := g.rng, encounterRate := g.encounterRate, party := map again g.party, roster := map again g.roster
+     , home := g.home, floor := f, pos := p, visited := [(f, p)] }
+       (newGame g.dungeon [] 0)
   where
     again : Character -> Character
     again c = recruitAs c.name c.race c.abilities c.cls

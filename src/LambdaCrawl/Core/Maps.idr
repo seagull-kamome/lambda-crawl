@@ -321,7 +321,7 @@ dungeon = do
               ++ stairs floors labyrinthB4 labyrinthB5 ++ stairs floors 4 5
       doors = [((townMap, inn), Inn), ((townMap, shop), Shop), ((townMap, chapel), Chapel), ((townMap, tavern), Tavern)]
   pure (MkDungeon floors (chestTable ++ templeChests) (townMap, gate, North) (townMap, gate) doors links
-          [ Depth Labyrinth 0, Depth Labyrinth 1, Depth Labyrinth 2, Overworld, Depth Temple 0, Depth Temple 1, Town
+          [ Depth Labyrinth 0, Depth Labyrinth 1, Depth Labyrinth 2, Overworld, Depth Temple 0, Depth Temple 1, Town Linden
           , Depth Labyrinth 3, Depth Labyrinth 4 ]
           [ [Slime, GiantRat, Kobold, Skeleton]
           , [Kobold, Skeleton, Bat, Zombie]
@@ -336,4 +336,6 @@ dungeon = do
           , ((townMap, MkPos 3 2), Traveler), ((townMap, MkPos 3 4), Scholar) ]
           [ ((0, MkPos 2 8), 0), ((1, MkPos 0 6), 1), ((2, MkPos 5 0), 2)
           , ((labyrinthB4, MkPos 3 7), 3), ((labyrinthB5, MkPos 6 4), 4), ((5, MkPos 2 1), 5) ]
-          [ (worldMap, MkPos 2 4), (worldMap, MkPos 6 5), (worldMap, MkPos 12 8), (worldMap, MkPos 17 9) ])
+          [ (worldMap, MkPos 2 4), (worldMap, MkPos 6 5), (worldMap, MkPos 12 8), (worldMap, MkPos 17 9) ]
+          [ (Linden, (townMap, gate)) ]
+          [])

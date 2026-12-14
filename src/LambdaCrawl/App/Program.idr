@@ -286,7 +286,7 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g BuyMenu =
     ( t.shopTitle g.gold
     , map (\(n, i) => entry n (g.gold >= itemPrice i) (padTo 16 (t.itemName i) ++ show (itemPrice i) ++ " G"))
-          (numbered shopStock) )
+          (numbered (shopStock (townHere g))) )
   menuLines g SellMenu =
     ( t.label (SellTitle g.gold)
     , case sellable g.inventory of
