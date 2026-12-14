@@ -117,3 +117,7 @@ idris2-rc2 --codegen rc2 --build lambda-crawl.ipkg
 ## 今後の予定
 
 M1〜M17 は済みました（`doc/design.md`）。残りの案は `doc/design.md` の TODO にあります。
+
+## ライセンス
+
+MIT ライセンスです（`LICENSE`）。
