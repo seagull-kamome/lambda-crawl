@@ -1185,6 +1185,7 @@ deliveryTests =
        in (offered g GoodsToMare, offered g ElderLetter))
   , check "deliveries are saved" (Just [(FisherNews, 0), (RatHunt, 2)])
       (map (.quests) (loadText dun (saveText ({ quests := [(FisherNews, 0), (RatHunt, 2)] } start))))
+  , check "the limit is told as it is" "依頼は 5 つまでしか受けられない。" ((catalog Japanese).noteText QuestsFull)
   , check "the board shows where a delivery goes" "雑貨の荷運び  →マーレ"
       ((catalog Japanese).label (QuestName GoodsToMare) ++ "  " ++ (catalog Japanese).label (QuestShort GoodsToMare))
   ]
