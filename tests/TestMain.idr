@@ -634,6 +634,9 @@ trained i l sp = { party $= updateAt i ({ level := l, sp := sp }) }
 spellRound : List Order -> Game -> Game
 spellRound os g = foldl (\acc, o => step (Give o) acc) (fighting (MkBattle [MkGroup Skeleton [99, 99] []] [] 1 []) g) os
 
+diceOf : Spell -> Maybe (Nat, Nat, Int)
+diceOf s = map (\d => (d.count, d.sides, d.bonus)) (blastDice s)
+
 healedBy : Int -> Note -> Bool
 healedBy n (Healed _ m) = n == m
 healedBy _ _ = False
@@ -672,9 +675,19 @@ spellTests =
   , check "the panel counts the sleepers" "1 スライム ×3（2 体が眠り）" ((catalog Japanese).groupLine 1 Slime 3 2)
   , check "a level 1 mage knows the fire bolt" [FireBolt] (knownSpells Mage 1)
   , check "a level 4 priest knows five prayers" [Heal, Prayer, Cure, DeepHeal, HealCircle] (knownSpells Priest 4)
-  , check "thunder hurts every foe and costs 2 SP" (True, Just 2)
-      (let g = spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) (trained 5 3 4 start)
+  , check "thunder hurts every foe and costs 3 SP" (True, Just 1)
+      (let g = spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) (trained 5 4 4 start)
        in (maybe False (\b => all (all (< 99) . (.hp)) b.groups) (inBattle g), map (.sp) (memberAt 5 g.party)))
+  , check "a spell for every foe hits as hard as one for one foe, for two or three times the SP" True
+      (all (\(one, all') => diceOf one == diceOf all' && spellCost all' >= 2 * spellCost one && spellLevel all' > spellLevel one)
+           [(FireBolt, Thunder), (FlameLance, Blizzard), (Inferno, Meteor)])
+  , check "the flame lance strikes one foe for 4d6" True
+      (all (\s => let g = spellRound (replicate 5 Parry ++ [Cast FlameLance (Just 0)]) ({ rng := fromSeed s } (trained 5 3 2 start))
+                  in case filter isFoeHurt g.notes of
+                       [FoeHurt _ d] => d >= 4 && d <= 24
+                       _ => False) seeds)
+  , check "a level 3 mage cannot call thunder yet" (replicate 5 Parry)
+      (ordersOf (spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) (trained 5 3 4 start)))
   , check "a level 1 mage cannot call thunder" (replicate 5 Parry)
       (ordersOf (spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) start))
   , check "iron skin wards one member" [(0, 4)]
@@ -692,7 +705,7 @@ spellTests =
                       g = foldl (\acc, o => step (Give o) acc) (fighting b ({ rng := fromSeed s } start)) (replicate 6 Parry)
                   in not (any isFoeHit g.notes)) seeds)
   , check "thunder rolls for each foe" True
-      (any (\s => let g = spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) ({ rng := fromSeed s } (trained 5 3 4 start))
+      (any (\s => let g = spellRound (replicate 5 Parry ++ [Cast Thunder Nothing]) ({ rng := fromSeed s } (trained 5 4 4 start))
                   in case filter isFoeHurt g.notes of
                        [a, b] => a /= b
                        _ => False) seeds)
@@ -796,7 +809,7 @@ statusTests =
        in map saveText (loadText dun v2) == Just (saveText start))
   , check "the party panel marks poison" " 毒" (catalog Japanese).poisonMark
   , check "a paralysed caster cannot be chosen" (Nothing, CasterMenu) (pick (paralyse 2 start) CasterMenu 2)
-  , check "a level 4 mage knows the return" [FireBolt, IronSkin, Sleep, Thunder, Return] (knownSpells Mage 4)
+  , check "a level 4 mage knows the return" [FireBolt, IronSkin, Sleep, FlameLance, Thunder, Return] (knownSpells Mage 4)
   , check "the return takes the party from B3 to the town for 3 SP" (Just (fst dun.town, snd dun.town, Just 1))
       (let g = step (CastOutside 5 Return Nothing) (trained 5 4 4 (onFloor 2 (MkPos 9 9) North))
        in Just (g.floor, g.pos, map (.sp) (memberAt 5 g.party)))
@@ -992,7 +1005,7 @@ deepTests =
            hits = concatMap (\s => let (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Skeleton [99] []] [Fight 0, Parry, Parry, Parry, Parry, Parry] 1 []) (fromSeed s)
                                    in mapMaybe (hitBy "アルド") ns) seeds
        in not (null hits) && all (>= 9) hits)
-  , check "the deep spells" [(Mage, 5, 3, False, True), (Priest, 5, 4, True, False), (Priest, 6, 3, False, True)]
+  , check "the deep spells" [(Mage, 6, 6, False, True), (Priest, 5, 4, True, False), (Priest, 6, 3, False, True)]
       (map (\s => (spellClass s, spellLevel s, spellCost s, outsideBattle s, battleSpell s)) [Blizzard, Raise, HolyLight])
   , check "a level 6 priest knows them" True
       (all (\s => elem s (knownSpells Priest 6)) [Raise, HolyLight])
@@ -1004,7 +1017,7 @@ deepTests =
                                                                      FoeHurt k _ => k == Skeleton
                                                                      _ => True) ns) seeds)
   , check "the blizzard reaches every group" True
-      (all (\s => let p = updateAt 5 ({ level := 5, sp := 6 }) start.party
+      (all (\s => let p = updateAt 5 ({ level := 6, sp := 6 }) start.party
                       (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Ogre [99] [], MkGroup Slime [99] []]
                                                     [Parry, Parry, Parry, Parry, Parry, Cast Blizzard Nothing] 1 []) (fromSeed s)
                   in all (\k => elem k (mapMaybe hurtKind ns)) [Ogre, Slime]) seeds)

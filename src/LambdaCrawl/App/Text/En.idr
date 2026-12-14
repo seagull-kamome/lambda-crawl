@@ -343,6 +343,9 @@ spellName DeepHeal = "Deep Heal"
 spellName HealCircle = "Healing Ring"
 spellName FullHeal = "Restore"
 spellName FullCircle = "Perfect Heal"
+spellName FlameLance = "Flame Lance"
+spellName Inferno = "Inferno"
+spellName Meteor = "Meteor"
 
 export
 orderName : Order -> String

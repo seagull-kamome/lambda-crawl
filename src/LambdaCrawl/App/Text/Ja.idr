@@ -357,6 +357,9 @@ spellName DeepHeal = "深い癒し"
 spellName HealCircle = "癒しの輪"
 spellName FullHeal = "全快"
 spellName FullCircle = "完全なる癒し"
+spellName FlameLance = "炎の槍"
+spellName Inferno = "業火"
+spellName Meteor = "隕石"
 
 export
 orderName : Order -> String

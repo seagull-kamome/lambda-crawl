@@ -276,26 +276,27 @@ blastWith dice st f =
   in woundFoe f dmg (say (FoeHurt (kindOf (fst f) st) dmg) ({ gen := g } st))
 
 ||| 2d6 of spell damage to one monster.
-blast : RoundState -> (Nat, Nat) -> RoundState
-blast = blastWith (MkDice 2 6 0)
-
 ||| A spell goes off.  The SP is spent even if the target has fallen.
 castSpell : Nat -> Character -> Spell -> Maybe Nat -> RoundState -> RoundState
 castSpell i c s t st =
   if c.sp < spellCost s then st else
   let st0 = say (SpellCast c.name s) (spendSp i (spellCost s) st)
       heal = join (healDice s c.level)
+      blast = blastWith (maybe (MkDice 0 6 0) id (blastDice s))
+      strikeOne = case pickFoe t st0 of
+                    (Nothing, st1) => st1
+                    (Just f, st1) => blast st1 f
   in case s of
-       FireBolt =>
-         case pickFoe t st0 of
-           (Nothing, st1) => st1
-           (Just f, st1) => blast st1 f
+       FireBolt => strikeOne
+       FlameLance => strikeOne
+       Inferno => strikeOne
        Sleep => lull st0
        Thunder => foldl blast st0 (standing st0.pack)
+       Meteor => foldl blast st0 (standing st0.pack)
        Return => st0 -- never ordered: not a battle spell
        Raise => st0 -- nor this one
-       Blizzard => foldl (blastWith (MkDice 3 6 0)) st0 (standing st0.pack)
-       HolyLight => foldl (blastWith (MkDice 3 8 0)) st0
+       Blizzard => foldl blast st0 (standing st0.pack)
+       HolyLight => foldl blast st0
                       (filter (\(j, _) => undead (kindOf j st0)) (standing st0.pack))
        IronSkin => onAlly (\j, who => say (Warded who 4) ({ shields $= setWard j 4 } st0))
        Heal => onAlly (\j, _ => healMember heal j st0)

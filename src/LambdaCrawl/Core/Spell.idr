@@ -9,7 +9,7 @@ import LambdaCrawl.Core.Rng
 public export
 data Spell = FireBolt | IronSkin | Sleep | Thunder | Return | Blizzard
            | Heal | Prayer | Cure | GreatHeal | Raise | HolyLight
-           | DeepHeal | HealCircle | FullHeal | FullCircle
+           | DeepHeal | HealCircle | FullHeal | FullCircle | FlameLance | Inferno | Meteor
 
 public export
 Eq Spell where
@@ -29,6 +29,9 @@ Eq Spell where
   HealCircle == HealCircle = True
   FullHeal == FullHeal = True
   FullCircle == FullCircle = True
+  FlameLance == FlameLance = True
+  Inferno == Inferno = True
+  Meteor == Meteor = True
   _ == _ = False
 
 public export
@@ -49,6 +52,9 @@ Show Spell where
   show HealCircle = "HealCircle"
   show FullHeal = "FullHeal"
   show FullCircle = "FullCircle"
+  show FlameLance = "FlameLance"
+  show Inferno = "Inferno"
+  show Meteor = "Meteor"
 
 ||| Whom a spell is aimed at.  `OneFoe` is aimed at a group (the fire
 ||| bolt strikes one monster of it, the sleep mist the whole group);
@@ -82,6 +88,9 @@ aim DeepHeal = OneAlly
 aim HealCircle = AllAllies
 aim FullHeal = OneAlly
 aim FullCircle = AllAllies
+aim FlameLance = OneFoe
+aim Inferno = OneFoe
+aim Meteor = AllFoes
 
 export
 spellClass : Spell -> Class
@@ -91,6 +100,9 @@ spellClass Sleep = Mage
 spellClass Thunder = Mage
 spellClass Return = Mage
 spellClass Blizzard = Mage
+spellClass FlameLance = Mage
+spellClass Inferno = Mage
+spellClass Meteor = Mage
 spellClass _ = Priest
 
 export
@@ -98,7 +110,10 @@ spellLevel : Spell -> Nat
 spellLevel FireBolt = 1
 spellLevel IronSkin = 2
 spellLevel Sleep = 2
-spellLevel Thunder = 3
+spellLevel Thunder = 4
+spellLevel FlameLance = 3
+spellLevel Inferno = 6
+spellLevel Meteor = 9
 spellLevel Return = 4
 spellLevel Heal = 1
 spellLevel Prayer = 2
@@ -108,20 +123,23 @@ spellLevel DeepHeal = 3
 spellLevel HealCircle = 4
 spellLevel FullHeal = 6
 spellLevel FullCircle = 9
-spellLevel Blizzard = 5
+spellLevel Blizzard = 6
 spellLevel Raise = 5
 spellLevel HolyLight = 6
 
 export
 spellCost : Spell -> Nat
-spellCost Thunder = 2
+spellCost Thunder = 3
+spellCost FlameLance = 2
+spellCost Inferno = 4
+spellCost Meteor = 9
 spellCost Return = 3
 spellCost GreatHeal = 6
 spellCost DeepHeal = 2
 spellCost HealCircle = 3
 spellCost FullHeal = 4
 spellCost FullCircle = 9
-spellCost Blizzard = 3
+spellCost Blizzard = 6
 spellCost Raise = 4
 spellCost HolyLight = 3
 spellCost _ = 1
@@ -149,7 +167,7 @@ battleSpell _ = True
 
 export
 allSpells : List Spell
-allSpells = [ FireBolt, IronSkin, Sleep, Thunder, Return, Blizzard
+allSpells = [ FireBolt, IronSkin, Sleep, FlameLance, Thunder, Return, Inferno, Blizzard, Meteor
             , Heal, Prayer, Cure, DeepHeal, HealCircle, Raise, HolyLight, FullHeal, GreatHeal, FullCircle ]
 
 ||| The spells a member of this class and level knows, in menu order.
@@ -170,3 +188,17 @@ healDice HealCircle _ = Just (Just (MkDice 1 8 0))
 healDice GreatHeal l = Just (Just (MkDice 2 8 (cast l)))
 healDice FullCircle _ = Just Nothing
 healDice _ _ = Nothing
+
+||| What an attack spell deals to each monster it strikes.  A spell for
+||| every foe deals what the spell for one of the same step does, for two
+||| or three times the SP and a higher level.
+export
+blastDice : Spell -> Maybe Dice
+blastDice FireBolt = Just (MkDice 2 6 0)
+blastDice FlameLance = Just (MkDice 4 6 0)
+blastDice Inferno = Just (MkDice 8 6 0)
+blastDice Thunder = Just (MkDice 2 6 0)
+blastDice Blizzard = Just (MkDice 4 6 0)
+blastDice Meteor = Just (MkDice 8 6 0)
+blastDice HolyLight = Just (MkDice 3 8 0)
+blastDice _ = Nothing
