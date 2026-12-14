@@ -133,6 +133,50 @@ Show Place where
   show (Town b) = "Town " ++ show b
   show (Depth s n) = "Depth " ++ show s ++ " " ++ show n
 
+||| The rooms of the inn, from the stables to the suite.
+public export
+data Room = Stables | Cot | Shared | Private | Suite
+
+public export
+Eq Room where
+  Stables == Stables = True
+  Cot == Cot = True
+  Shared == Shared = True
+  Private == Private = True
+  Suite == Suite = True
+  _ == _ = False
+
+public export
+Show Room where
+  show Stables = "Stables"
+  show Cot = "Cot"
+  show Shared = "Shared"
+  show Private = "Private"
+  show Suite = "Suite"
+
+||| The rooms in the order the inn lists them.
+export
+allRooms : List Room
+allRooms = [Stables, Cot, Shared, Private, Suite]
+
+||| The price of a room for one living member.
+export
+roomPrice : Room -> Nat
+roomPrice Stables = 0
+roomPrice Cot = 10
+roomPrice Shared = 30
+roomPrice Private = 60
+roomPrice Suite = 120
+
+||| How many quarters of the most HP a night in the room gives back.
+export
+roomQuarters : Room -> Nat
+roomQuarters Stables = 0
+roomQuarters Cot = 1
+roomQuarters Shared = 2
+roomQuarters Private = 3
+roomQuarters Suite = 4
+
 ||| The buildings of the town, entered from the cell at their door.
 public export
 data Facility = Inn | Shop | Chapel | Tavern

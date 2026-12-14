@@ -54,7 +54,7 @@ data Note
   | InTown
   | AtDoor Facility                  -- stepped up to a door in the town
   | NotHere Facility                 -- a facility's service away from its door
-  | Lodged Nat                       -- the price of the night
+  | Lodged Room Nat                  -- the room and the price of the night
   | Treated String
   | NoTreatment String
   | Sold Item Nat
@@ -154,7 +154,7 @@ Show Note where
   show InTown = "InTown"
   show (AtDoor f) = "AtDoor " ++ show f
   show (NotHere f) = "NotHere " ++ show f
-  show (Lodged n) = "Lodged " ++ show n
+  show (Lodged r n) = "Lodged " ++ show r ++ " " ++ show n
   show (Treated a) = "Treated " ++ a
   show (NoTreatment a) = "NoTreatment " ++ a
   show (Sold i n) = "Sold " ++ show i ++ " " ++ show n

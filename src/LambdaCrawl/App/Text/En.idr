@@ -93,6 +93,20 @@ abilityEn 3 = "Vitality"
 abilityEn 4 = "Agility"
 abilityEn _ = "Luck"
 
+roomEn : Room -> String
+roomEn Stables = "stables"
+roomEn Cot = "cot"
+roomEn Shared = "shared room"
+roomEn Private = "private room"
+roomEn Suite = "suite"
+
+restEn : Room -> String
+restEn Stables = "SP only"
+restEn Cot = "1/4 HP, SP"
+restEn Shared = "1/2 HP, SP"
+restEn Private = "3/4 HP, SP"
+restEn Suite = "all HP and SP, cures poison"
+
 burgName : Burg -> String
 burgName Linden = "Linden"
 burgName Mare = "Mare"
@@ -224,7 +238,7 @@ needed Mage = 1
 export
 label : Label -> String
 label (InnTitle g) = "The inn  Gold " ++ show g
-label (StayFor n) = "Stay the night (" ++ show n ++ " G)"
+label (StayFor r n) = roomEn r ++ " (" ++ (if n == 0 then "free" else show n ++ " G") ++ ")  " ++ restEn r
 label BuyEntry = "Buy"
 label SellEntry = "Sell"
 label (SellTitle g) = "Sell what?  Gold " ++ show g
@@ -386,7 +400,12 @@ noteText (Entered Overworld) = "You step out into the open."
 noteText (Entered p) = "You enter " ++ placeName p ++ "."
 noteText (AtDoor f) = "The door of " ++ facilityName f ++ ". Enter to go in."
 noteText (NotHere f) = "That is done at " ++ facilityName f ++ "."
-noteText (Lodged n) = "A night at the inn (" ++ show n ++ " G). Wounds are healed."
+noteText (Lodged r n) =
+  "A night in the " ++ roomEn r ++ " (" ++ (if n == 0 then "free" else show n ++ " G") ++ "). "
+  ++ (case r of
+        Stables => "SP is back."
+        Suite => "Every wound is healed."
+        _ => "Wounds are partly healed.")
 noteText (Treated a) = a ++ " is well again."
 noteText (NoTreatment a) = a ++ " needs no care."
 noteText (Sold i n) = "Sold " ++ itemName i ++ " for " ++ show n ++ " G."

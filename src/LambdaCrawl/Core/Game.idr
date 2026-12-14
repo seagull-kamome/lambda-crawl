@@ -27,7 +27,7 @@ data Command
   | AntidoteOn Nat      -- on this member
   | Buy Nat             -- the n-th item of `shopStock`, at the shop
   | Sell Nat            -- the n-th item of `sellable`, at the shop
-  | Lodge               -- a night at the inn
+  | Lodge Room          -- a night at the inn
   | Care Nat            -- the temple raises or cures this member
   | Unequip Nat Bool    -- take off this member's weapon (True) or armour
   | Recruit String Race Abilities Class  -- the tavern makes a new character, who waits there
@@ -59,7 +59,7 @@ Show Command where
   show (AntidoteOn i) = "AntidoteOn " ++ show i
   show (Buy n) = "Buy " ++ show n
   show (Sell n) = "Sell " ++ show n
-  show Lodge = "Lodge"
+  show (Lodge r) = "Lodge " ++ show r
   show (Care i) = "Care " ++ show i
   show (Unequip i w) = "Unequip " ++ show i ++ " " ++ show w
   show (Recruit n r a c) = "Recruit " ++ show n ++ " " ++ show r ++ " " ++ show a ++ " " ++ show c
@@ -520,17 +520,21 @@ sell n g =
     Just item => let price = sellPrice item
                  in addNotes [Sold item price] ({ gold $= (+ price), inventory $= removeOne item } g)
 
-||| A night at the inn costs this much: 5 G for each living member.
+||| A night in this room costs its price for each living member.
 export
-innCost : Game -> Nat
-innCost g = 5 * length (livingIndices g.party)
+innCost : Room -> Game -> Nat
+innCost r g = roomPrice r * length (livingIndices g.party)
 
-lodge : Game -> Game
-lodge g =
+||| Every room gives back all SP; the better rooms give back more HP, and
+||| only the suite cures poison.
+lodge : Room -> Game -> Game
+lodge r g =
   if not (atDoor Inn g) then addNotes [NotHere Inn] g else
-  let cost = innCost g
+  let cost = innCost r g
   in if g.gold < cost then addNotes [TooPoor cost] g
-     else addNotes [Lodged cost] ({ gold $= (`minus` cost), party $= map rest, day $= S, home := townHere g } g)
+     else addNotes [Lodged r cost]
+            ({ gold $= (`minus` cost), party $= map (restFor (roomQuarters r) (r == Suite)), day $= S
+             , home := townHere g } g)
 
 ||| The temple raises the dead for 50 G a level, back to 1 HP.
 export
@@ -789,7 +793,7 @@ explore (HerbOn i) g = herbOn i g
 explore (Buy n) g = buy n g
 explore (AntidoteOn i) g = antidoteOn i g
 explore (Sell n) g = sell n g
-explore Lodge g = lodge g
+explore (Lodge r) g = lodge r g
 explore (Care i) g = care i g
 explore (Unequip i w) g = unequip i w g
 explore (Recruit n r a c) g = recruitAt n r a c g

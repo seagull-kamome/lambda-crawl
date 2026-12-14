@@ -225,8 +225,8 @@ partyTests =
       (let (c, ns, _) = gainXp 300 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in (c.level, ns))
   , check "a level raises max HP" True
       (let (c, _, _) = gainXp 60 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in c.maxHp > 10)
-  , check "rest does not raise the dead" 0 (rest (plainCharacter "a" Fighter 1 0 10 0 0)).hp
-  , check "rest heals and refills SP" (8, 2) (let c = rest (plainCharacter "a" Priest 1 1 8 0 0) in (c.hp, c.sp))
+  , check "rest does not raise the dead" 0 (restFor 4 True (plainCharacter "a" Fighter 1 0 10 0 0)).hp
+  , check "rest heals and refills SP" (8, 2) (let c = restFor 4 True (plainCharacter "a" Priest 1 1 8 0 0) in (c.hp, c.sp))
   ]
 
 fighting : Battle -> Game -> Game
@@ -390,13 +390,22 @@ battleTests =
   , check "same seed, same battle"
       (map show (untilWon 30 (fighting (MkBattle [MkGroup Kobold [9, 9] []] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
       (map show (untilWon 30 (fighting (MkBattle [MkGroup Kobold [9, 9] []] [] 1 []) ({ rng := fromSeed 5 } start))).notes)
-  , check "the inn is only at its door" [NotHere Inn] (step Lodge ({ gold := 100 } town)).notes
-  , check "a night at the inn heals the living for 5 G each" (map (.maxHp) (startingParty names), 70)
-      (let g = step Lodge ({ gold := 100, party $= updateAt 0 ({ hp := 1 }) } inn) in (map (.hp) g.party, g.gold))
-  , check "the dead do not pay and stay dead" (0, 75)
-      (let g = step Lodge ({ gold := 100, party $= kill 0 } inn) in (maybe 1 (.hp) (memberAt 0 g.party), g.gold))
-  , check "no gold, no bed" ([TooPoor 30], 1)
-      (let g = step Lodge ({ gold := 10, party $= updateAt 0 ({ hp := 1 }) } inn) in (g.notes, maybe 0 (.hp) (memberAt 0 g.party)))
+  , check "the inn is only at its door" [NotHere Inn] (step (Lodge Suite) ({ gold := 1000 } town)).notes
+  , check "the suite heals the living for 120 G each" (map (.maxHp) (startingParty names), 280)
+      (let g = step (Lodge Suite) ({ gold := 1000, party $= updateAt 0 ({ hp := 1 }) } inn) in (map (.hp) g.party, g.gold))
+  , check "the dead do not pay and stay dead" (0, 400)
+      (let g = step (Lodge Suite) ({ gold := 1000, party $= kill 0 } inn) in (maybe 1 (.hp) (memberAt 0 g.party), g.gold))
+  , check "no gold, no bed" ([TooPoor 60], 1)
+      (let g = step (Lodge Cot) ({ gold := 10, party $= updateAt 0 ({ hp := 1 }) } inn) in (g.notes, maybe 0 (.hp) (memberAt 0 g.party)))
+  , check "the stables are free and give back SP, not HP" (Just (1, 2), 10, [Lodged Stables 0])
+      (let g = step (Lodge Stables) ({ gold := 10, party $= updateAt 4 ({ hp := 1, sp := 0 }) } inn)
+       in (map (\c => (c.hp, c.sp)) (memberAt 4 g.party), g.gold, take 1 g.notes))
+  , check "each better room gives back a quarter more HP" [4, 8, 12, 16, 16]
+      (map (\r => maybe 0 (.hp) (memberAt 0 (step (Lodge r) ({ gold := 1000, party $= updateAt 0 ({ maxHp := 16, hp := 4 }) } inn)).party))
+           allRooms)
+  , check "no room heals past the most HP" (Just 16)
+      (map (.hp) (memberAt 0 (step (Lodge Private) ({ gold := 1000, party $= updateAt 0 ({ maxHp := 16, hp := 10 }) } inn)).party))
+  , check "the rooms cost 0, 60, 180, 360 and 720 G for six" [0, 60, 180, 360, 720] (map (\r => innCost r inn) allRooms)
   , check "a level adds SP without refilling it" (2, 1)
       (let (c, _, _) = gainXp 60 (plainCharacter "a" Priest 1 8 8 0 0) (fromSeed 1) in (c.level, c.sp))
   , check "every sprite is 16 x 16" True
@@ -747,8 +756,10 @@ statusTests =
   , check "the cure works in battle" (Just False)
       (let g = spellRound [Parry, Parry, Cast Cure (Just 0), Parry, Parry, Parry] (trained 2 3 1 (poison 0 start))
        in map (.poisoned) (memberAt 0 g.party))
-  , check "the inn cures poison, not paralysis" (Just (False, True))
-      (map (\c => (c.poisoned, c.paralyzed)) (memberAt 0 (step Lodge ({ gold := 100 } (paralyse 0 (poison 0 inn)))).party))
+  , check "the suite cures poison, not paralysis" (Just (False, True))
+      (map (\c => (c.poisoned, c.paralyzed)) (memberAt 0 (step (Lodge Suite) ({ gold := 1000 } (paralyse 0 (poison 0 inn)))).party))
+  , check "the other rooms leave the poison" (Just True)
+      (map (.poisoned) (memberAt 0 (step (Lodge Private) ({ gold := 1000 } (poison 0 inn))).party))
   , check "the temple cures both for 20 G" (Just (False, False), 80)
       (let g = step (Care 0) ({ gold := 100 } (paralyse 0 (poison 0 chapel)))
        in (map (\c => (c.poisoned, c.paralyzed)) (memberAt 0 g.party), g.gold))
@@ -791,7 +802,8 @@ menuTests =
   , check "the shop buys by number" (Just (Core (Buy 2)), BuyMenu) (pick start BuyMenu 2)
   , check "and sells by number" (Just (Core (Sell 1)), SellMenu) (pick start SellMenu 1)
   , check "back from buying is the shop" ShopMenu (back start BuyMenu)
-  , check "the inn has one choice" (Just (Core Lodge), NoMenu) (pick start InnMenu 0)
+  , check "the inn has five rooms" ((Just (Core (Lodge Stables)), NoMenu), (Just (Core (Lodge Suite)), NoMenu), (Nothing, InnMenu))
+      (pick start InnMenu 0, pick start InnMenu 4, pick start InnMenu 5)
   , check "the temple cares for the member chosen" (Just (Core (Care 3)), TempleMenu) (pick start TempleMenu 3)
   , check "the camp leads to items, spells, members, quests, sleep and away"
       [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Nothing, QuestLog), (Just (Core Bivouac), CampMenu), (Nothing, NoMenu)]
@@ -1117,7 +1129,7 @@ worldTownTests =
       (step (Buy 7) ({ gold := 900 } (doorIn sahalMap sahalRows 's'))).inventory
   , check "Linden's shop has nothing past its seven" [] (step (Buy 7) ({ gold := 500 } (atDoorOf 's'))).inventory
   , check "a night at an inn makes that town home" (Mare, Linden)
-      ((step Lodge ({ gold := 100 } (doorIn mareMap mareRows 'i'))).home, (step Lodge ({ gold := 100 } inn)).home)
+      ((step (Lodge Stables) (doorIn mareMap mareRows 'i')).home, (step (Lodge Stables) inn).home)
   , check "Return takes the party to the gate of home" (Just (mareMap, maybe (MkPos 0 0) snd (lookup Mare dun.towns)))
       (let g = step (CastOutside 5 Return Nothing) ({ home := Mare } (trained 5 4 4 (onFloor 2 (MkPos 9 9) North)))
        in Just (g.floor, g.pos))
@@ -1327,7 +1339,7 @@ campTests =
       (all (\s => (step Bivouac ({ rng := fromSeed s, encounterRate := 12 } start)).encounterRate == 12) seeds)
   , check "no monsters in the town at night" False
       (any (\s => isFighting (step Bivouac ({ rng := fromSeed s, encounterRate := 12 } town))) seeds)
-  , check "a night at the inn is a day too" 2 (step Lodge ({ gold := 100 } inn)).day
+  , check "a night at the inn is a day too" 2 (step (Lodge Stables) inn).day
   , check "the day is saved" (Just 4) (map (.day) (loadText dun (saveText ({ day := 4 } start))))
   , check "a save of version 4 starts on day 1" (Just 1)
       (map (.day) (loadText dun (unlines ("lambda-crawl save 4" :: filter (not . isPrefixOf "day ") (drop 1 (lines (saveText ({ day := 4 } start))))))))

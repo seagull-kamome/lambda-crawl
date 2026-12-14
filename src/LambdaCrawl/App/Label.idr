@@ -4,13 +4,14 @@ module LambdaCrawl.App.Label
 import LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Race
 import LambdaCrawl.Core.Quest
+import LambdaCrawl.Core.Dungeon
 
 %default total
 
 public export
 data Label
   = InnTitle Nat          -- the gold
-  | StayFor Nat           -- the price of the night
+  | StayFor Room Nat      -- the room and the price of the night
   | BuyEntry
   | SellEntry
   | SellTitle Nat         -- the gold

@@ -280,7 +280,8 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines : Game -> Menu -> (String, List (Node Msg))
   menuLines g NoMenu = ("", [])
   menuLines g InnMenu =
-    (t.label (InnTitle g.gold), [entry 0 (g.gold >= innCost g) (t.label (StayFor (innCost g)))])
+    (t.label (InnTitle g.gold), map (\(n, r) => entry n (g.gold >= innCost r g) (t.label (StayFor r (innCost r g))))
+                                    (numbered allRooms))
   menuLines g ShopMenu =
     (t.shopTitle g.gold, [entry 0 True (t.label BuyEntry), entry 1 True (t.label SellEntry)])
   menuLines g BuyMenu =

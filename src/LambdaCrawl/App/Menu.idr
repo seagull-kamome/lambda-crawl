@@ -207,8 +207,10 @@ castCommand g i s t = Core (if fighting g then Give (Cast s t) else CastOutside 
 export
 pick : Game -> Menu -> Nat -> (Maybe Action, Menu)
 pick g NoMenu _ = (Nothing, NoMenu)
-pick g InnMenu 0 = (Just (Core Lodge), NoMenu)
-pick g InnMenu _ = (Nothing, InnMenu)
+pick g InnMenu n =
+  case getAt n allRooms of
+    Just r => (Just (Core (Lodge r)), NoMenu)
+    Nothing => (Nothing, InnMenu)
 pick g ShopMenu 0 = (Nothing, BuyMenu)
 pick g ShopMenu 1 = (Nothing, SellMenu)
 pick g ShopMenu _ = (Nothing, ShopMenu)

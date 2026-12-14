@@ -263,11 +263,15 @@ camp c =
   let hp' = if c.poisoned then max 1 (c.hp - campShare c) else min c.maxHp (c.hp + campShare c)
   in { hp := hp', sp := maxSp c } c
 
-||| A night at the inn: living members recover all HP and SP and lose
-||| their poison; the dead stay dead and paralysis needs the temple.
+||| A night at the inn: living members recover all SP and `q` quarters of
+||| their most HP, and lose their poison if `cure`; the dead stay dead and
+||| paralysis needs the temple.
 export
-rest : Character -> Character
-rest c = if alive c then { hp := c.maxHp, sp := maxSp c, poisoned := False } c else c
+restFor : Nat -> Bool -> Character -> Character
+restFor q cure c =
+  if not (alive c) then c else
+  { hp := min c.maxHp (c.hp + (c.maxHp * cast q) `div` 4), sp := maxSp c
+  , poisoned := c.poisoned && not cure } c
 
 ||| The living member who lacks the most HP; `Nothing` if nobody is hurt.
 export

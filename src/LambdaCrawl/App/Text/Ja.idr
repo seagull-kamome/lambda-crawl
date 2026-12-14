@@ -106,6 +106,20 @@ abilityJa 3 = "生命力"
 abilityJa 4 = "素早さ"
 abilityJa _ = "運"
 
+roomJa : Room -> String
+roomJa Stables = "馬小屋"
+roomJa Cot = "簡易寝台"
+roomJa Shared = "相部屋"
+roomJa Private = "個室"
+roomJa Suite = "特別室"
+
+restJa : Room -> String
+restJa Stables = "SP だけ戻る"
+restJa Cot = "HP 1/4 と SP"
+restJa Shared = "HP 1/2 と SP"
+restJa Private = "HP 3/4 と SP"
+restJa Suite = "全快し、毒も消える"
+
 burgName : Burg -> String
 burgName Linden = "リンデン"
 burgName Mare = "マーレ"
@@ -238,7 +252,7 @@ needed Mage = 1
 export
 label : Label -> String
 label (InnTitle g) = "宿屋  所持金 " ++ show g ++ " G"
-label (StayFor n) = "泊まる（" ++ show n ++ " G）"
+label (StayFor r n) = roomJa r ++ "（" ++ (if n == 0 then "無料" else show n ++ " G") ++ "）  " ++ restJa r
 label BuyEntry = "買う"
 label SellEntry = "売る"
 label (SellTitle g) = "何を売りますか？  所持金 " ++ show g ++ " G"
@@ -400,7 +414,12 @@ noteText (Entered Overworld) = "地上に出た。"
 noteText (Entered p) = placeName p ++ "に入った。"
 noteText (AtDoor f) = facilityName f ++ "の入口だ。Enter で入る。"
 noteText (NotHere f) = "それは" ++ facilityName f ++ "でしかできない。"
-noteText (Lodged n) = "宿屋に泊まった（" ++ show n ++ " G）。傷が癒えた。"
+noteText (Lodged r n) =
+  roomJa r ++ "に泊まった（" ++ (if n == 0 then "無料" else show n ++ " G") ++ "）。"
+  ++ (case r of
+        Stables => "SP が戻った。"
+        Suite => "傷がすっかり癒えた。"
+        _ => "傷が少し癒えた。")
 noteText (Treated a) = a ++ "の体が元に戻った。"
 noteText (NoTreatment a) = a ++ "に治す所はない。"
 noteText (Sold i n) = itemName i ++ "を " ++ show n ++ " G で売った。"
