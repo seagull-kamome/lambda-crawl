@@ -7,6 +7,7 @@
 module LambdaCrawl.Core.Maps
 
 import Data.List
+import LambdaCrawl.Core.Depths
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Geometry
@@ -179,8 +180,8 @@ world =
   , "MwwPPPMPPPPwwwMPwwwwPwPwwwPwwwPPPPwwPwwwwwwPwPwwwwPwwwwwPwwMMwwwwwwPMwMPwM"
   , "MwPMPPPMMPwwwwPPwMwwwwwwwwwwwPPPwwwPPPwwwwwPwwwwwwwwwPwwMwwPMMwPwwwPwwwwwM"
   , "MwPPPPPPPwwMwwPPMMPwwwwwwMwwwPwPwwwwPwwPwPwwwwwwwPwwPPwwwPwwPwwwwwwwPwwwwM"
-  , "MwwPMMwwMMPwMwPMwMMwwwwwwwwPwwwwwwwwwwwPwwPwwwPwwPPwwwwMwPwwwMMPPwwwwwPPwM"
-  , "MwMwwMwwwwPwMwwwwwwwMwMwwwwMwPUPwwPMwwwwwwwwwwwwwwwwwwwMwwwPwwwwPwMwwwwMwM"
+  , "MwwPMMwwMMPwMwPMwMMwwwwwwwwPwwwwwwwwwwwPwwPwwwPwwPPwwwwMwPwwwMMP4wwwwwPPwM"
+  , "MwMwwMwwwwPwMwwwwwwwMwMwwwwMwPU##################################wMwwwwMwM"
   , "MwwwMwwwMwPwPwPwMwMwwwwPwwwwwP#wwPPwPwPwwwwPPwwwPwwwwwwPwwwPwMwwwwPwwwwwMM"
   , "MwwPMwwwMwwwwwwwwwMMPwPwwwPwww#MwPwwwwPwwwwwPwwwwPwwwPwwwwPPwPwwwwwwwwwPPM"
   , "MwwwwwwwwwwwwwPwPwMwwwPPwPPwPw#PwwwPwwwwwPwwwPwwwPwwwwwMw~PwwwMwPwwMwwPwPM"
@@ -203,24 +204,24 @@ world =
   , "Mmmmmmmmmm=~mmrmmmm:::::A:::::#:::::::A:::::::::::::::A.....M.#.........MM"
   , "Mmmmmmmrmm#mmmmmrmm::::A::::::#::::A:::::::A:::::::::A:M...T..#......M..MM"
   , "Mmmmm~mrrm#mmmmmmmm:::::::A:::#################:::A::A:.....M.#..........M"
-  , "Mrrrmmmmmm#mrrmrmrm::A::::::::::::::::::::::::#::::A:::MMM...M#.MM.M.....M"
+  , "Mrrrmmmmmm#mrrmrmrm::A::::::::::::::::::::::::#::::A:::MMM...M######5....M"
   , "M~mr~r~rmm#rmmmmmmr:::::::::::::A:A:A::::::::A#::::::::.MTM...#M........MM"
-  , "Mmmmrm##=##rmmrmmrm:::::::::::::::::::::::::A:R:~AAA:::.MT.TMM#....MM....M"
+  , "Mmmmr3##=##rmmrmmrm:::::::::::::::::::::::::A:R:~AAA:::.MT.TMM#....MM....M"
   , "Mmmmmmmmrrmmmmrm~rm::::::A:::::::::::::A::::::=~~~~::::..T....#..MM......M"
   , "Mmmmmrmmmmmr~mrmmmr::A::::::::AA:::::::A::::A:#:~::::::....MM.#...MM.M...M"
   , "Mm~mm~mrmmmmmmmmrmm:::::A::A::::::A:::::::::AA#::::::::.MMT.M.#.M......MMM"
   , "Mm~rm~mr~mmmmmmmmmm:::::::::::::::::::::::::::###########T...M#....MM....M"
-  , "Mmmmmm~~~~~mmmmmmmr:::::::A::AA:A::A::::::::A:::::A::::.#...M.#..........M"
-  , "Mmrmm~~~~~~~mmmmmmm:::A::::A::A:::::::::::A::::::::::::.#..M..#T.M.M.MMM.M"
-  , "Mm~mmr~~~~~mrmmmmmm::::A:::::::AAA:::M...........M.MMMM.#....T#..MT..MM..M"
-  , "Mmm~mmmm~rrmrrmmmmrAAA::A:::::::A::::..M..M..M....M.....#MM.M.###.T......M"
-  , "Mrmrmmrr~rrmmmmmm~rAA:::::::A::::::A:M..M..MMMMM.....MMT#MM..M..#..M..MMMM"
-  , "M~mmmmmmmr~rmmmrmmr:::::::::A::::A:::M..M...M..M....MTM.#########........M"
-  , "Mmmmmmmrmmrmmmmmmr~:::A::A:A::::A::AA...M...M..M.....M.M........#.......MM"
-  , "MmmmmmmrmrmmmmmmmmmA::A::::A::::A::::...M.MMM........M..........V........M"
-  , "Mmmmrmmmmmmmmm~mmmr::::AA:::::::::A::M...MTM.M..MM..M.M.M................M"
-  , "Mmrmmmmmmrmmmm~mmmm::A::::A:A:A:AA:::.M.MTM.......MMM...MMM.M.......M....M"
-  , "MmmmmmmmmmrmmmmmmmrAA::A:::::::A:::::MM.MTM.......M...M....MMM...M...M.MMM"
+  , "Mmmmmm~~~~~mmmmmmmr:::::::A::AA:A::A::::::::A:::::#::::.#...M.#..........M"
+  , "Mmrmm~~~~~~~mmmmmmm:::A::::A::A:::::::::::A:::::::#::::.#..M..#T.M.M.MMM.M"
+  , "Mm~mmr~~~~~mrmmmmmm::::A:::::::AAA:::M...........M#MMMM.#....T#..MT..MM..M"
+  , "Mmm~mmmm~rrmrrmmmmrAAA::A:::::::A::::..M..M..M....#.....#MM.M.###.T......M"
+  , "Mrmrmmrr~rrmmmmmm~rAA:::::::A::::::A:M..M..MMMMM..#..MMT#MM..M..#..M..MMMM"
+  , "M~mmmmmmmr~rmmmrmmr:::::::::A::::A:::M..M...M..M..#.MTM.#########........M"
+  , "Mmmmmmmrmmrmmmmmmr~:::A::A:A::::A::AA...M...M..M..#..M.M........#.......MM"
+  , "MmmmmmmrmrmmmmmmmmmA::A::::A::::A::::...M.MMM.....#..M..........V........M"
+  , "Mmmmrmmmmmmmmm~mmmr::::AA:::::::::A::M...MTM.M..MM#.M.M.M................M"
+  , "Mmrmmmmmmrmmmm~mmmm::A::::A:A:A:AA:::.M.MTM.......#MM...MMM.M.......M....M"
+  , "MmmmmmmmmmrmmmmmmmrAA::A:::::::A:::::MM.MTM.......6...M....MMM...M...M.MMM"
   , "Mmmm~mmrmmmrmmmmrm~::::AA::A:::::::::.MMTTMM.M..MMM............MMTTM.....M"
   , "Mrmmrrmm~r~mmmmrrmmA:::AAA:::A::::AA:..MMMMTM.M..M..M.MMM....MM..M..TMM..M"
   , "Mrrmmmmmmmrrrmrr~mrA:AAAA::::A:A:::::.MTTTTTM.....M..............M.......M"
@@ -282,7 +283,7 @@ townRows =
   , "B___________________B"
   , "BBBB_BBBBB_BBBBB_BBBB"
   , "BBBB_TTTTB_BTTTT_BBBB"
-  , "BBBB_____________BBBB"
+  , "BBBB____________DBBBB"
   , "BBBBBBBBBBEBBBBBBBBBB"
   ]
 
@@ -301,7 +302,7 @@ mareRows =
   , "B_BBBt_B~~~~~B_pBBB_B"
   , "B______B~~~~~B______B"
   , "B_BBBB_BBB_BBB_BBBB_B"
-  , "B___________________B"
+  , "B__________________DB"
   , "BTTTTBBBBB_BBBBBTTTTB"
   , "BBBBBBBBBB_BBBBBBBBBB"
   , "BBBBBBBBBBEBBBBBBBBBB"
@@ -321,7 +322,7 @@ sahalRows =
   , "A:::BB:T:::::T:BB:::A"
   , "A:A::::::BBB::::::A:A"
   , "A:::BBB::B:B::BBB:::A"
-  , "A:::::::::::::::::::A"
+  , "AD::::::::::::::::::A"
   , "AAA:BBBB::::BBBB:AAAA"
   , "AAA:::::::::::::::AAA"
   , "AAAAAAAAA:::AAAAAAAAA"
@@ -344,7 +345,7 @@ nordRows =
   , "M___________________M"
   , "M_PP__BBB___BBB__PP_M"
   , "M_PP__BBB___BBB__PP_M"
-  , "M___________________M"
+  , "M__________________DM"
   , "MPPPPPPPP___PPPPPPPPM"
   , "MMMMMMMMMMEMMMMMMMMMM"
   ]
@@ -360,7 +361,7 @@ karstRows =
   , "MM__BBBBt_M_pBBBB__MM"
   , "M____________________"
   , "M_BBB__MMM_MMM__BBB_M"
-  , "M_BBB__M_____M__BBB_M"
+  , "M_BBB__M___D_M__BBB_M"
   , "M______M_____M______M"
   , "MM_____MMM_MMM_____MM"
   , "MMM_BBB_______BBB_MMM"
@@ -387,6 +388,61 @@ mareMap = 9
 sahalMap = 10
 nordMap = 11
 karstMap = 12
+
+||| The chests of the M15 dungeons.
+export
+depthChests : List (Nat, Pos, ChestSpec)
+depthChests =
+  [ (13, MkPos 10 1, MkChest (Gold 60) False)
+  , (13, MkPos 2 6, MkChest (Found Potion) False)
+  , (14, MkPos 0 0, MkChest (Found Antidote) False)
+  , (14, MkPos 4 6, MkChest (Gold 120) True)
+  , (15, MkPos 2 2, MkChest (Gold 150) False)
+  , (15, MkPos 10 4, MkChest (Found Potion) True)
+  , (16, MkPos 0 0, MkChest (Found (Gear CoralMail)) False)
+  , (16, MkPos 8 2, MkChest (Gold 250) False)
+  , (16, MkPos 6 8, MkChest (Found Potion) False)
+  , (17, MkPos 0 0, MkChest (Gold 200) True)
+  , (17, MkPos 10 0, MkChest (Found Antidote) False)
+  , (18, MkPos 4 4, MkChest (Found (Gear HolyMace)) False)
+  , (18, MkPos 5 8, MkChest (Gold 600) False)
+  , (19, MkPos 4 4, MkChest (Gold 180) False)
+  , (19, MkPos 8 8, MkChest (Found Potion) False)
+  , (20, MkPos 0 0, MkChest (Gold 400) False)
+  , (20, MkPos 10 8, MkChest (Found Potion) True)
+  , (21, MkPos 8 2, MkChest (Gold 300) False)
+  , (21, MkPos 2 6, MkChest (Found Potion) False)
+  , (22, MkPos 0 0, MkChest (Gold 500) True)
+  , (22, MkPos 10 0, MkChest (Found (Gear Mithril)) False)
+  , (22, MkPos 2 6, MkChest (Found Antidote) False)
+  , (23, MkPos 12 0, MkChest (Gold 150) False)
+  , (24, MkPos 0 0, MkChest (Found Potion) False)
+  , (24, MkPos 12 0, MkChest (Found Antidote) False)
+  , (24, MkPos 5 8, MkChest (Gold 300) False)
+  , (24, MkPos 7 8, MkChest (Gold 250) True)
+  , (25, MkPos 2 2, MkChest (Gold 250) False)
+  , (25, MkPos 10 2, MkChest (Found Potion) True)
+  , (26, MkPos 0 0, MkChest (Gold 400) False)
+  , (27, MkPos 2 2, MkChest (Found Potion) False)
+  , (27, MkPos 10 2, MkChest (Gold 500) False)
+  , (27, MkPos 6 6, MkChest (Found (Gear Mithril)) False)
+  , (28, MkPos 4 4, MkChest (Gold 300) False)
+  , (28, MkPos 10 6, MkChest (Found Potion) False)
+  , (29, MkPos 0 0, MkChest (Gold 500) True)
+  , (29, MkPos 12 4, MkChest (Found Antidote) False)
+  , (30, MkPos 2 2, MkChest (Gold 600) False)
+  , (30, MkPos 10 2, MkChest (Found Potion) False)
+  , (30, MkPos 2 8, MkChest (Found (Gear RuneBlade)) False)
+  , (30, MkPos 10 8, MkChest (Gold 800) True)
+  , (31, MkPos 12 0, MkChest (Gold 400) False)
+  , (31, MkPos 4 6, MkChest (Found Potion) False)
+  , (32, MkPos 12 0, MkChest (Gold 600) True)
+  , (32, MkPos 2 8, MkChest (Found (Gear FlameSword)) False)
+  , (33, MkPos 0 0, MkChest (Gold 1000) False)
+  , (33, MkPos 12 0, MkChest (Found Potion) False)
+  , (33, MkPos 0 8, MkChest (Found Potion) False)
+  , (33, MkPos 12 8, MkChest (Gold 1000) True)
+  ]
 
 export
 templeChests : List (Nat, Pos, ChestSpec)
@@ -483,18 +539,69 @@ dungeon = do
   gate2 <- worldCell '2'
   in1 <- upStair "B1" f1
   in2 <- upStair "T1" t1
-  let floors = [f1, f2, f3, w, t1, t2, tw, f4, f5, mare, sahal, nord, karst]
+  lSewer1 <- map ({ look := rock }) (parseLevel "Sewer B1" sewer1)
+  lSewer2 <- map ({ look := rock }) (parseLevel "Sewer B2" sewer2)
+  lWreck1 <- map ({ look := rock }) (parseLevel "Wreck B1" wreck1)
+  lWreck2 <- map ({ look := rock }) (parseLevel "Wreck B2" wreck2)
+  lTomb1 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "Tomb B1" tomb1)
+  lTomb2 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "Tomb B2" tomb2)
+  lIceCave1 <- map ({ look := rock }) (parseLevel "IceCave B1" iceCave1)
+  lIceCave2 <- map ({ look := rock }) (parseLevel "IceCave B2" iceCave2)
+  lMine1 <- map ({ look := rock }) (parseLevel "Mine B1" mine1)
+  lMine2 <- map ({ look := rock }) (parseLevel "Mine B2" mine2)
+  lShrine1 <- map ({ look := rock }) (parseLevel "Shrine B1" shrine1)
+  lShrine2 <- map ({ look := rock }) (parseLevel "Shrine B2" shrine2)
+  lFrostKeep1 <- map ({ look := rock }) (parseLevel "FrostKeep B1" frostKeep1)
+  lFrostKeep2 <- map ({ look := rock }) (parseLevel "FrostKeep B2" frostKeep2)
+  lFrostKeep3 <- map ({ look := rock }) (parseLevel "FrostKeep B3" frostKeep3)
+  lCastle1 <- map ({ look := rock }) (parseLevel "Castle B1" castle1)
+  lCastle2 <- map ({ look := rock }) (parseLevel "Castle B2" castle2)
+  lCastle3 <- map ({ look := rock }) (parseLevel "Castle B3" castle3)
+  lVolcano1 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "Volcano B1" volcano1)
+  lVolcano2 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "Volcano B2" volcano2)
+  lVolcano3 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "Volcano B3" volcano3)
+  inSewer <- upStair "Sewer B1" lSewer1
+  inWreck <- upStair "Wreck B1" lWreck1
+  inTomb <- upStair "Tomb B1" lTomb1
+  inIceCave <- upStair "IceCave B1" lIceCave1
+  inMine <- upStair "Mine B1" lMine1
+  inShrine <- upStair "Shrine B1" lShrine1
+  inFrostKeep <- upStair "FrostKeep B1" lFrostKeep1
+  inCastle <- upStair "Castle B1" lCastle1
+  inVolcano <- upStair "Volcano B1" lVolcano1
+  doorSewer <- cellIn "Sewer" townRows 'D'
+  doorWreck <- cellIn "Wreck" mareRows 'D'
+  doorTomb <- cellIn "Tomb" sahalRows 'D'
+  doorIceCave <- cellIn "IceCave" nordRows 'D'
+  doorMine <- cellIn "Mine" karstRows 'D'
+  doorShrine <- cellIn "Shrine" world '3'
+  doorFrostKeep <- cellIn "FrostKeep" world '4'
+  doorCastle <- cellIn "Castle" world '5'
+  doorVolcano <- cellIn "Volcano" world '6'
+  let floors = [f1, f2, f3, w, t1, t2, tw, f4, f5, mare, sahal, nord, karst
+                , lSewer1, lSewer2, lWreck1, lWreck2, lTomb1, lTomb2, lIceCave1, lIceCave2, lMine1, lMine2, lShrine1, lShrine2, lFrostKeep1, lFrostKeep2, lFrostKeep3, lCastle1, lCastle2, lCastle3, lVolcano1, lVolcano2, lVolcano3]
       gate = snd lindenGate
       links = both (worldMap, gate1) (labyrinthB1, in1) ++ both (worldMap, gate2) (templeB1, in2)
               ++ both (worldMap, townGate) lindenGate ++ both (worldMap, mareCell) mareGate
               ++ both (worldMap, sahalCell) sahalGate ++ both (worldMap, nordCell) nordGate
               ++ both (worldMap, karstCell) karstGate
+              ++ both (townMap, doorSewer) (13, inSewer)
+              ++ both (mareMap, doorWreck) (15, inWreck)
+              ++ both (sahalMap, doorTomb) (17, inTomb)
+              ++ both (nordMap, doorIceCave) (19, inIceCave)
+              ++ both (karstMap, doorMine) (21, inMine)
+              ++ both (worldMap, doorShrine) (23, inShrine)
+              ++ both (worldMap, doorFrostKeep) (25, inFrostKeep)
+              ++ both (worldMap, doorCastle) (28, inCastle)
+              ++ both (worldMap, doorVolcano) (31, inVolcano)
+              ++ stairs floors 13 14 ++ stairs floors 15 16 ++ stairs floors 17 18 ++ stairs floors 19 20 ++ stairs floors 21 22 ++ stairs floors 23 24 ++ stairs floors 25 26 ++ stairs floors 26 27 ++ stairs floors 28 29 ++ stairs floors 29 30 ++ stairs floors 31 32 ++ stairs floors 32 33
               ++ stairs floors 0 1 ++ stairs floors 1 2 ++ stairs floors 2 labyrinthB4
               ++ stairs floors labyrinthB4 labyrinthB5 ++ stairs floors 4 5
       doors = lindenDoors ++ mareDoors ++ sahalDoors ++ nordDoors ++ karstDoors
-  pure (MkDungeon floors (chestTable ++ templeChests) (townMap, gate, North) (townMap, gate) doors links
+  pure (MkDungeon floors (chestTable ++ templeChests ++ depthChests) (townMap, gate, North) (townMap, gate) doors links
           [ Depth Labyrinth 0, Depth Labyrinth 1, Depth Labyrinth 2, Overworld, Depth Temple 0, Depth Temple 1, Town Linden
-          , Depth Labyrinth 3, Depth Labyrinth 4, Town Mare, Town Sahal, Town Nord, Town Karst ]
+          , Depth Labyrinth 3, Depth Labyrinth 4, Town Mare, Town Sahal, Town Nord, Town Karst
+          , Depth Sewer 0, Depth Sewer 1, Depth Wreck 0, Depth Wreck 1, Depth Tomb 0, Depth Tomb 1, Depth IceCave 0, Depth IceCave 1, Depth Mine 0, Depth Mine 1, Depth Shrine 0, Depth Shrine 1, Depth FrostKeep 0, Depth FrostKeep 1, Depth FrostKeep 2, Depth Castle 0, Depth Castle 1, Depth Castle 2, Depth Volcano 0, Depth Volcano 1, Depth Volcano 2 ]
           [ [Slime, GiantRat, Kobold, Skeleton]
           , [Kobold, Skeleton, Bat, Zombie]
           , [Skeleton, Bat, Zombie, Ogre]
@@ -504,7 +611,28 @@ dungeon = do
           , []
           , [Skeleton, Ogre, Wraith, Troll, Salamander]
           , [Wraith, Troll, Salamander, DarkMage]
-          , [], [], [], [] ]
+          , [], [], [], []
+          , [Slime, GiantRat, Bat]
+          , [GiantRat, Kobold, Zombie]
+          , [Zombie, Skeleton, Bat, Lizardman]
+          , [Zombie, Lizardman, Wraith]
+          , [Skeleton, Zombie, Mummy]
+          , [Mummy, Wraith, Skeleton]
+          , [Bat, Yeti, Wraith]
+          , [Yeti, Troll, Wraith]
+          , [Kobold, Ogre, Golem]
+          , [Golem, Troll, Salamander]
+          , [Lizardman, Zombie, Slime]
+          , [Lizardman, Wraith, Ogre]
+          , [Yeti, Skeleton, Wraith]
+          , [Yeti, Wraith, DeathKnight]
+          , [DeathKnight, Yeti, DarkMage]
+          , [Ogre, Skeleton, Golem]
+          , [Golem, DeathKnight, DarkMage]
+          , [DeathKnight, Golem, DarkMage]
+          , [Salamander, Ogre, Troll]
+          , [Salamander, FireGiant, Troll]
+          , [FireGiant, Salamander, DarkMage] ]
           [ ((townMap, MkPos 2 6), Elder), ((townMap, MkPos 18 6), Guard)
           , ((townMap, MkPos 7 2), Traveler), ((townMap, MkPos 13 10), Scholar)
           , ((mareMap, MkPos 10 4), Fisher), ((mareMap, MkPos 4 9), Sailor)
@@ -512,7 +640,8 @@ dungeon = do
           , ((nordMap, MkPos 10 8), Hunter), ((nordMap, MkPos 2 9), Smith)
           , ((karstMap, MkPos 10 7), Miner), ((karstMap, MkPos 6 12), Hermit) ]
           [ ((0, MkPos 2 8), 0), ((1, MkPos 0 6), 1), ((2, MkPos 5 0), 2)
-          , ((labyrinthB4, MkPos 3 7), 3), ((labyrinthB5, MkPos 6 4), 4), ((5, MkPos 2 1), 5) ]
+          , ((labyrinthB4, MkPos 3 7), 3), ((labyrinthB5, MkPos 6 4), 4), ((5, MkPos 2 1), 5)
+          , ((13, MkPos 1 0), 6), ((15, MkPos 9 0), 7), ((17, MkPos 6 8), 8), ((19, MkPos 6 8), 9), ((21, MkPos 1 0), 10), ((23, MkPos 1 10), 11), ((25, MkPos 6 9), 12), ((28, MkPos 1 10), 13), ((31, MkPos 6 9), 14) ]
           [ (worldMap, MkPos 20 16), (worldMap, MkPos 24 17), (worldMap, MkPos 30 20), (worldMap, MkPos 35 21) ]
           [ (Linden, lindenGate), (Mare, mareGate), (Sahal, sahalGate), (Nord, nordGate), (Karst, karstGate) ]
           zonesOf)

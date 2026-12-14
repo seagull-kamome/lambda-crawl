@@ -8,6 +8,7 @@ import LambdaCrawl.Core.Rng
 public export
 data MonsterKind = Slime | GiantRat | Kobold | Skeleton | Bat | Zombie | Ogre
                  | Wraith | Troll | Salamander | DarkMage | Dragon
+                 | Lizardman | Yeti | Mummy | Golem | DeathKnight | FireGiant
 
 public export
 Eq MonsterKind where
@@ -23,6 +24,12 @@ Eq MonsterKind where
   Salamander == Salamander = True
   DarkMage == DarkMage = True
   Dragon == Dragon = True
+  Lizardman == Lizardman = True
+  Yeti == Yeti = True
+  Mummy == Mummy = True
+  Golem == Golem = True
+  DeathKnight == DeathKnight = True
+  FireGiant == FireGiant = True
   _ == _ = False
 
 public export
@@ -39,6 +46,12 @@ Show MonsterKind where
   show Salamander = "Salamander"
   show DarkMage = "DarkMage"
   show Dragon = "Dragon"
+  show Lizardman = "Lizardman"
+  show Yeti = "Yeti"
+  show Mummy = "Mummy"
+  show Golem = "Golem"
+  show DeathKnight = "DeathKnight"
+  show FireGiant = "FireGiant"
 
 public export
 record MonsterStats where
@@ -66,6 +79,12 @@ stats Wraith = MkMonsterStats (MkDice 3 8 0) 14 5 (MkDice 1 6 0) 5 1 3 70 20
 stats Troll = MkMonsterStats (MkDice 5 8 0) 13 6 (MkDice 2 6 0) 2 1 2 110 50
 stats Salamander = MkMonsterStats (MkDice 4 8 0) 14 5 (MkDice 1 8 0) 4 1 3 90 30
 stats DarkMage = MkMonsterStats (MkDice 3 6 0) 12 3 (MkDice 1 4 0) 6 1 2 100 80
+stats Lizardman = MkMonsterStats (MkDice 3 8 0) 14 4 (MkDice 1 8 1) 4 1 3 50 25
+stats Yeti = MkMonsterStats (MkDice 5 8 0) 13 6 (MkDice 2 6 0) 3 1 2 100 30
+stats Mummy = MkMonsterStats (MkDice 4 8 0) 12 5 (MkDice 1 10 0) 1 1 3 80 40
+stats Golem = MkMonsterStats (MkDice 6 8 0) 16 6 (MkDice 2 6 0) 1 1 1 140 60
+stats DeathKnight = MkMonsterStats (MkDice 6 8 4) 17 7 (MkDice 2 8 0) 4 1 2 200 120
+stats FireGiant = MkMonsterStats (MkDice 8 8 0) 15 8 (MkDice 3 6 0) 3 1 1 260 150
 stats Dragon = MkMonsterStats (MkDice 12 10 20) 16 8 (MkDice 2 8 0) 5 1 1 1200 500
 
 ||| The undead: they never sleep, and holy things hurt them more.
@@ -74,4 +93,6 @@ undead : MonsterKind -> Bool
 undead Skeleton = True
 undead Zombie = True
 undead Wraith = True
+undead Mummy = True
+undead DeathKnight = True
 undead _ = False

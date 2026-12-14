@@ -59,18 +59,36 @@ record ChestSpec where
   trapped : Bool
 
 public export
-data Site = Labyrinth | Temple
+data Site = Labyrinth | Temple | Sewer | Wreck | Tomb | IceCave | Mine | Shrine | FrostKeep | Castle | Volcano
 
 public export
 Eq Site where
   Labyrinth == Labyrinth = True
   Temple == Temple = True
+  Sewer == Sewer = True
+  Wreck == Wreck = True
+  Tomb == Tomb = True
+  IceCave == IceCave = True
+  Mine == Mine = True
+  Shrine == Shrine = True
+  FrostKeep == FrostKeep = True
+  Castle == Castle = True
+  Volcano == Volcano = True
   _ == _ = False
 
 public export
 Show Site where
   show Labyrinth = "Labyrinth"
   show Temple = "Temple"
+  show Sewer = "Sewer"
+  show Wreck = "Wreck"
+  show Tomb = "Tomb"
+  show IceCave = "IceCave"
+  show Mine = "Mine"
+  show Shrine = "Shrine"
+  show FrostKeep = "FrostKeep"
+  show Castle = "Castle"
+  show Volcano = "Volcano"
 
 ||| The towns of the world.
 public export
@@ -266,7 +284,7 @@ shopStock : Burg -> List Item
 shopStock b = [Potion, Antidote, Gear Dagger, Gear Mace, Gear Leather, Gear Sword, Gear ChainMail] ++ more b
   where
     more : Burg -> List Item
-    more Mare = []
+    more Mare = [Gear CoralMail]
     more Sahal = [Gear FlameSword]
     more Nord = [Gear HolyMace]
     more Karst = [Gear Mithril]

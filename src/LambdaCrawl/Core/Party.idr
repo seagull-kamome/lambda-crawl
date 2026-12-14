@@ -107,6 +107,8 @@ canUse _ Cloak = True
 canUse c FlameSword = c == Fighter || c == Thief
 canUse c HolyMace = c == Fighter || c == Priest
 canUse c Mithril = c /= Mage
+canUse c CoralMail = c /= Mage
+canUse c RuneBlade = c == Fighter
 
 ||| Armour class with the armour worn.
 export

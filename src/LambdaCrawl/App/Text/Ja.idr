@@ -33,6 +33,12 @@ monsterName Troll = "トロル"
 monsterName Salamander = "火蜥蜴"
 monsterName DarkMage = "闇の魔術師"
 monsterName Dragon = "魔竜"
+monsterName Lizardman = "リザードマン"
+monsterName Yeti = "イエティ"
+monsterName Mummy = "ミイラ"
+monsterName Golem = "ゴーレム"
+monsterName DeathKnight = "黒騎士"
+monsterName FireGiant = "炎の巨人"
 
 export
 gearName : GearKind -> String
@@ -45,6 +51,8 @@ gearName Cloak = "守りの外套"
 gearName FlameSword = "炎の剣"
 gearName HolyMace = "聖なる鎚矛"
 gearName Mithril = "ミスリルの鎖帷子"
+gearName CoralMail = "珊瑚の鎧"
+gearName RuneBlade = "ルーンの剣"
 
 export
 itemName : Item -> String
@@ -60,6 +68,15 @@ export
 siteName : Site -> String
 siteName Labyrinth = "古の迷宮"
 siteName Temple = "砂の神殿"
+siteName Sewer = "リンデンの地下水道"
+siteName Wreck = "マーレの沈没船"
+siteName Tomb = "サハルの王墓"
+siteName IceCave = "ノルドの氷穴"
+siteName Mine = "カルストの坑道"
+siteName Shrine = "沼の祠"
+siteName FrostKeep = "霜の砦"
+siteName Castle = "古城"
+siteName Volcano = "火山洞"
 
 export
 facilityName : Facility -> String
@@ -141,7 +158,17 @@ writingJa 1 = "鉄の扉は鉄の鍵を覚えている"
 writingJa 2 = "宝珠は封じられし扉を開く唯一の光なり"
 writingJa 3 = "封印の先に巣あり。竜は眠らず、退かず"
 writingJa 4 = "竜の息は前に立つ三人を焼く。癒し手は後ろに"
-writingJa _ = "骸は聖なる光に焼かれる"
+writingJa 5 = "骸は聖なる光に焼かれる"
+writingJa 6 = "町の下にも道は続く。水の流れを追え"
+writingJa 7 = "この船は宝を積んだまま沈んだ"
+writingJa 8 = "王の眠りを乱す者に呪いあれ。鍵なき者は宝に触れられぬ"
+writingJa 9 = "氷の奥の白き獣は火を嫌う"
+writingJa 10 = "掘りすぎた坑夫は、岩の巨人を目覚めさせた"
+writingJa 11 = "沼の民は祠を守る。刃を向けるなら覚悟せよ"
+writingJa 12 = "砦の主は死してなお、黒き鎧で門を守る"
+writingJa 13 = "王の剣はルーンを刻まれ、最も深き部屋に眠る"
+writingJa 14 = "炎の巨人は溶岩の底で、竜の目覚めを待つ"
+writingJa _ = ""
 
 storyJa : Nat -> String
 storyJa 0 = "町の古老いわく、古の迷宮の底で魔竜が目覚めつつあるという。"

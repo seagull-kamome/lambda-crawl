@@ -161,6 +161,7 @@ surfaceColorAt _ _ (Paint c) = paint c
     paint 'R' = RGB 196 44 36
     paint 'O' = RGB 244 160 44
     paint 'B' = RGB 164 190 228
+    paint 's' = RGB 150 150 160
     paint _ = RGB 255 0 255
 
 -------------------------------------------------------------------------------

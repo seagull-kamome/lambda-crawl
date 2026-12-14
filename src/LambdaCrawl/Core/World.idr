@@ -64,6 +64,7 @@ cellOf 's' = Just (Walk Cobble)
 cellOf 't' = Just (Walk Cobble)
 cellOf 'p' = Just (Walk Cobble)
 cellOf 'E' = Just (Walk Cobble)
+cellOf 'D' = Just (Walk Cobble)
 cellOf _ = Nothing
 
 blocked : List (List Cell) -> Int -> Int -> Bool

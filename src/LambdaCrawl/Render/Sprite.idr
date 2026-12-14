@@ -247,6 +247,126 @@ dragon =
   , "................"
   ]
 
+lizardman : List String
+lizardman =
+  [ "................"
+  , ".....GGGG......."
+  , "....GGyGGG......"
+  , "....GGGGGGG....."
+  , ".....GGGg......b"
+  , "......GG......b."
+  , "....GGGGGG...b.."
+  , "...GG.GGGG.GGb.."
+  , "...G..GGGG..b..."
+  , "......GgGG.b...."
+  , "......GGGG......"
+  , ".....GG..GG....."
+  , ".....G....G....."
+  , "....GG....GG...."
+  , "..........GGGG.."
+  , "................"
+  ]
+
+yeti : List String
+yeti =
+  [ "................"
+  , ".....wwwwww....."
+  , "....wwwwwwww...."
+  , "....wkwwwwkw...."
+  , "....wwwrrwww...."
+  , "...wwwwwwwwww..."
+  , "..wwwWwwwwWwww.."
+  , ".www.WwwwwW.www."
+  , ".ww..wwwwww..ww."
+  , ".kk..wwwwww..kk."
+  , ".....WwwwwW....."
+  , ".....ww..ww....."
+  , ".....ww..ww....."
+  , "....www..www...."
+  , "................"
+  , "................"
+  ]
+
+mummy : List String
+mummy =
+  [ "................"
+  , "......WWWW......"
+  , ".....WyWWyW....."
+  , ".....WRWWRW....."
+  , ".....WWyyWW....."
+  , "......WWWW......"
+  , "....WWyWWyWW...."
+  , "...WW.WWWW.WW..."
+  , "...Wy.WyWW.yW..."
+  , "......WWyW......"
+  , "......WWWW......"
+  , "......Wy.WW....."
+  , "......WW.yW....."
+  , ".....WWW.WWW...."
+  , "................"
+  , "................"
+  ]
+
+golem : List String
+golem =
+  [ "................"
+  , ".....ssssss....."
+  , "....ssssssss...."
+  , "....sOssssOs...."
+  , "....ssssssss...."
+  , "..ssssssssssss.."
+  , ".sssscsssscssss."
+  , ".ss.ssssssss.ss."
+  , ".ss.sscsscss.ss."
+  , ".cc.ssssssss.cc."
+  , "....ssssssss...."
+  , "....sss..sss...."
+  , "....sss..sss...."
+  , "...cccc..cccc..."
+  , "................"
+  , "................"
+  ]
+
+deathKnight : List String
+deathKnight =
+  [ "................"
+  , "......VVVV......"
+  , ".....VvvvvV....."
+  , ".....VRvvRV....."
+  , "......VVVV.....B"
+  , "....VVvvvvVV..B."
+  , "...VVvvvvvvVVB.."
+  , "...Vv.vvvv.vVB.."
+  , "...Vv.vvvv.VV..."
+  , "..VVV.vvvv......"
+  , "......VVVV......"
+  , ".....Vv..vV....."
+  , ".....Vv..vV....."
+  , "....VVV..VVV...."
+  , "................"
+  , "................"
+  ]
+
+fireGiant : List String
+fireGiant =
+  [ "....O..O..O....."
+  , "...ROROORORO...."
+  , "....rrrrrrr....."
+  , "....rkrrrkr....."
+  , "....rrrrrrr....."
+  , "..rrrrrrrrrrr..."
+  , ".rrrRrrrrrRrrr.."
+  , ".rr.rrrrrrr.rr.."
+  , ".rr.rrrRrrr.rr.."
+  , ".OO.rrrrrrr.OO.."
+  , "....rrrrrrr....."
+  , "....rrr.rrr....."
+  , "....rrr.rrr....."
+  , "...rrrr.rrrr...."
+  , "................"
+  , "................"
+  ]
+
 export
 sprite : MonsterKind -> List (List Char)
 sprite k = map unpack (rows k)
@@ -264,6 +384,12 @@ sprite k = map unpack (rows k)
     rows Salamander = salamander
     rows DarkMage = darkMage
     rows Dragon = dragon
+    rows Lizardman = lizardman
+    rows Yeti = yeti
+    rows Mummy = mummy
+    rows Golem = golem
+    rows DeathKnight = deathKnight
+    rows FireGiant = fireGiant
 
 nth : Nat -> List a -> Maybe a
 nth _ [] = Nothing

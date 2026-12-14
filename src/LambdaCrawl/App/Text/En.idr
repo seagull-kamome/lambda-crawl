@@ -33,6 +33,12 @@ monsterName Troll = "Troll"
 monsterName Salamander = "Salamander"
 monsterName DarkMage = "Dark Mage"
 monsterName Dragon = "Dragon"
+monsterName Lizardman = "Lizardman"
+monsterName Yeti = "Yeti"
+monsterName Mummy = "Mummy"
+monsterName Golem = "Golem"
+monsterName DeathKnight = "Death Knight"
+monsterName FireGiant = "Fire Giant"
 
 export
 gearName : GearKind -> String
@@ -44,6 +50,8 @@ gearName ChainMail = "Chain Mail"
 gearName FlameSword = "Flame Sword"
 gearName HolyMace = "Holy Mace"
 gearName Mithril = "Mithril Mail"
+gearName CoralMail = "Coral Mail"
+gearName RuneBlade = "Rune Blade"
 gearName Cloak = "Ward Cloak"
 
 export
@@ -60,6 +68,15 @@ export
 siteName : Site -> String
 siteName Labyrinth = "Old Labyrinth"
 siteName Temple = "Sand Temple"
+siteName Sewer = "Linden Sewers"
+siteName Wreck = "Mare Wreck"
+siteName Tomb = "Sahal Tomb"
+siteName IceCave = "Nord Ice Cave"
+siteName Mine = "Karst Mine"
+siteName Shrine = "Marsh Shrine"
+siteName FrostKeep = "Frost Keep"
+siteName Castle = "Old Castle"
+siteName Volcano = "Volcano"
 
 export
 facilityName : Facility -> String
@@ -128,7 +145,17 @@ writingEn 1 = "The iron door remembers the iron key."
 writingEn 2 = "The orb is the one light that opens the sealed door."
 writingEn 3 = "Past the seal, the lair. The dragon neither sleeps nor flees."
 writingEn 4 = "Its breath burns the three in front. Healers, stay behind."
-writingEn _ = "The dead burn in holy light."
+writingEn 5 = "The dead burn in holy light."
+writingEn 6 = "The way goes on below the town. Follow the water."
+writingEn 7 = "This ship sank with its treasure aboard."
+writingEn 8 = "Cursed be who wakes the king. Without a key, no treasure."
+writingEn 9 = "The white beast of the ice hates fire."
+writingEn 10 = "The miners dug too deep and woke the giant of stone."
+writingEn 11 = "The marsh folk guard the shrine. Beware their blades."
+writingEn 12 = "The lord of the keep, though dead, guards the gate in black."
+writingEn 13 = "The king's rune blade sleeps in the deepest room."
+writingEn 14 = "The fire giant waits below the lava for the dragon to wake."
+writingEn _ = ""
 
 storyEn : Nat -> String
 storyEn 0 = "The town's elder says a dragon is waking deep in the Old Labyrinth."

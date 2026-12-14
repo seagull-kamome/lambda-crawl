@@ -416,8 +416,8 @@ sameSet xs ys = all (\x => elem x ys) xs && all (\y => elem y xs) ys && length x
 dungeonTests : List Result
 dungeonTests =
   [ check "the dungeon parses" True (isRight dungeon)
-  , check "thirteen maps: the labyrinth, the world, the temple, five towns, the deep floors" 13 (length dun.floors)
-  , check "every map has its place and its monsters" (13, 13) (length dun.places, length dun.monsters)
+  , check "34 maps: the labyrinth, the world, the temple, five towns, the deep floors, the nine new dungeons" 34 (length dun.floors)
+  , check "every map has its place and its monsters" (34, 34) (length dun.places, length dun.monsters)
   , check "every floor is fully reachable" [True, True, True, True, True]
       (map (\f => let lv = floorAt f
                       from = maybe (MkPos 0 0) id (head' (findAll UpStairs lv))
@@ -434,7 +434,7 @@ dungeonTests =
        in [ p | p <- reachable lv (MkPos 9 0), not (elem p free) ])
   , check "the orb chest is reachable" True (elem (MkPos 9 0) (reachable (floorAt 2) (MkPos 0 9)))
   , check "chest cells match the chest table" True
-      (sameSet (concatMap chestCells [0, 1, 2, 4, 5, labyrinthB4, labyrinthB5]) (map (\(f, p, _) => (f, p)) dun.chests))
+      (sameSet (concatMap chestCells ([0, 1, 2, 4, 5, labyrinthB4, labyrinthB5] ++ [13 .. 33])) (map (\(f, p, _) => (f, p)) dun.chests))
   ]
 
 ||| Every map and cell the party can walk to from the town, through
@@ -460,7 +460,7 @@ linkTests =
       (map (\f => length (filter (\((g, _), (h, _)) => g == worldMap && h == f) dun.links)) [labyrinthB1, templeB1])
   , check "every chest can be reached from the town" True
       (all (\(f, p, _) => elem (f, p) everywhere) dun.chests)
-  , check "every map can be reached from the town" [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+  , check "every map can be reached from the town" [0 .. 33]
       (sort (nub (map fst everywhere)))
   , check "the town is paved and has no monsters" (townMap, Cobble, Town Linden, [])
       (fst dun.town, groundAt (floorAt townMap) (snd dun.town), placeOf dun townMap, monstersOn dun townMap)
@@ -989,7 +989,7 @@ deepTests =
       , canUse Thief Mithril, canUse Mage Mithril ]
   , check "the deep gear and the fang are saved" (Just [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang])
       (map (.inventory) (loadText dun (saveText ({ inventory := [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang] } start))))
-  , check "a save from before the deep floors gets them fresh" (Just (13, True))
+  , check "a save from before the deep floors gets them fresh" (Just (34, True))
       (map (\g => (length g.floors, map (.grid) (getAt labyrinthB5 g.floors) == Just (floorAt labyrinthB5).grid))
            (loadText dun (unlines (takeWhile (/= "map 7") (lines (saveText start))))))
   , check "an older save's B3 gets the new stair down" DownStairs
@@ -1134,6 +1134,50 @@ worldTownTests =
       (Just (townMap, snd dun.town, North, [dun.town]))
       (map (\g => (g.floor, g.pos, g.facing, g.visited))
            (loadText dun (asVersion8 [("floor", "6"), ("pos", "5 4"), ("facing", "E"), ("visited", "6,5,4")] start)))
+  ]
+
+||| The site of a map that is a dungeon floor.
+siteOf : Place -> Maybe Site
+siteOf (Depth s _) = Just s
+siteOf _ = Nothing
+
+||| Where the link from a cell leads, if anywhere.
+leadsTo : (Nat, Pos) -> Maybe (Nat, Pos)
+leadsTo c = lookup c dun.links
+
+||| The town's 'D' leads down into a dungeon.
+belowTown : (Nat, List String) -> Bool
+belowTown (m, rows) =
+  case cellsOf 'D' rows of
+    [p] => case leadsTo (m, p) of
+             Just (f, _) => isJust (siteOf (placeOf dun f))
+             Nothing => False
+    _ => False
+
+depthTests : List Result
+depthTests =
+  [ check "eleven dungeons" 11 (length (nub (mapMaybe siteOf dun.places)))
+  , check "each town has a dungeon below it" [True, True, True, True, True]
+      (map belowTown
+           [(townMap, townRows), (mareMap, mareRows), (sahalMap, sahalRows), (nordMap, nordRows), (karstMap, karstRows)])
+  , check "the wide world has four new entrances, each to the first floor of its dungeon"
+      [Just (Depth Shrine 0), Just (Depth FrostKeep 0), Just (Depth Castle 0), Just (Depth Volcano 0)]
+      (map (\c => case cellsOf c world of
+                    [p] => map (placeOf dun . fst) (leadsTo (worldMap, p))
+                    _ => Nothing) (unpack "3456"))
+  , check "the entrances land on the up stair" True
+      (all (\((f, _), (g, q)) => not (isJust (siteOf (placeOf dun g))) || isJust (siteOf (placeOf dun f))
+                                 || featureAt (floorAt g) q == UpStairs) dun.links)
+  , check "the mummy and the death knight are undead" (True, True, False) (undead Mummy, undead DeathKnight, undead Golem)
+  , check "the new monsters have 16 by 16 pictures" True
+      (all (\k => length (sprite k) == 16 && all ((== 16) . length) (sprite k)) [Lizardman, Yeti, Mummy, Golem, DeathKnight, FireGiant])
+  , check "Mare's shop sells coral mail" [Gear CoralMail]
+      (step (Buy 7) ({ gold := 900 } (doorIn mareMap mareRows 's'))).inventory
+  , check "only a fighter wields the rune blade" [Fighter] (filter (\c => canUse c RuneBlade) [Fighter, Thief, Priest, Mage])
+  , check "the rune blade lies in the deepest room of the old castle" [Just (Depth Castle 2)]
+      (map (\(f, _, _) => Just (placeOf dun f)) (filter (\(_, _, c) => case c.loot of
+                                                                        Found (Gear RuneBlade) => True
+                                                                        _ => False) dun.chests))
   ]
 
 storyTests : List Result
@@ -1401,7 +1445,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")
