@@ -52,6 +52,21 @@ record Group where
   ||| The monsters asleep, by index.
   asleep : List Nat
 
+||| What the party's spells do until the battle ends; none of them stack.
+public export
+record Boons where
+  constructor MkBoons
+  ||| The groups whose AC the weakening lowered by 3.
+  hexed : List Nat
+  ||| The haste: every member acts 3 earlier.
+  hasted : Bool
+  ||| The blessing: every member hits 2 more often.
+  blessed : Bool
+
+export
+noBoons : Boons
+noBoons = MkBoons [] False False
+
 public export
 record Battle where
   constructor MkBattle
@@ -61,6 +76,7 @@ record Battle where
   round : Nat
   ||| AC bonuses that last until the battle ends, by member.
   wards : List (Nat, Int)
+  boons : Boons
 
 public export
 data Outcome = Ongoing | Won | Lost | Fled
@@ -120,13 +136,13 @@ standingKinds gs = mapMaybe (\j => map (.kind) (getAt j gs)) (livingGroups gs)
 
 export
 startBattle : List MonsterKind -> Rng -> (Battle, Rng)
-startBattle [] g = (MkBattle [] [] 1 [], g)
+startBattle [] g = (MkBattle [] [] 1 [] noBoons, g)
 startBattle (k :: ks) g =
   let st = stats k
       (extra, g1) = uniform (S (st.maxCount `minus` st.minCount)) g
       (first, g2) = rollGroup k (st.minCount + extra) g1
       (rest, g3) = rollGroups ks g2
-  in (MkBattle (first :: rest) [] 1 [], g3)
+  in (MkBattle (first :: rest) [] 1 [] noBoons, g3)
   where
     rollAll : Nat -> Dice -> Rng -> (List Int, Rng)
     rollAll Z _ g = ([], g)
@@ -214,6 +230,7 @@ record RoundState where
   bag : List Item
   ||| A smoke ball was thrown: nobody acts any more this round.
   fled : Bool
+  boons : Boons
 
 say : Note -> RoundState -> RoundState
 say n = { log $= (++ [n]) }
@@ -267,7 +284,9 @@ melee j c st =
       let k = kindOf (fst f) st'
           (d20, g1) = roll (MkDice 1 20 0) st'.gen
           holy = if c.wielded == Just HolyMace && undead k then 4 else 0
-      in if d20 + attackBonus c + (if isAsleep f st'.pack then 4 else 0) >= (stats k).ac
+          ac = (stats k).ac - (if elem (fst f) st'.boons.hexed then 3 else 0)
+          blessing = if st'.boons.blessed then 2 else 0
+      in if d20 + attackBonus c + blessing + (if isAsleep f st'.pack then 4 else 0) >= ac
             then let (dmg, g2) = roll (damageDice c) g1
                      dmg' = max 1 (dmg + holy)
                  in woundFoe f dmg' (say (Hit c.name k dmg') ({ gen := g2 } st'))
@@ -320,6 +339,13 @@ castSpell i c s t st =
        FlameLance => strikeOne
        Inferno => strikeOne
        Sleep => lull st0
+       Weaken => case pickFoe t st0 of
+                   (Nothing, st1) => st1
+                   (Just (j, _), st1) => say (Weakened (kindOf j st1))
+                                           ({ boons.hexed $= \hs => j :: filter (/= j) hs } st1)
+       Haste => say PartyHasted ({ boons.hasted := True } st0)
+       Bless => say PartyBlessed ({ boons.blessed := True } st0)
+       Sanctuary => st0 -- never ordered: not a battle spell
        Thunder => foldl blast st0 (standing st0.pack)
        Meteor => foldl blast st0 (standing st0.pack)
        Return => st0 -- never ordered: not a battle spell
@@ -523,15 +549,15 @@ act st (Foe j k) =
      else st
 
 ||| Initiative: (roll, tie-break, actor); members break ties first.
-initiative : List (Nat, Order) -> List Group -> List Character -> Rng -> (List Actor, Rng)
-initiative members groups party g =
+initiative : Bool -> List (Nat, Order) -> List Group -> List Character -> Rng -> (List Actor, Rng)
+initiative hasted members groups party g =
   let (ms, g1) = rollAll (\(i, o) => (memberLevel i, i, Member i o)) members g
       (fs, g2) = rollAll (\(j, k) => (speedOf j, 100 + 100 * j + k, Foe j k)) (standing groups) g1
       sorted = sortBy (\(a, ta, _), (b, tb, _) => compare (b, ta) (a, tb)) (ms ++ fs)
   in (map (\(_, _, actor) => actor) sorted, g2)
   where
     memberLevel : Nat -> Int
-    memberLevel i = maybe 0 (\c => cast c.level + modifier c.abilities.agi) (memberAt i party)
+    memberLevel i = maybe 0 (\c => cast c.level + modifier c.abilities.agi + (if hasted then 3 else 0)) (memberAt i party)
 
     speedOf : Nat -> Int
     speedOf j = maybe 0 (\gr => (stats gr.kind).speed) (getAt j groups)
@@ -573,13 +599,13 @@ wakeUp (gr :: rest) g =
 runRound : List Item -> List (Nat, Order) -> List Character -> Battle -> Rng -> List Note
         -> (List Character, Battle, Rng, List Note, Outcome, List Item)
 runRound bag members party b g pre =
-  let (actors, g1) = initiative members b.groups party g
+  let (actors, g1) = initiative b.boons.hasted members b.groups party g
       parrying = parryingOf members
-      st : RoundState = regrow (foldl act (MkRound party b.groups g1 pre parrying b.wards bag False) actors)
+      st : RoundState = regrow (foldl act (MkRound party b.groups g1 pre parrying b.wards bag False b.boons) actors)
       outcome = if st.fled then Fled else outcomeOf st.crew st.pack
       notes = if outcome == Lost then st.log ++ [Wiped] else st.log
       (groups', g2) = wakeUp st.pack st.gen
-  in (map poisonTick st.crew, { groups := groups', orders := [], round $= S, wards := st.shields } b, g2, notes, outcome, st.bag)
+  in (map poisonTick st.crew, { groups := groups', orders := [], round $= S, wards := st.shields, boons := st.boons } b, g2, notes, outcome, st.bag)
 
 ||| Resolve a round once every living member has an order, with the
 ||| party's items; the items left come back last.

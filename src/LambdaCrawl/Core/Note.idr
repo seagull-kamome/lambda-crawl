@@ -106,6 +106,11 @@ data Note
   | ItemGone String Item             -- the last one was used before this member's turn
   | SpRestored String Nat
   | NoneLeft Item                    -- none in the inventory
+  | Weakened MonsterKind             -- the group's guard is broken
+  | PartyHasted
+  | PartyBlessed
+  | Sanctified                       -- the sanctuary keeps monsters away
+  | SanctuaryFaded
   | NoNeed
   | Revived String
   | CannotAfford String Nat
@@ -210,6 +215,11 @@ Show Note where
   show (ItemGone a i) = "ItemGone " ++ a ++ " " ++ show i
   show (SpRestored a n) = "SpRestored " ++ a ++ " " ++ show n
   show (NoneLeft i) = "NoneLeft " ++ show i
+  show (Weakened k) = "Weakened " ++ show k
+  show PartyHasted = "PartyHasted"
+  show PartyBlessed = "PartyBlessed"
+  show Sanctified = "Sanctified"
+  show SanctuaryFaded = "SanctuaryFaded"
   show NoNeed = "NoNeed"
   show (Revived a) = "Revived " ++ a
   show (CannotAfford a n) = "CannotAfford " ++ a ++ " " ++ show n

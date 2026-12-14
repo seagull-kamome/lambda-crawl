@@ -201,6 +201,7 @@ saveText g = unlines $
   , "done " ++ unwords (map (\(q, d) => show q ++ ":" ++ show d) g.questsDone)
   , "picked " ++ unwords (map (\(c, d) => cellCode c ++ ":" ++ show d) g.picked)
   , "home " ++ show g.home
+  , "sanctuary " ++ show g.sanctuary
   ] ++ map (("member " ++) . memberCode) g.party
   ++ map (("reserve " ++) . memberCode) g.roster
   ++ concatMap levelLines (numbered g.floors)
@@ -240,7 +241,7 @@ loadText : Dungeon -> String -> Maybe Game
 loadText d text = do
   (h :: rest) <- Just (lines text)
     | [] => Nothing
-  -- Version 9 keeps no shields or helms;
+  -- Version 9 keeps no shields or helms and no sanctuary;
   -- version 8 keeps no home town;
   -- version 7 keeps no days for quests done and no herbs picked;
   -- version 6 has no quests; version 5 also has no races or abilities; version 4 also counts no days;
@@ -270,6 +271,7 @@ loadText d text = do
   done <- maybe (Just []) (traverse parseDone . words) (field "done")
   picked0 <- maybe (Just []) (traverse parsePicked . words) (field "picked")
   home <- maybe (Just Linden) parseBurg (field "home")
+  sanctuary <- maybe (Just 0) parseNat (field "sanctuary")
   party <- traverse parseMember ps.members
   roster <- traverse parseMember ps.reserves
   if null party then Nothing else Just ()
@@ -295,7 +297,7 @@ loadText d text = do
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
-  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked home 0)
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked home sanctuary 0)
   where
     ||| The world never changes in play, so it always comes from the
     ||| definition: its walls must match its terrain.

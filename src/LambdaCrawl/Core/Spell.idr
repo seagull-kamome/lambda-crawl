@@ -10,6 +10,7 @@ public export
 data Spell = FireBolt | IronSkin | Sleep | Thunder | Return | Blizzard
            | Heal | Prayer | Cure | GreatHeal | Raise | HolyLight
            | DeepHeal | HealCircle | FullHeal | FullCircle | FlameLance | Inferno | Meteor
+           | Weaken | Haste | Bless | Sanctuary
 
 public export
 Eq Spell where
@@ -32,6 +33,10 @@ Eq Spell where
   FlameLance == FlameLance = True
   Inferno == Inferno = True
   Meteor == Meteor = True
+  Weaken == Weaken = True
+  Haste == Haste = True
+  Bless == Bless = True
+  Sanctuary == Sanctuary = True
   _ == _ = False
 
 public export
@@ -55,6 +60,10 @@ Show Spell where
   show FlameLance = "FlameLance"
   show Inferno = "Inferno"
   show Meteor = "Meteor"
+  show Weaken = "Weaken"
+  show Haste = "Haste"
+  show Bless = "Bless"
+  show Sanctuary = "Sanctuary"
 
 ||| Whom a spell is aimed at.  `OneFoe` is aimed at a group (the fire
 ||| bolt strikes one monster of it, the sleep mist the whole group);
@@ -91,6 +100,10 @@ aim FullCircle = AllAllies
 aim FlameLance = OneFoe
 aim Inferno = OneFoe
 aim Meteor = AllFoes
+aim Weaken = OneFoe
+aim Haste = AllAllies
+aim Bless = AllAllies
+aim Sanctuary = AllAllies
 
 export
 spellClass : Spell -> Class
@@ -103,6 +116,8 @@ spellClass Blizzard = Mage
 spellClass FlameLance = Mage
 spellClass Inferno = Mage
 spellClass Meteor = Mage
+spellClass Weaken = Mage
+spellClass Haste = Mage
 spellClass _ = Priest
 
 export
@@ -114,6 +129,10 @@ spellLevel Thunder = 4
 spellLevel FlameLance = 3
 spellLevel Inferno = 6
 spellLevel Meteor = 9
+spellLevel Weaken = 3
+spellLevel Haste = 4
+spellLevel Bless = 3
+spellLevel Sanctuary = 4
 spellLevel Return = 4
 spellLevel Heal = 1
 spellLevel Prayer = 2
@@ -133,6 +152,10 @@ spellCost Thunder = 3
 spellCost FlameLance = 2
 spellCost Inferno = 4
 spellCost Meteor = 9
+spellCost Weaken = 2
+spellCost Haste = 2
+spellCost Bless = 2
+spellCost Sanctuary = 2
 spellCost Return = 3
 spellCost GreatHeal = 6
 spellCost DeepHeal = 2
@@ -156,6 +179,7 @@ outsideBattle FullCircle = True
 outsideBattle Cure = True
 outsideBattle Return = True
 outsideBattle Raise = True
+outsideBattle Sanctuary = True
 outsideBattle _ = False
 
 ||| Whether the spell can be cast in battle.
@@ -163,12 +187,13 @@ export
 battleSpell : Spell -> Bool
 battleSpell Return = False
 battleSpell Raise = False
+battleSpell Sanctuary = False
 battleSpell _ = True
 
 export
 allSpells : List Spell
-allSpells = [ FireBolt, IronSkin, Sleep, FlameLance, Thunder, Return, Inferno, Blizzard, Meteor
-            , Heal, Prayer, Cure, DeepHeal, HealCircle, Raise, HolyLight, FullHeal, GreatHeal, FullCircle ]
+allSpells = [ FireBolt, IronSkin, Sleep, FlameLance, Weaken, Thunder, Haste, Return, Inferno, Blizzard, Meteor
+            , Heal, Prayer, Cure, DeepHeal, Bless, HealCircle, Sanctuary, Raise, HolyLight, FullHeal, GreatHeal, FullCircle ]
 
 ||| The spells a member of this class and level knows, in menu order.
 export

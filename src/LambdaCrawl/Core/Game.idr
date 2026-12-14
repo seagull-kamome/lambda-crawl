@@ -128,6 +128,8 @@ record Game where
   ||| The town of the last night at an inn, where Return and a new start
   ||| bring the party.
   home : Burg
+  ||| The steps the sanctuary still keeps monsters away for.
+  sanctuary : Nat
   ||| How many notes have been added since the game was made or loaded;
   ||| the app uses it to show a round's notes one at a time.
   told : Nat
@@ -157,7 +159,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -285,7 +287,7 @@ springTrap g =
 maybeEncounter : Game -> Game
 maybeEncounter g =
   if g.encounterRate == 0 || atTown g then g else
-  let (meet, g1) = chance 1 g.encounterRate g.rng
+  let (meet, g1) = chance 1 (if g.sanctuary > 0 then 2 * g.encounterRate else g.encounterRate) g.rng
   in if not meet then { rng := g1 } g else
      let table = monstersAt g.dungeon g.floor g.pos
          (k1, g2) = pick table g1
@@ -363,8 +365,9 @@ move d g =
      case passEdge d g of
        Nothing => addNotes [shut (edgeAt lv g.pos d)] g
        Just (g', ns) =>
-         arrive (addNotes ns ({ pos := target, steps $= S, visited $= add (g.floor, target)
-                              , party $= map poisonTick } g'))
+         arrive (addNotes (ns ++ (if g'.sanctuary == 1 then [SanctuaryFaded] else []))
+                    ({ pos := target, steps $= S, visited $= add (g.floor, target)
+                     , party $= map poisonTick, sanctuary $= (`minus` 1) } g'))
 
 ||| Share out the experience among the survivors and take the gold.
 reward : Battle -> Game -> Game
@@ -815,6 +818,7 @@ castOutside i s t g =
                   dice = join (healDice s c.level)
               in case s of
                    Return => returnHome g0
+                   Sanctuary => addNotes [Sanctified] ({ sanctuary := 100 } g0)
                    Raise => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
                               Just (j, m) => if alive m then addNotes [Fizzled c.name] g0
                                              else addNotes [Raised m.name] ({ party $= updateAt j revive } g0)
