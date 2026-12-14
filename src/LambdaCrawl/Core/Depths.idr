@@ -1,6 +1,6 @@
 ||| The dungeons of M15: one under each town and four out in the wide
 ||| world.  Written as edge grids (see `Core.Level`); a cell closed on
-||| all four sides is solid rock.  Made from build/scratch/depths.py.
+||| all four sides is solid rock.  Made by tools/depths.py --idr.
 module LambdaCrawl.Core.Depths
 
 %default total
