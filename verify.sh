@@ -53,8 +53,8 @@ echo "== tests =="
 ./build/exec/lambda-crawl-tests
 
 echo "== PTY smoke =="
-# rc2 programs need a UTF-8 locale.  A new game starts inside the town
-# gate (5,5), facing north up a street three cells long; there are no
+# rc2 programs need a UTF-8 locale.  A new game starts inside Linden's
+# gate (10,14), facing north up a street six cells long; there are no
 # encounters in the town.  Enter at the gate leads out to the world.
 # smoke LOG SEED KEYS... : run the game, typing each KEYS argument after a
 # short pause, then quit with Ctrl-C.
@@ -77,9 +77,9 @@ expect() {
 
 # Walk north into the wall (a bump), turn, strafe.
 log=build/smoke.typescript
-SMOKE_ARGS="--lang ja" smoke "$log" 1 wwww dqe
+SMOKE_ARGS="--lang ja" smoke "$log" 1 wwwwwww dqe
 expect "$log" '▀' "first-person view drawn"
-expect "$log" '町' "status shows the place"
+expect "$log" 'リンデン' "status shows the place"
 expect "$log" '壁にぶつかった' "bump message after walking into a wall"
 # termui writes only the cells that changed, so after the turn just '東'
 # replaces '北' in the status line.
@@ -94,30 +94,30 @@ expect "$blog" '体現れた' "encounter on the first step"
 expect "$blog" 'の行動は' "asks for orders"
 expect "$blog" '勝利' "the battle is won"
 expect "$blog" '迷宮を後にした' "clean exit after a battle"
-# Walk to the shop's door (8,1), go in with Enter, close it with Esc
+# Walk to the shop's door (16,1), go in with Enter, close it with Esc
 # (which must not quit), then walk into the wall.
 slog=build/smoke-shop.typescript
 # The empty argument is an extra pause, so the walk is not read as the
 # rest of an escape sequence.
-SMOKE_ARGS="--lang ja" smoke "$slog" 1 www d www a w $'\r' $'\033' '' w
+SMOKE_ARGS="--lang ja" smoke "$slog" 1 wwww d wwwwwwwww a wwwwwwww a www d w $'\r' $'\033' '' w
 expect "$slog" '商店の入口' "the shop's door is announced"
 expect "$slog" '町の店' "the shop opens in the town"
 expect "$slog" '壁にぶつかった' "Esc closed the shop without quitting"
 # English is the default.
 elog=build/smoke-en.typescript
-smoke "$elog" 1 wwww
+smoke "$elog" 1 wwwwwww
 # Only changed cells are written, so the words arrive one by one.
 expect "$elog" 'bump' "English by default"
 expect "$elog" 'You leave the labyrinth' "English farewell"
 # Switch to Japanese in the options; the next run reads it from the config.
 olog=build/smoke-options.typescript
 smoke "$olog" 1 o 1
-expect "$olog" '町' "the options switch the language"
+expect "$olog" 'リンデン' "the options switch the language"
 if grep -q '^lang = ja$' build/xdg/config/lambda-crawl/config 2>/dev/null; then
   echo "ok: the language is written to the config"
 else echo "FAIL: the language is written to the config" >&2; fail=1; fi
 KEEP_XDG=1 smoke "$olog" 1 w
-expect "$olog" '町' "the config is read at start"
+expect "$olog" 'リンデン' "the config is read at start"
 # Without TrueColor, every colour comes from the 256-colour palette.
 clog=build/smoke-256.typescript
 SMOKE_COLORTERM= smoke "$clog" 1 w
@@ -130,21 +130,21 @@ glog=build/smoke-lang-once.typescript
 SMOKE_ARGS="--lang ja" smoke "$glog" 1 o 2
 if grep -q '^lang = en$' build/xdg/config/lambda-crawl/config 2>/dev/null; then echo "ok: --lang is not written to the config"
 else echo "FAIL: --lang is not written to the config" >&2; fail=1; fi
-# Walk to the tavern's door (8,5) and make an elf mage named リナ: the
+# Walk to the tavern's door (14,5) and make an elf mage named リナ: the
 # bonus points (6 to 20) go to intelligence up to 18, the rest to luck.
 tlog=build/smoke-tavern.typescript
-SMOKE_ARGS="--lang ja" smoke "$tlog" 1 w d www d w $'\r' 1 2 2 2 2 2 2 2 2 2 6 6 6 6 6 6 6 6 6 6 6 6 9 4 リナ $'\r'
+SMOKE_ARGS="--lang ja" smoke "$tlog" 1 wwww d www a wwwww d w $'\r' 1 2 2 2 2 2 2 2 2 2 6 6 6 6 6 6 6 6 6 6 6 6 9 4 リナ $'\r'
 expect "$tlog" 'リナが酒場で仲間になった' "a character is made at the tavern"
 # A step is saved; the next run without a seed resumes there.  A broken
 # save is reported and a new game begins.
 rlog=build/smoke-resume.typescript
 SMOKE_ARGS="--lang ja" smoke "$rlog" 1 w
 KEEP_XDG=1 SMOKE_ARGS="--lang ja" smoke "$rlog" -
-expect "$rlog" '5,4' "the next run resumes from the save"
+expect "$rlog" '10,13' "the next run resumes from the save"
 echo broken > build/xdg/data/lambda-crawl/save
 KEEP_XDG=1 SMOKE_ARGS="--lang ja" smoke "$rlog" -
 expect "$rlog" 'セーブを読めなかった' "a broken save is reported"
 if [ "$(cat build/xdg/data/lambda-crawl/save.bak 2>/dev/null)" = broken ]; then echo "ok: the broken save is kept as save.bak"
 else echo "FAIL: the broken save is kept as save.bak" >&2; fail=1; fi
-expect "$rlog" '5,5' "and a new game begins"
+expect "$rlog" '10,14' "and a new game begins"
 exit "$fail"

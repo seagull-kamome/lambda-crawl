@@ -232,11 +232,11 @@ loadText d text = do
   let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
-  floor <- field "floor" >>= parseNat
+  floor0 <- field "floor" >>= parseNat
   [x, y] <- map words (field "pos")
     | _ => Nothing
-  pos <- [| MkPos (parseInt x) (parseInt y) |]
-  facing <- field "facing" >>= parseDir
+  pos0 <- [| MkPos (parseInt x) (parseInt y) |]
+  facing0 <- field "facing" >>= parseDir
   steps <- field "steps" >>= parseNat
   gold <- field "gold" >>= parseNat
   rate <- field "rate" >>= parseNat
@@ -244,17 +244,33 @@ loadText d text = do
     | _ => Nothing
   rng <- [| MkRng (parseBits64 a) (parseBits64 b) |]
   mode <- field "mode" >>= parseMode
-  visited <- field "visited" >>= traverse parseCell . words
-  known <- field "known" >>= traverse parseCell . words
+  visited0 <- field "visited" >>= traverse parseCell . words
+  known0 <- field "known" >>= traverse parseCell . words
   items <- field "items" >>= traverse parseItem . words
   day <- maybe (Just 1) parseNat (field "day")
   quests <- maybe (Just []) (traverse parseTaken . words) (field "quests")
   done <- maybe (Just []) (traverse parseDone . words) (field "done")
-  picked <- maybe (Just []) (traverse parsePicked . words) (field "picked")
+  picked0 <- maybe (Just []) (traverse parsePicked . words) (field "picked")
   home <- maybe (Just Linden) parseBurg (field "home")
   party <- traverse parseMember ps.members
   roster <- traverse parseMember ps.reserves
   if null party then Nothing else Just ()
+  -- Before version 9 the world was the region at (18, 12) of today's:
+  -- cells outside move there, and a party in the town starts at its gate.
+  let wide = h == header
+      moved : (Nat, Pos) -> Maybe (Nat, Pos)
+      moved (f, p) =
+        if wide then Just (f, p) else
+        case placeOf d f of
+          Overworld => Just (f, MkPos (p.x + 18) (p.y + 12))
+          Town _ => Nothing
+          _ => Just (f, p)
+  let (floor, pos, facing) = the (Nat, Pos, Dir) $ case moved (floor0, pos0) of
+                               Just (f, p) => (f, p, facing0)
+                               Nothing => let (f, p) = gateOf d Linden in (f, p, North)
+  let visited = mapMaybe moved visited0
+      known = mapMaybe moved known0
+      picked = mapMaybe (\(c, n) => map (\c' => (c', n)) (moved c)) picked0
   -- A save made before a map was added lacks it; such a map starts as
   -- it is defined.
   if length ps.maps > length d.floors then Nothing else Just ()

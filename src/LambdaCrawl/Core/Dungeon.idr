@@ -137,6 +137,7 @@ Show Facility where
 ||| The people of the town, who talk when spoken to.
 public export
 data Person = Elder | Guard | Traveler | Scholar
+  | Fisher | Sailor | Nomad | Seer | Hunter | Smith | Miner | Hermit
 
 public export
 Eq Person where
@@ -144,6 +145,14 @@ Eq Person where
   Guard == Guard = True
   Traveler == Traveler = True
   Scholar == Scholar = True
+  Fisher == Fisher = True
+  Sailor == Sailor = True
+  Nomad == Nomad = True
+  Seer == Seer = True
+  Hunter == Hunter = True
+  Smith == Smith = True
+  Miner == Miner = True
+  Hermit == Hermit = True
   _ == _ = False
 
 public export
@@ -152,6 +161,14 @@ Show Person where
   show Guard = "Guard"
   show Traveler = "Traveler"
   show Scholar = "Scholar"
+  show Fisher = "Fisher"
+  show Sailor = "Sailor"
+  show Nomad = "Nomad"
+  show Seer = "Seer"
+  show Hunter = "Hunter"
+  show Smith = "Smith"
+  show Miner = "Miner"
+  show Hermit = "Hermit"
 
 ||| Maps are numbered by their position in `floors`; `places` and
 ||| `monsters` go with them.

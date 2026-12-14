@@ -157,9 +157,10 @@ viewTests =
           (map (\(x, y, c, _) => (x, y, c)) (filter (\(_, y, _, _) => y == 4) (automap townGate)))
   , check "the town gate is marked on the world map" [(13, 5, 'H'), (14, 5, 'H')]
           (map (\(x, y, c, _) => (x, y, c)) (filter (\(_, _, c, _) => c == 'H') (automap townGate)))
-  , check "the doors of the town are marked" ['I', 'S', 'T', 'P']
-          (map (\(_, _, c, _) => c) (filter (\(x, _, c, _) => elem c (unpack "ISTP") && mod x 2 == 1)
-            (automap ({ visited := map (\p => (townMap, p)) (concatMap (\c => cellsOf c townRows) (unpack "istp")) } town))))
+  , check "the doors of the town are marked" [True, True, True, True]
+          (map (\(c, k) => let p = maybe (MkPos 0 0) id (head' (cellsOf c townRows))
+                           in any (\(_, _, l, _) => l == k) (automap ({ pos := p, visited := [(townMap, p)] } town)))
+               [('i', 'I'), ('s', 'S'), ('t', 'T'), ('p', 'P')])
   ]
 
 ||| Cells reachable from `p` through edges that are not walls.
@@ -415,8 +416,8 @@ sameSet xs ys = all (\x => elem x ys) xs && all (\y => elem y xs) ys && length x
 dungeonTests : List Result
 dungeonTests =
   [ check "the dungeon parses" True (isRight dungeon)
-  , check "nine maps: the labyrinth, the world, the temple, the town, the deep floors" 9 (length dun.floors)
-  , check "every map has its place and its monsters" (9, 9) (length dun.places, length dun.monsters)
+  , check "thirteen maps: the labyrinth, the world, the temple, five towns, the deep floors" 13 (length dun.floors)
+  , check "every map has its place and its monsters" (13, 13) (length dun.places, length dun.monsters)
   , check "every floor is fully reachable" [True, True, True, True, True]
       (map (\f => let lv = floorAt f
                       from = maybe (MkPos 0 0) id (head' (findAll UpStairs lv))
@@ -459,13 +460,13 @@ linkTests =
       (map (\f => length (filter (\((g, _), (h, _)) => g == worldMap && h == f) dun.links)) [labyrinthB1, templeB1])
   , check "every chest can be reached from the town" True
       (all (\(f, p, _) => elem (f, p) everywhere) dun.chests)
-  , check "every map can be reached from the town" [0, 1, 2, 3, 4, 5, 6, 7, 8]
+  , check "every map can be reached from the town" [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
       (sort (nub (map fst everywhere)))
   , check "the town is paved and has no monsters" (townMap, Cobble, Town Linden, [])
       (fst dun.town, groundAt (floorAt townMap) (snd dun.town), placeOf dun townMap, monstersOn dun townMap)
   , check "a new game starts in the town" dun.town (let g = newGame dun names 1 in (g.floor, g.pos))
   , check "stepping up to a door says so" [AtDoor Shop]
-      (take 1 (step Forward ({ pos := MkPos 8 2, facing := North } town)).notes)
+      (take 1 (step Forward ({ pos := MkPos 16 2, facing := North } town)).notes)
   , check "the door is named" "商店の入口だ。Enter で入る。" ((catalog Japanese).noteText (AtDoor Shop))
   , check "the town has its four doors" [Just Inn, Just Shop, Just Chapel, Just Tavern]
       (map (\c => map (facilityAt dun townMap) (head' (cellsOf c townRows)) >>= id) (unpack "istp"))
@@ -988,7 +989,7 @@ deepTests =
       , canUse Thief Mithril, canUse Mage Mithril ]
   , check "the deep gear and the fang are saved" (Just [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang])
       (map (.inventory) (loadText dun (saveText ({ inventory := [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang] } start))))
-  , check "a save from before the deep floors gets them fresh" (Just (9, True))
+  , check "a save from before the deep floors gets them fresh" (Just (13, True))
       (map (\g => (length g.floors, map (.grid) (getAt labyrinthB5 g.floors) == Just (floorAt labyrinthB5).grid))
            (loadText dun (unlines (takeWhile (/= "map 7") (lines (saveText start))))))
   , check "an older save's B3 gets the new stair down" DownStairs
@@ -1087,6 +1088,54 @@ huntOf k n q m s =
   orders [Fight 0, Fight 0, Fight 0, Parry, Parry, Parry]
     ({ rng := fromSeed s, quests := [(q, m)], mode := Fighting (MkBattle [MkGroup k (replicate n 1) []] [] 1 []) } start)
 
+||| At a door of another town.
+doorIn : Nat -> List String -> Char -> Game
+doorIn m rows c =
+  let p = maybe (MkPos 0 0) id (head' (cellsOf c rows))
+  in { floor := m, pos := p, visited := [(m, p)] } start
+
+||| An old save: this save's text as version 8, with these lines put in.
+asVersion8 : List (String, String) -> Game -> String
+asVersion8 put g =
+  unlines ("lambda-crawl save 8" :: mapMaybe line (drop 1 (lines (saveText g))))
+  where
+    line : String -> Maybe String
+    line l = case words l of
+      ("home" :: _) => Nothing
+      (k :: _) => Just (maybe l (\v => k ++ " " ++ v) (lookup k put))
+      [] => Just l
+
+worldTownTests : List Result
+worldTownTests =
+  [ check "the world is 74 by 50" (Just (74, 50)) (map (\l => (l.width, l.height)) (getAt worldMap dun.floors))
+  , check "five towns, each with four doors and a gate on the world" [4, 4, 4, 4, 4]
+      (map (\b => length (filter (\((f, _), _) => Just f == map fst (lookup b dun.towns)) dun.facilities)) allBurgs)
+  , check "every town's gate leads out to the world" [True, True, True, True, True]
+      (map (\b => maybe False (\c => any (\(from, (to, _)) => from == c && to == worldMap) dun.links) (lookup b dun.towns)) allBurgs)
+  , check "each town is its own place" (map Just allBurgs) [townOf dun townMap, townOf dun mareMap, townOf dun sahalMap, townOf dun nordMap, townOf dun karstMap]
+  , check "Mare's shop sells the cloak" (Just [Gear Cloak])
+      (let g = step (Buy 7) ({ gold := 500 } (doorIn mareMap mareRows 's')) in Just (drop 0 g.inventory))
+  , check "Linden's shop has nothing past its seven" [] (step (Buy 7) ({ gold := 500 } (atDoorOf 's'))).inventory
+  , check "a night at an inn makes that town home" (Mare, Linden)
+      ((step Lodge ({ gold := 100 } (doorIn mareMap mareRows 'i'))).home, (step Lodge ({ gold := 100 } inn)).home)
+  , check "Return takes the party to the gate of home" (Just (mareMap, maybe (MkPos 0 0) snd (lookup Mare dun.towns)))
+      (let g = step (CastOutside 5 Return Nothing) ({ home := Mare } (trained 5 4 4 (onFloor 2 (MkPos 9 9) North)))
+       in Just (g.floor, g.pos))
+  , check "a new start after a defeat begins at home" (karstMap, Karst)
+      (let g = step Restart ({ mode := Defeated, home := Karst } start) in (g.floor, g.home))
+  , check "the far regions have stronger monsters" ([Slime, GiantRat, Bat, Kobold], [Ogre, Wraith, Troll, Salamander])
+      (monstersAt dun worldMap (MkPos 22 20), monstersAt dun worldMap (MkPos 64 42))
+  , check "the home town is saved" (Just Nord) (map (.home) (loadText dun (saveText ({ home := Nord } start))))
+  , check "an old save outside moves to the region of the old world"
+      (Just (worldMap, MkPos 22 20, [(worldMap, MkPos 22 20)], [((worldMap, MkPos 20 16), 5)], Linden))
+      (map (\g => (g.floor, g.pos, g.visited, g.picked, g.home))
+           (loadText dun (asVersion8 [("floor", "3"), ("pos", "4 8"), ("visited", "3,4,8 6,5,4"), ("picked", "3,2,4:5")] start)))
+  , check "an old save in the town starts at Linden's gate"
+      (Just (townMap, snd dun.town, North, the (List (Nat, Pos)) []))
+      (map (\g => (g.floor, g.pos, g.facing, g.visited))
+           (loadText dun (asVersion8 [("floor", "6"), ("pos", "5 4"), ("facing", "E"), ("visited", "6,5,4")] start)))
+  ]
+
 storyTests : List Result
 storyTests =
   [ check "a new game opens with the story" [Story 2, Story 1, Story 0] (take 3 (newGame dun names 1).notes)
@@ -1095,9 +1144,9 @@ storyTests =
       (all (\((f, p), _) => elem (f, p) everywhere) dun.people)
   , check "the words are on plain cells the party can reach" True
       (all (\((f, p), _) => elem (f, p) everywhere && featureAt (floorAt f) p == Plain) dun.writings)
-  , check "someone is pointed out on arriving" [AtPerson Elder] (take 1 (step Forward (inTown 1 2 South)).notes)
+  , check "someone is pointed out on arriving" [AtPerson Elder] (take 1 (step Forward (inTown 3 6 West)).notes)
   , check "and talks of the orb until it is found" ([Talk Elder 0], [Talk Elder 1])
-      (take 1 (step Interact (inTown 1 3 North)).notes, take 1 (step Interact ({ inventory := [Orb] } (inTown 1 3 North))).notes)
+      (take 1 (step Interact (inTown 2 6 North)).notes, take 1 (step Interact ({ inventory := [Orb] } (inTown 2 6 North))).notes)
   , check "words on the wall are pointed out and read" ([WritingHere], [Inscription 0])
       (take 1 (step Forward (onFloor 0 (MkPos 1 8) East)).notes, take 1 (step Interact (onFloor 0 (MkPos 2 8) East)).notes)
   , check "a quest is taken at the tavern" ([(RatHunt, 0)], [QuestTaken RatHunt])
@@ -1144,17 +1193,17 @@ storyTests =
       (step ReportQuests ({ quests := [(RatHunt, 10)], questsDone := [(RatHunt, 2)], day := 12 } tavern)).questsDone
   , check "the herbs grow on cells the party can reach" True (all (\c => elem c everywhere) dun.herbs)
   , check "herbs are pointed out and picked" ([HerbsHere], [PickedHerb], [Herb], [HerbsGone])
-      (let at = { floor := worldMap, pos := MkPos 2 4, facing := North, visited := [(worldMap, MkPos 2 4)] } start
+      (let at = { floor := worldMap, pos := MkPos 20 16, facing := North, visited := [(worldMap, MkPos 20 16)] } start
            g = step Interact at
        in (take 1 (step Forward (step Backward at)).notes, take 1 g.notes, g.inventory, take 1 (step Interact g).notes))
   , check "picking tells the herb quest" ([QuestProgress HerbGathering 2, PickedHerb], [PickedHerb])
-      (let at = { floor := worldMap, pos := MkPos 2 4, inventory := [Herb] } start
+      (let at = { floor := worldMap, pos := MkPos 20 16, inventory := [Herb] } start
        in (take 2 (step Interact ({ quests := [(HerbGathering, 0)] } at)).notes, take 2 (step Interact at).notes))
   , check "a repeatable quest done long ago is offered again, a one-off is not" (True, False)
       (let g = { questsDone := [(RatHunt, 1), (TrollHunt, 1)], day := 20 } tavern
        in (offered g RatHunt, offered g TrollHunt))
   , check "they grow back in 2 days" ([HerbsGone], [PickedHerb])
-      (let at = { floor := worldMap, pos := MkPos 2 4, picked := [((worldMap, MkPos 2 4), 5)] } start
+      (let at = { floor := worldMap, pos := MkPos 20 16, picked := [((worldMap, MkPos 20 16), 5)] } start
        in (take 1 (step Interact ({ day := 6 } at)).notes, take 1 (step Interact ({ day := 7 } at)).notes))
   , check "the herb quest counts herbs carried and takes 3" (Just (60, [Herb]))
       (let g0 = { quests := [(HerbGathering, 0)], gold := 0, inventory := [Herb, Herb, Herb, Herb] } tavern
@@ -1352,7 +1401,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")
