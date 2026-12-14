@@ -1123,8 +1123,10 @@ worldTownTests =
        in Just (g.floor, g.pos))
   , check "a new start after a defeat begins at home" (karstMap, Karst)
       (let g = step Restart ({ mode := Defeated, home := Karst } start) in (g.floor, g.home))
-  , check "the far regions have stronger monsters" ([Slime, GiantRat, Bat, Kobold], [Ogre, Wraith, Troll, Salamander])
-      (monstersAt dun worldMap (MkPos 22 20), monstersAt dun worldMap (MkPos 64 42))
+  , check "the far regions have stronger monsters, and beasts of their own"
+      ([Slime, GiantRat, Bat, Kobold], [Ogre, Wraith, Troll, Salamander, Golem, FireGiant], True, True)
+      (monstersAt dun worldMap (MkPos 22 20), monstersAt dun worldMap (MkPos 64 42),
+       elem Yeti (monstersAt dun worldMap (MkPos 64 4)), elem Lizardman (monstersAt dun worldMap (MkPos 5 30)))
   , check "the home town is saved" (Just Nord) (map (.home) (loadText dun (saveText ({ home := Nord } start))))
   , check "an old save outside moves to the region of the old world"
       (Just (worldMap, MkPos 22 20, [(worldMap, MkPos 22 20)], [((worldMap, MkPos 20 16), 5)], Linden))

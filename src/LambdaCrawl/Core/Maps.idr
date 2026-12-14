@@ -490,10 +490,12 @@ townDoors name m rows = do
 
 ||| The world's 18 by 12 regions, as (west, north, east, south), with
 ||| the monsters of each: the farther from Linden's region (the second
-||| column of the second row), the stronger.
+||| column of the second row), the stronger, and the far regions have
+||| beasts of their own: yetis in the snow, lizardmen in the marsh,
+||| golems and fire giants in the south-eastern mountains.
 zonesOf : List (Nat, (Int, Int, Int, Int), List MonsterKind)
 zonesOf =
-  concatMap (\by => map (\bx => (worldMap, (1 + 18 * bx, 1 + 12 * by, 18 + 18 * bx, 12 + 12 * by), tier (dist bx by))) [0 .. 3]) [0 .. 3]
+  concatMap (\by => map (\bx => (worldMap, (1 + 18 * bx, 1 + 12 * by, 18 + 18 * bx, 12 + 12 * by), tier (dist bx by) ++ local bx by (dist bx by))) [0 .. 3]) [0 .. 3]
   where
     dist : Int -> Int -> Nat
     dist bx by = cast (abs (bx - 1) + abs (by - 1))
@@ -502,6 +504,12 @@ zonesOf =
     tier 1 = [Kobold, Skeleton, Bat, Zombie]
     tier 2 = [Skeleton, Zombie, Ogre, Wraith]
     tier _ = [Ogre, Wraith, Troll, Salamander]
+    local : Int -> Int -> Nat -> List MonsterKind
+    local 3 0 _ = [Yeti, DeathKnight]
+    local bx by d =
+      (if by == 0 && d >= 2 then [Yeti] else [])
+      ++ (if bx == 0 && by >= 2 then [Lizardman] else [])
+      ++ (if bx >= 2 && by >= 2 && d >= 3 then [Golem, FireGiant] else [])
 
 ||| The one up stair of a floor.
 upStair : String -> Level -> Either String Pos
