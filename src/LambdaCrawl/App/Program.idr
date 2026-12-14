@@ -329,7 +329,8 @@ parameters (t : Catalog) (cm : ColorMode)
          qs => concatMap (\(q, _) =>
                  [ text (t.label (QuestName q) ++ "  " ++ show (questProgress g q) ++ "/" ++ show (questGoal q))
                  , styled dim ("  " ++ t.label (QuestGoalText q)) ]) qs)
-      ++ map (\(q, _) => styled dim (t.label (QuestName q) ++ t.label DoneMark)) g.questsDone )
+      ++ map (\(q, _) => styled dim (t.label (QuestName q) ++ t.label DoneMark))
+             (filter (\(q, _) => isNothing (lookup q g.quests) && not (offered g q)) g.questsDone) )
   menuLines g QuestBoard =
     ( t.label (QuestBoardTitle (length g.quests))
     , concatMap (\(n, q) =>

@@ -194,8 +194,11 @@ herbsGrown g =
 pickHerb : Game -> Game
 pickHerb g =
   if not (herbsGrown g) then addNotes [HerbsGone] g else
-  addNotes [PickedHerb]
-    ({ inventory $= (++ [Herb]), picked $= (((g.floor, g.pos), g.day) ::) . filter ((/= (g.floor, g.pos)) . fst) } g)
+  let g' = { inventory $= (++ [Herb]), picked $= (((g.floor, g.pos), g.day) ::) . filter ((/= (g.floor, g.pos)) . fst) } g
+      n = length (filter (== Herb) g'.inventory)
+      told = if isJust (lookup HerbGathering g.quests) && n <= questGoal HerbGathering
+               then [QuestProgress HerbGathering n] else []
+  in addNotes (PickedHerb :: told) g'
 
 ||| On arriving, someone to talk to or words on the wall are pointed out.
 notice : Game -> Game

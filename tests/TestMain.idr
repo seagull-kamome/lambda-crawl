@@ -1147,6 +1147,12 @@ storyTests =
       (let at = { floor := worldMap, pos := MkPos 2 4, facing := North, visited := [(worldMap, MkPos 2 4)] } start
            g = step Interact at
        in (take 1 (step Forward (step Backward at)).notes, take 1 g.notes, g.inventory, take 1 (step Interact g).notes))
+  , check "picking tells the herb quest" ([QuestProgress HerbGathering 2, PickedHerb], [PickedHerb])
+      (let at = { floor := worldMap, pos := MkPos 2 4, inventory := [Herb] } start
+       in (take 2 (step Interact ({ quests := [(HerbGathering, 0)] } at)).notes, take 2 (step Interact at).notes))
+  , check "a repeatable quest done long ago is offered again, a one-off is not" (True, False)
+      (let g = { questsDone := [(RatHunt, 1), (TrollHunt, 1)], day := 20 } tavern
+       in (offered g RatHunt, offered g TrollHunt))
   , check "they grow back in 2 days" ([HerbsGone], [PickedHerb])
       (let at = { floor := worldMap, pos := MkPos 2 4, picked := [((worldMap, MkPos 2 4), 5)] } start
        in (take 1 (step Interact ({ day := 6 } at)).notes, take 1 (step Interact ({ day := 7 } at)).notes))
