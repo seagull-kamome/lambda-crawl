@@ -106,6 +106,7 @@ data Note
   | ItemGone String Item             -- the last one was used before this member's turn
   | SpRestored String Nat
   | NoneLeft Item                    -- none in the inventory
+  | Unneeded String Item             -- kept: the one it was for has fallen or is well
   | Weakened MonsterKind             -- the group's guard is broken
   | PartyHasted
   | PartyBlessed
@@ -215,6 +216,7 @@ Show Note where
   show (ItemGone a i) = "ItemGone " ++ a ++ " " ++ show i
   show (SpRestored a n) = "SpRestored " ++ a ++ " " ++ show n
   show (NoneLeft i) = "NoneLeft " ++ show i
+  show (Unneeded a i) = "Unneeded " ++ a ++ " " ++ show i
   show (Weakened k) = "Weakened " ++ show k
   show PartyHasted = "PartyHasted"
   show PartyBlessed = "PartyBlessed"

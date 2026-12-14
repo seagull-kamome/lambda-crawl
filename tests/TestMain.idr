@@ -1252,7 +1252,20 @@ boonsOf g = map (\b => (b.boons.hexed, b.boons.hasted, b.boons.blessed)) (inBatt
 
 boonTests : List Result
 boonTests =
-  [ check "the weakening lowers a group's guard for the battle" (Just ([0], False, False))
+  [ check "a potion for the hale stays in the bag" ([Potion], True)
+      (let g = itemRound (UseItem Potion (Just 0) :: replicate 5 Parry) [Potion] ({ party $= map ({ hp := 99, maxHp := 99 }) } start)
+       in (g.inventory, elem (Unneeded "アルド" Potion) g.notes))
+  , check "an antidote for one who is not poisoned stays" [Antidote]
+      (itemRound (UseItem Antidote (Just 1) :: replicate 5 Parry) [Antidote] ({ party $= map ({ hp := 99, maxHp := 99 }) } start)).inventory
+  , check "the sanctuary halves encounters for all of its 100 steps" (99, 0, [SanctuaryFaded])
+      (let g = { sanctuary := 100 } start
+           g1 = step Forward g
+           g9 = step Forward ({ sanctuary := 1 } g)
+       in (g1.sanctuary, g9.sanctuary, take 1 g9.notes))
+  , check "a night attack comes even in the sanctuary" True
+      (all (\s => let g = step Bivouac ({ rng := fromSeed s, sanctuary := 50 } (onFloor 1 (MkPos 9 5) North))
+                  in not (elem Ambushed g.notes) || isJust (inBattle g)) seeds)
+  , check "the weakening lowers a group's guard for the battle" (Just ([0], False, False))
       (boonsOf (spellRound (replicate 5 Parry ++ [Cast Weaken Nothing]) (trained 5 3 2 start)))
   , check "the haste and the blessing last the battle" (Just ([], True, True))
       (boonsOf (spellRound [Parry, Parry, Cast Bless Nothing, Parry, Parry, Cast Haste Nothing]
@@ -1292,7 +1305,8 @@ itemTests =
       (let g = itemRound (UseItem Potion (Just 0) :: replicate 5 Parry) [Potion] ({ party $= updateAt 0 ({ hp := 1 }) } start)
        in (elem (UsedItem "アルド" Potion) g.notes, g.inventory))
   , check "the last potion is used only once" (True, [])
-      (let g = itemRound (UseItem Potion (Just 0) :: UseItem Potion (Just 0) :: replicate 4 Parry) [Potion] start
+      (let g = itemRound (UseItem Potion (Just 0) :: UseItem Potion (Just 0) :: replicate 4 Parry) [Potion]
+                 ({ party $= updateAt 0 ({ hp := 50, maxHp := 99 }) } start)
        in (any isItemGone g.notes, g.inventory))
   , check "no potion, no order" [NoneLeft Potion] (take 1 (step (Give (UseItem Potion (Just 0))) (fighting (MkBattle [MkGroup Skeleton [99] []] [] 1 [] noBoons) start)).notes)
   , check "the fire flask burns a whole group" True

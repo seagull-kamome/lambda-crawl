@@ -330,7 +330,7 @@ label HistoryTitle = "Messages"
 label HistoryGuide = "Up/Down scroll  Esc close"
 label NoHistory = "(nothing yet)"
 label HelpTitle = "Keys"
-label HelpText = "w s Up Down  forward, back\na d L R      turn\nq e          step aside\nEnter x      look, go in\nc            camp (items, spells, members, quests, sleep)\nm            messages\no            options\nin battle    f fight p parry c cast r run\n             BS take back  v details\nEsc          quit"
+label HelpText = "w s Up Down  forward, back\na d L R      turn\nq e          step aside\nEnter x      look, go in\nc            camp (items, spells, members, quests, sleep)\nm            messages\no            options\nin battle    f fight p parry c cast i items r run\n             BS take back  v details\nEsc          quit"
 
 export
 placeName : Place -> String
@@ -480,6 +480,7 @@ noteText (UsedItem a i) = a ++ " uses the " ++ itemName i ++ "."
 noteText (ItemGone a i) = "No " ++ itemName i ++ " is left for " ++ a ++ "."
 noteText (SpRestored a n) = a ++ " regains " ++ show n ++ " SP."
 noteText (NoneLeft i) = "You have no " ++ itemName i ++ "."
+noteText (Unneeded a i) = a ++ " puts the " ++ itemName i ++ " away unused."
 noteText (Weakened k) = "The " ++ monsterName k ++ "'s guard is broken."
 noteText PartyHasted = "The party moves faster."
 noteText PartyBlessed = "A blessing rests on the party."

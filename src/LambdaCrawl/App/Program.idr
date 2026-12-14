@@ -464,6 +464,11 @@ parameters (t : Catalog) (cm : ColorMode)
     , [ entry 0 True (t.languageLabel ++ ": " ++ t.langName)
       , entry 1 True (t.colorLabel ++ ": " ++ t.colorName cm) ] )
 
+  ||| The lines a menu box has for entries, below the title and above
+  ||| the guide.
+  menuRows : Nat
+  menuRows = cast (viewH `div` 2 - 4)
+
   menuBox : Game -> Menu -> Node Msg
   menuBox g menu =
     let (title, entries) = menuLines g menu
@@ -472,7 +477,11 @@ parameters (t : Catalog) (cm : ColorMode)
                   Detail _ => if camping g then t.menuGuide else t.label DetailGuide
                   History _ => t.label HistoryGuide
                   _ => t.menuGuide
-    in column [] ([styled (withAttr Bold plain) title, text ""] ++ entries ++ [text "", styled dim guide])
+        -- Long lists of things carried go into two columns to fit the box.
+        body = if length entries > menuRows && (menu == ItemMenu || menu == SellMenu)
+                 then [row [] [column [width (Cells (cast (viewW `div` 2)))] (take menuRows entries), column [] (drop menuRows entries)]]
+                 else entries
+    in column [] ([styled (withAttr Bold plain) title, text ""] ++ body ++ [text "", styled dim guide])
 
   export
   view : Model -> Node Msg

@@ -308,7 +308,8 @@ bivouac : Game -> Game
 bivouac g =
   let (attacked, r) = chance 1 4 g.rng
   in if not (atTown g) && g.encounterRate > 0 && attacked
-       then maybeEncounter ({ encounterRate := 1, rng := r } (addNotes [Ambushed] g)) |> { encounterRate := g.encounterRate }
+       then maybeEncounter ({ encounterRate := 1, sanctuary := 0, rng := r } (addNotes [Ambushed] g))
+              |> { encounterRate := g.encounterRate, sanctuary := g.sanctuary }
        else let aches = map (\c => PoisonAche c.name) (filter (\c => canAct c && c.poisoned) g.party)
             in addNotes (Camped (S g.day) :: aches) ({ party $= map camp, day $= S, rng := r } g)
   where
@@ -365,9 +366,10 @@ move d g =
      case passEdge d g of
        Nothing => addNotes [shut (edgeAt lv g.pos d)] g
        Just (g', ns) =>
-         arrive (addNotes (ns ++ (if g'.sanctuary == 1 then [SanctuaryFaded] else []))
-                    ({ pos := target, steps $= S, visited $= add (g.floor, target)
-                     , party $= map poisonTick, sanctuary $= (`minus` 1) } g'))
+         let g2 = arrive (addNotes ns ({ pos := target, steps $= S, visited $= add (g.floor, target)
+                                       , party $= map poisonTick } g'))
+         in if g2.sanctuary == 0 then g2
+            else addNotes (if g2.sanctuary == 1 then [SanctuaryFaded] else []) ({ sanctuary $= (`minus` 1) } g2)
 
 ||| Share out the experience among the survivors and take the gold.
 reward : Battle -> Game -> Game

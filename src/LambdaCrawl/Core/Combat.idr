@@ -388,25 +388,39 @@ castSpell i c s t st =
         Just (j, m) => if alive m then f j m.name else say (Fizzled c.name) (spendSp i (spellCost s) st)
         Nothing => say (Fizzled c.name) (spendSp i (spellCost s) st)
 
-||| A member uses an item from the bag; if another member used the last
-||| one earlier in the round, nothing happens.
+||| A member uses an item from the bag.  It goes only when it works: if
+||| another member used the last one earlier in the round, or the member
+||| it is for has fallen or no longer needs it, it stays in the bag.
 useItem : Character -> Item -> Maybe Nat -> RoundState -> RoundState
 useItem c it t st =
   if not (elem it st.bag) then say (ItemGone c.name it) st else
-  let st0 = say (UsedItem c.name it) ({ bag $= dropOne } st)
-  in case it of
-       FireFlask =>
-         case pickFoe t st0 of
-           (Nothing, st1) => st1
-           (Just (j, _), st1) => foldl (blastWith (MkDice 2 6 0)) st1 (filter (\(j', _) => j' == j) (standing st1.pack))
-       SmokeBall => say Escaped ({ fled := True } st0)
-       _ => case t >>= \j => map (\m => (j, m)) (memberAt j st0.crew) of
-              Just (j, m) => if alive m then mend j m st0 else st0
-              Nothing => st0
+  case it of
+    FireFlask =>
+      case pickFoe t st of
+        (Nothing, st1) => st1
+        (Just (j, _), st1) => foldl (blastWith (MkDice 2 6 0)) (used st1) (filter (\(j', _) => j' == j) (standing st1.pack))
+    SmokeBall => say Escaped ({ fled := True } (used st))
+    _ => case t >>= \j => map (\m => (j, m)) (memberAt j st.crew) of
+           Just (j, m) => if alive m && needs m then mend j m (used st) else say (Unneeded c.name it) st
+           Nothing => say (Unneeded c.name it) st
   where
     dropOne : List Item -> List Item
     dropOne [] = []
     dropOne (x :: xs) = if x == it then xs else x :: dropOne xs
+
+    used : RoundState -> RoundState
+    used st = say (UsedItem c.name it) ({ bag $= dropOne } st)
+
+    needs : Character -> Bool
+    needs m =
+      case it of
+        Potion => m.hp < m.maxHp
+        Herb => m.hp < m.maxHp
+        Antidote => m.poisoned
+        Restorative => m.paralyzed
+        Elixir => m.hp < m.maxHp || m.poisoned || m.paralyzed
+        ManaPotion => casts m.cls && m.sp < maxSp m
+        _ => False
 
     cureWith : Nat -> String -> (Character -> Character) -> RoundState -> RoundState
     cureWith j who f st = say (Cured who) ({ crew $= updateAt j f } st)

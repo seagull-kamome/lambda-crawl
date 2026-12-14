@@ -344,7 +344,7 @@ label HistoryTitle = "メッセージ履歴"
 label HistoryGuide = "↑↓ 送る  Esc 閉じる"
 label NoHistory = "（まだ何もない）"
 label HelpTitle = "操作説明"
-label HelpText = "w s ↑↓      前進・後退\na d ←→      左旋回・右旋回\nq e         横移動\nEnter x     調べる・施設に入る\nc           キャンプ（持ち物・呪文・仲間・依頼・野宿）\nm           メッセージ履歴\no           設定\n戦闘中      f 戦う p 防御 c 呪文 r 逃げる\n            BS 取り消し  v 仲間の詳細\nEsc         終了"
+label HelpText = "w s ↑↓      前進・後退\na d ←→      左旋回・右旋回\nq e         横移動\nEnter x     調べる・施設に入る\nc           キャンプ（持ち物・呪文・仲間・依頼・野宿）\nm           メッセージ履歴\no           設定\n戦闘中      f 戦う p 防御 c 呪文 i 道具 r 逃げる\n            BS 取り消し  v 仲間の詳細\nEsc         終了"
 
 export
 placeName : Place -> String
@@ -494,6 +494,7 @@ noteText (UsedItem a i) = a ++ "は" ++ itemName i ++ "を使った。"
 noteText (ItemGone a i) = a ++ "の" ++ itemName i ++ "は、もう残っていなかった。"
 noteText (SpRestored a n) = a ++ "の SP が " ++ show n ++ " 戻った。"
 noteText (NoneLeft i) = itemName i ++ "を持っていない。"
+noteText (Unneeded a i) = a ++ "は" ++ itemName i ++ "を使わずにしまった。"
 noteText (Weakened k) = monsterName k ++ "の守りが崩れた。"
 noteText PartyHasted = "仲間の動きが速くなった。"
 noteText PartyBlessed = "仲間に祝福が宿った。"
