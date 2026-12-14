@@ -106,6 +106,22 @@ abilityJa 3 = "生命力"
 abilityJa 4 = "素早さ"
 abilityJa _ = "運"
 
+burgName : Burg -> String
+burgName Linden = "リンデン"
+burgName Mare = "マーレ"
+burgName Sahal = "サハル"
+burgName Nord = "ノルド"
+burgName Karst = "カルスト"
+
+shortJa : Quest -> String
+shortJa RatHunt = "大ネズミ×10"
+shortJa BoneHunt = "骸骨兵×8"
+shortJa HerbGathering = "薬草×3"
+shortJa LostCloak = "守りの外套"
+shortJa DeepDescent = "迷宮 地下5階"
+shortJa TrollHunt = "トロル×3"
+shortJa q = maybe "" (\b => "→" ++ burgName b) (deliverTo q)
+
 questJa : Quest -> String
 questJa RatHunt = "ネズミ退治"
 questJa BoneHunt = "骸骨退治"
@@ -113,6 +129,19 @@ questJa HerbGathering = "薬草採取"
 questJa LostCloak = "失せ物探し"
 questJa DeepDescent = "深みへ"
 questJa TrollHunt = "トロル退治"
+questJa GoodsToMare = "雑貨の荷運び"
+questJa BlanketsToNord = "毛布の荷運び"
+questJa ElderLetter = "長老の手紙"
+questJa FishToLinden = "干し魚の荷運び"
+questJa SaltToKarst = "塩の荷運び"
+questJa FisherNews = "漁師の便り"
+questJa SpiceToLinden = "香辛料の荷運び"
+questJa FruitToKarst = "果物の荷運び"
+questJa StarChart = "星図の届け物"
+questJa FursToLinden = "毛皮の荷運び"
+questJa HunterMedicine = "狩人の薬"
+questJa OreToSahal = "鉱石の荷運び"
+questJa MithrilSample = "ミスリルの見本"
 
 goalJa : Quest -> String
 goalJa RatHunt = "大ネズミを 10 匹倒す"
@@ -121,6 +150,19 @@ goalJa HerbGathering = "薬草を 3 束届ける"
 goalJa LostCloak = "守りの外套を 1 つ届ける"
 goalJa DeepDescent = "古の迷宮の地下 5 階に着く"
 goalJa TrollHunt = "トロルを 3 体倒す"
+goalJa GoodsToMare = "マーレの酒場に届ける"
+goalJa BlanketsToNord = "ノルドの酒場に届ける"
+goalJa ElderLetter = "カルストの酒場に届ける"
+goalJa FishToLinden = "リンデンの酒場に届ける"
+goalJa SaltToKarst = "カルストの酒場に届ける"
+goalJa FisherNews = "ノルドの酒場に届ける"
+goalJa SpiceToLinden = "リンデンの酒場に届ける"
+goalJa FruitToKarst = "カルストの酒場に届ける"
+goalJa StarChart = "ノルドの酒場に届ける"
+goalJa FursToLinden = "リンデンの酒場に届ける"
+goalJa HunterMedicine = "サハルの酒場に届ける"
+goalJa OreToSahal = "サハルの酒場に届ける"
+goalJa MithrilSample = "マーレの酒場に届ける"
 
 personJa : Person -> String
 personJa Elder = "長老"
@@ -233,6 +275,8 @@ label (QuestGoalText q) = goalJa q
 label (QuestPayText g x) = show g ++ " G  経験値 " ++ show x
 label TakenMark = "（受けている）"
 label (WaitMark n) = "（あと " ++ show n ++ " 日）"
+label (QuestShort q) = shortJa q
+label (DoneCount n) = "済んだ依頼 " ++ show n ++ " 件"
 label DoneMark = "（済み）"
 label (EpilogueLine n) = epilogueJa n
 label RaceTitle = "種族は？"
@@ -267,13 +311,6 @@ label HistoryGuide = "↑↓ 送る  Esc 閉じる"
 label NoHistory = "（まだ何もない）"
 label HelpTitle = "操作説明"
 label HelpText = "w s ↑↓      前進・後退\na d ←→      左旋回・右旋回\nq e         横移動\nEnter x     調べる・施設に入る\nc           キャンプ（持ち物・呪文・仲間・依頼・野宿）\nm           メッセージ履歴\no           設定\n戦闘中      f 戦う p 防御 c 呪文 r 逃げる\n            BS 取り消し  v 仲間の詳細\nEsc         終了"
-
-burgName : Burg -> String
-burgName Linden = "リンデン"
-burgName Mare = "マーレ"
-burgName Sahal = "サハル"
-burgName Nord = "ノルド"
-burgName Karst = "カルスト"
 
 export
 placeName : Place -> String

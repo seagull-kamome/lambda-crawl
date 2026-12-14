@@ -1156,6 +1156,39 @@ belowTown (m, rows) =
              Nothing => False
     _ => False
 
+||| At the tavern of another town.
+tavernIn : Nat -> List String -> Game
+tavernIn m rows = doorIn m rows 'p'
+
+deliveryTests : List Result
+deliveryTests =
+  [ check "each town's board has its own quests" (9, 3, 3, 2, 2)
+      (length (boardOf tavern), length (boardOf (tavernIn mareMap mareRows)), length (boardOf (tavernIn sahalMap sahalRows)),
+       length (boardOf (tavernIn nordMap nordRows)), length (boardOf (tavernIn karstMap karstRows)))
+  , check "every quest is on one board" True
+      (sort (map show (concatMap (\(m, r) => boardOf (tavernIn m r))
+                         [(townMap, townRows), (mareMap, mareRows), (sahalMap, sahalRows), (nordMap, nordRows), (karstMap, karstRows)]))
+       == sort (map show allQuests))
+  , check "another town's quest is not taken here" [QuestNotOffered FishToLinden]
+      (take 1 (step (TakeQuest FishToLinden) tavern).notes)
+  , check "Mare's board offers Mare's quests" (Just (Core (TakeQuest FishToLinden)), QuestBoard)
+      (pick (tavernIn mareMap mareRows) QuestBoard 0)
+  , check "a delivery is not done at home" [NoQuestDone]
+      (take 1 (step ReportQuests (step (TakeQuest GoodsToMare) tavern)).notes)
+  , check "but at the tavern it goes to" (150, [(GoodsToMare, 1)], True)
+      (let g = step ReportQuests ({ quests := [(GoodsToMare, 0)], gold := 0 } (tavernIn mareMap mareRows))
+       in (g.gold, g.questsDone, elem (QuestDone GoodsToMare 150 80) g.notes))
+  , check "a hunt can be reported at any tavern" 100
+      (step ReportQuests ({ quests := [(RatHunt, 10)], gold := 0 } (tavernIn karstMap karstRows))).gold
+  , check "a delivery run comes back in 7 days, a letter does not" (True, False)
+      (let g = { questsDone := [(GoodsToMare, 1), (ElderLetter, 1)], day := 8 } tavern
+       in (offered g GoodsToMare, offered g ElderLetter))
+  , check "deliveries are saved" (Just [(FisherNews, 0), (RatHunt, 2)])
+      (map (.quests) (loadText dun (saveText ({ quests := [(FisherNews, 0), (RatHunt, 2)] } start))))
+  , check "the board shows where a delivery goes" "雑貨の荷運び  →マーレ"
+      ((catalog Japanese).label (QuestName GoodsToMare) ++ "  " ++ (catalog Japanese).label (QuestShort GoodsToMare))
+  ]
+
 depthTests : List Result
 depthTests =
   [ check "eleven dungeons" 11 (length (nub (mapMaybe siteOf dun.places)))
@@ -1200,8 +1233,8 @@ storyTests =
   , check "only at the tavern" [NotHere Tavern] (take 1 (step (TakeQuest RatHunt) start).notes)
   , check "not twice" [QuestNotOffered RatHunt] (take 1 (step (TakeQuest RatHunt) (step (TakeQuest RatHunt) tavern)).notes)
   , check "nor once done" [QuestNotOffered LostCloak] (take 1 (step (TakeQuest LostCloak) ({ questsDone := [(LostCloak, 1)] } tavern)).notes)
-  , check "three at a time" [QuestsFull]
-      (take 1 (step (TakeQuest TrollHunt) (foldl (\g, q => step (TakeQuest q) g) tavern [RatHunt, BoneHunt, LostCloak])).notes)
+  , check "five at a time" [QuestsFull]
+      (take 1 (step (TakeQuest TrollHunt) (foldl (\g, q => step (TakeQuest q) g) tavern [RatHunt, BoneHunt, LostCloak, GoodsToMare, ElderLetter])).notes)
   , check "a won battle counts the monsters slain" True
       (all (\s => let g = huntOf GiantRat 2 RatHunt 0 s in isMode g /= "Exploring" || (g.quests == [(RatHunt, 2)] && elem (QuestProgress RatHunt 2) g.notes)) seeds
        && any (\s => isMode (huntOf GiantRat 2 RatHunt 0 s) == "Exploring") seeds)
@@ -1447,7 +1480,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

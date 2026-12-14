@@ -233,7 +233,10 @@ export
 questProgress : Game -> Quest -> Nat
 questProgress g LostCloak = if has (Gear Cloak) g then 1 else 0
 questProgress g HerbGathering = min (questGoal HerbGathering) (length (filter (== Herb) g.inventory))
-questProgress g q = maybe 0 id (lookup q g.quests)
+questProgress g q =
+  case deliverTo q of
+    Just b => if isJust (lookup q g.quests) && atTown g && townHere g == b then 1 else 0
+    Nothing => maybe 0 id (lookup q g.quests)
 
 ||| The direction a movement command goes in.
 moveDir : Command -> Dir -> Maybe Dir
@@ -631,10 +634,15 @@ daysUntilOffered : Game -> Quest -> Nat
 daysUntilOffered g q =
   maybe 0 (\d => if repeatable q then (d + questCooldown) `minus` g.day else 0) (lookup q g.questsDone)
 
+||| The quests on the board of this town's tavern.
+export
+boardOf : Game -> List Quest
+boardOf g = filter ((== townHere g) . questFrom) allQuests
+
 takeQuest : Quest -> Game -> Game
 takeQuest q g =
   if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
-  if not (offered g q) then addNotes [QuestNotOffered q] g else
+  if not (offered g q) || questFrom q /= townHere g then addNotes [QuestNotOffered q] g else
   if length g.quests >= questLimit then addNotes [QuestsFull] g else
   addNotes [QuestTaken q] ({ quests $= (++ [(q, 0)]) } g)
 

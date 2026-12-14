@@ -256,7 +256,7 @@ pick g TavernMenu 2 = (Nothing, LeaveMenu)
 pick g TavernMenu 3 = (Nothing, QuestBoard)
 pick g TavernMenu 4 = (Just (Core ReportQuests), TavernMenu)
 pick g QuestBoard n =
-  case getAt n allQuests of
+  case getAt n (boardOf g) of
     Just q => (Just (Core (TakeQuest q)), QuestBoard)
     Nothing => (Nothing, QuestBoard)
 pick g TavernMenu _ = (Nothing, TavernMenu)

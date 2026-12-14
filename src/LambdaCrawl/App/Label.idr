@@ -45,6 +45,8 @@ data Label
   | NoQuests
   | QuestName Quest
   | QuestGoalText Quest
+  | QuestShort Quest      -- the goal in a few words, for the board
+  | DoneCount Nat
   | QuestPayText Nat Nat  -- gold, experience
   | TakenMark
   | WaitMark Nat          -- days until a quest comes back

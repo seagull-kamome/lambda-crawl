@@ -329,20 +329,21 @@ parameters (t : Catalog) (cm : ColorMode)
          qs => concatMap (\(q, _) =>
                  [ text (t.label (QuestName q) ++ "  " ++ show (questProgress g q) ++ "/" ++ show (questGoal q))
                  , styled dim ("  " ++ t.label (QuestGoalText q)) ]) qs)
-      ++ map (\(q, _) => styled dim (t.label (QuestName q) ++ t.label DoneMark))
-             (filter (\(q, _) => isNothing (lookup q g.quests) && not (offered g q)) g.questsDone) )
+      ++ (case length g.questsDone of
+            0 => []
+            n => [styled dim (t.label (DoneCount n))]) )
   menuLines g QuestBoard =
     ( t.label (QuestBoardTitle (length g.quests))
-    , concatMap (\(n, q) =>
+    , map (\(n, q) =>
         let taken = isJust (lookup q g.quests)
             done = not taken && not (offered g q)
             wait = daysUntilOffered g q
-            mark = if taken then t.label TakenMark else if done && wait > 0 then t.label (WaitMark wait)
-                   else if done then t.label DoneMark else ""
             (gold, xp) = questPay q
-        in [ entry n (not taken && not done && length g.quests < questLimit) (t.label (QuestName q) ++ mark)
-           , styled dim ("   " ++ t.label (QuestGoalText q) ++ "  " ++ t.label (QuestPayText gold xp)) ])
-        (numbered allQuests) )
+            tail = if taken then t.label TakenMark else if done && wait > 0 then t.label (WaitMark wait)
+                   else if done then t.label DoneMark else "  " ++ t.label (QuestPayText gold xp)
+        in entry n (not taken && not done && length g.quests < questLimit)
+             (t.label (QuestName q) ++ "  " ++ t.label (QuestShort q) ++ tail))
+        (numbered (boardOf g)) )
   menuLines g (GearPick i w) =
     case memberAt i g.party of
       Nothing => ("", [])

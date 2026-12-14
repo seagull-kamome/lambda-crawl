@@ -1,12 +1,18 @@
 ||| The tavern's quests: what each asks and pays.
 module LambdaCrawl.Core.Quest
 
+import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Monster
 
 %default total
 
 public export
 data Quest = RatHunt | BoneHunt | HerbGathering | LostCloak | DeepDescent | TrollHunt
+  -- deliveries
+  | GoodsToMare | BlanketsToNord | ElderLetter | FishToLinden
+  | SaltToKarst | FisherNews | SpiceToLinden | FruitToKarst
+  | StarChart | FursToLinden | HunterMedicine | OreToSahal
+  | MithrilSample
 
 public export
 Eq Quest where
@@ -16,6 +22,19 @@ Eq Quest where
   LostCloak == LostCloak = True
   DeepDescent == DeepDescent = True
   TrollHunt == TrollHunt = True
+  GoodsToMare == GoodsToMare = True
+  BlanketsToNord == BlanketsToNord = True
+  ElderLetter == ElderLetter = True
+  FishToLinden == FishToLinden = True
+  SaltToKarst == SaltToKarst = True
+  FisherNews == FisherNews = True
+  SpiceToLinden == SpiceToLinden = True
+  FruitToKarst == FruitToKarst = True
+  StarChart == StarChart = True
+  FursToLinden == FursToLinden = True
+  HunterMedicine == HunterMedicine = True
+  OreToSahal == OreToSahal = True
+  MithrilSample == MithrilSample = True
   _ == _ = False
 
 public export
@@ -26,16 +45,30 @@ Show Quest where
   show LostCloak = "LostCloak"
   show DeepDescent = "DeepDescent"
   show TrollHunt = "TrollHunt"
+  show GoodsToMare = "GoodsToMare"
+  show BlanketsToNord = "BlanketsToNord"
+  show ElderLetter = "ElderLetter"
+  show FishToLinden = "FishToLinden"
+  show SaltToKarst = "SaltToKarst"
+  show FisherNews = "FisherNews"
+  show SpiceToLinden = "SpiceToLinden"
+  show FruitToKarst = "FruitToKarst"
+  show StarChart = "StarChart"
+  show FursToLinden = "FursToLinden"
+  show HunterMedicine = "HunterMedicine"
+  show OreToSahal = "OreToSahal"
+  show MithrilSample = "MithrilSample"
 
 ||| Every quest, in the order the board lists them.
 export
 allQuests : List Quest
-allQuests = [RatHunt, BoneHunt, HerbGathering, LostCloak, DeepDescent, TrollHunt]
+allQuests = [RatHunt, BoneHunt, HerbGathering, LostCloak, DeepDescent, TrollHunt
+            , GoodsToMare, BlanketsToNord, ElderLetter, FishToLinden, SaltToKarst, FisherNews, SpiceToLinden, FruitToKarst, StarChart, FursToLinden, HunterMedicine, OreToSahal, MithrilSample]
 
 ||| How many quests can be taken at once.
 export
 questLimit : Nat
-questLimit = 3
+questLimit = 5
 
 ||| How far a quest must go: monsters slain, cloaks brought or floors reached.
 export
@@ -46,6 +79,7 @@ questGoal HerbGathering = 3
 questGoal LostCloak = 1
 questGoal DeepDescent = 1
 questGoal TrollHunt = 3
+questGoal _ = 1
 
 ||| The cheap quests come back to the board some days after they are
 ||| reported; the others are done once.
@@ -54,6 +88,14 @@ repeatable : Quest -> Bool
 repeatable RatHunt = True
 repeatable BoneHunt = True
 repeatable HerbGathering = True
+repeatable GoodsToMare = True
+repeatable BlanketsToNord = True
+repeatable FishToLinden = True
+repeatable SaltToKarst = True
+repeatable SpiceToLinden = True
+repeatable FruitToKarst = True
+repeatable FursToLinden = True
+repeatable OreToSahal = True
 repeatable _ = False
 
 ||| The days before a repeatable quest is offered again.
@@ -83,3 +125,52 @@ questPay HerbGathering = (60, 30)
 questPay LostCloak = (250, 100)
 questPay DeepDescent = (300, 400)
 questPay TrollHunt = (500, 600)
+questPay GoodsToMare = (150, 80)
+questPay BlanketsToNord = (250, 150)
+questPay ElderLetter = (600, 400)
+questPay FishToLinden = (150, 80)
+questPay SaltToKarst = (300, 200)
+questPay FisherNews = (500, 300)
+questPay SpiceToLinden = (200, 120)
+questPay FruitToKarst = (300, 200)
+questPay StarChart = (700, 500)
+questPay FursToLinden = (250, 150)
+questPay HunterMedicine = (600, 400)
+questPay OreToSahal = (300, 200)
+questPay MithrilSample = (800, 600)
+
+||| The town whose tavern offers a quest.
+export
+questFrom : Quest -> Burg
+questFrom GoodsToMare = Linden
+questFrom BlanketsToNord = Linden
+questFrom ElderLetter = Linden
+questFrom FishToLinden = Mare
+questFrom SaltToKarst = Mare
+questFrom FisherNews = Mare
+questFrom SpiceToLinden = Sahal
+questFrom FruitToKarst = Sahal
+questFrom StarChart = Sahal
+questFrom FursToLinden = Nord
+questFrom HunterMedicine = Nord
+questFrom OreToSahal = Karst
+questFrom MithrilSample = Karst
+questFrom _ = Linden
+
+||| Where a delivery goes: it is done on reaching that town's tavern.
+export
+deliverTo : Quest -> Maybe Burg
+deliverTo GoodsToMare = Just Mare
+deliverTo BlanketsToNord = Just Nord
+deliverTo ElderLetter = Just Karst
+deliverTo FishToLinden = Just Linden
+deliverTo SaltToKarst = Just Karst
+deliverTo FisherNews = Just Nord
+deliverTo SpiceToLinden = Just Linden
+deliverTo FruitToKarst = Just Karst
+deliverTo StarChart = Just Nord
+deliverTo FursToLinden = Just Linden
+deliverTo HunterMedicine = Just Sahal
+deliverTo OreToSahal = Just Sahal
+deliverTo MithrilSample = Just Mare
+deliverTo _ = Nothing

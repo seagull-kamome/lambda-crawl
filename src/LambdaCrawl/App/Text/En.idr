@@ -93,6 +93,22 @@ abilityEn 3 = "Vitality"
 abilityEn 4 = "Agility"
 abilityEn _ = "Luck"
 
+burgName : Burg -> String
+burgName Linden = "Linden"
+burgName Mare = "Mare"
+burgName Sahal = "Sahal"
+burgName Nord = "Nord"
+burgName Karst = "Karst"
+
+shortEn : Quest -> String
+shortEn RatHunt = "10 rats"
+shortEn BoneHunt = "8 skeletons"
+shortEn HerbGathering = "3 herbs"
+shortEn LostCloak = "a cloak"
+shortEn DeepDescent = "Labyrinth B5"
+shortEn TrollHunt = "3 trolls"
+shortEn q = maybe "" (\b => "to " ++ burgName b) (deliverTo q)
+
 questEn : Quest -> String
 questEn RatHunt = "Rat Hunt"
 questEn BoneHunt = "Bone Hunt"
@@ -100,6 +116,19 @@ questEn HerbGathering = "Herb Gathering"
 questEn LostCloak = "The Lost Cloak"
 questEn DeepDescent = "Into the Deep"
 questEn TrollHunt = "Troll Hunt"
+questEn GoodsToMare = "Goods run"
+questEn BlanketsToNord = "Blanket run"
+questEn ElderLetter = "Elder's letter"
+questEn FishToLinden = "Fish run"
+questEn SaltToKarst = "Salt run"
+questEn FisherNews = "Fisher's news"
+questEn SpiceToLinden = "Spice run"
+questEn FruitToKarst = "Fruit run"
+questEn StarChart = "Star chart"
+questEn FursToLinden = "Fur run"
+questEn HunterMedicine = "Hunter's cure"
+questEn OreToSahal = "Ore run"
+questEn MithrilSample = "Mithril sample"
 
 goalEn : Quest -> String
 goalEn RatHunt = "Slay 10 giant rats"
@@ -108,6 +137,19 @@ goalEn HerbGathering = "Bring 3 herbs"
 goalEn LostCloak = "Bring a Guardian Cloak"
 goalEn DeepDescent = "Reach B5 of the Labyrinth"
 goalEn TrollHunt = "Slay 3 trolls"
+goalEn GoodsToMare = "Deliver to the tavern of Mare"
+goalEn BlanketsToNord = "Deliver to the tavern of Nord"
+goalEn ElderLetter = "Deliver to the tavern of Karst"
+goalEn FishToLinden = "Deliver to the tavern of Linden"
+goalEn SaltToKarst = "Deliver to the tavern of Karst"
+goalEn FisherNews = "Deliver to the tavern of Nord"
+goalEn SpiceToLinden = "Deliver to the tavern of Linden"
+goalEn FruitToKarst = "Deliver to the tavern of Karst"
+goalEn StarChart = "Deliver to the tavern of Nord"
+goalEn FursToLinden = "Deliver to the tavern of Linden"
+goalEn HunterMedicine = "Deliver to the tavern of Sahal"
+goalEn OreToSahal = "Deliver to the tavern of Sahal"
+goalEn MithrilSample = "Deliver to the tavern of Mare"
 
 personEn : Person -> String
 personEn Elder = "elder"
@@ -219,6 +261,8 @@ label (QuestGoalText q) = goalEn q
 label (QuestPayText g x) = show g ++ " G  " ++ show x ++ " XP"
 label TakenMark = " (taken)"
 label (WaitMark n) = " (back in " ++ show n ++ " days)"
+label (QuestShort q) = shortEn q
+label (DoneCount n) = show n ++ " quests done"
 label DoneMark = " (done)"
 label (EpilogueLine n) = epilogueEn n
 label RaceTitle = "Which race?"
@@ -253,13 +297,6 @@ label HistoryGuide = "Up/Down scroll  Esc close"
 label NoHistory = "(nothing yet)"
 label HelpTitle = "Keys"
 label HelpText = "w s Up Down  forward, back\na d L R      turn\nq e          step aside\nEnter x      look, go in\nc            camp (items, spells, members, quests, sleep)\nm            messages\no            options\nin battle    f fight p parry c cast r run\n             BS take back  v details\nEsc          quit"
-
-burgName : Burg -> String
-burgName Linden = "Linden"
-burgName Mare = "Mare"
-burgName Sahal = "Sahal"
-burgName Nord = "Nord"
-burgName Karst = "Karst"
 
 export
 placeName : Place -> String
