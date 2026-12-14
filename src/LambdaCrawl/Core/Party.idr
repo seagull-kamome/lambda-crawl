@@ -23,6 +23,8 @@ record Character where
   xp : Nat
   wielded : Maybe GearKind
   worn : Maybe GearKind
+  shield : Maybe GearKind
+  helm : Maybe GearKind
   ||| Poison takes 1 HP a step and a round, never the last one.
   poisoned : Bool
   ||| A paralysed member takes no orders until cured.
@@ -76,7 +78,7 @@ maxSp : Character -> Nat
 maxSp c =
   if not (casts c.cls) then 0 else
   let wits = if c.cls == Mage then c.abilities.iq else c.abilities.piety
-  in cast (max 1 (cast (S c.level) + modifier wits))
+  in cast (max 1 (cast (S c.level) + modifier wits)) + maybe 0 spBonus c.wielded
 
 ||| Total experience needed to reach level `n + 1`.
 export
@@ -93,7 +95,7 @@ nextLevelAt n = 2000 + 700 * (n `minus` 7)
 ||| A character with nothing equipped.
 export
 plainCharacter : String -> Class -> (level : Nat) -> (hp, maxHp : Int) -> (sp, xp : Nat) -> Character
-plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing False False Human (standard c)
+plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing Nothing Nothing False False Human (standard c)
 
 ||| Which classes may use a piece of gear.
 export
@@ -109,11 +111,20 @@ canUse c HolyMace = c == Fighter || c == Priest
 canUse c Mithril = c /= Mage
 canUse c CoralMail = c /= Mage
 canUse c RuneBlade = c == Fighter
+canUse c SmallShield = c /= Mage
+canUse c LargeShield = c == Fighter || c == Priest
+canUse c MirrorShield = c == Fighter || c == Priest
+canUse _ LeatherCap = True
+canUse c IronHelm = c /= Mage
+canUse c MithrilHelm = c /= Mage
+canUse c OakStaff = c == Mage || c == Priest
+canUse c MageStaff = c == Mage || c == Priest
+canUse c ThiefDagger = c == Thief
 
 ||| Armour class with the armour worn.
 export
 armourClass : Character -> Int
-armourClass c = baseAc c.cls + modifier c.abilities.agi + maybe 0 acBonus c.worn
+armourClass c = baseAc c.cls + modifier c.abilities.agi + sum (map (maybe 0 acBonus) [c.worn, c.shield, c.helm])
 
 ||| The to-hit bonus with the weapon wielded.
 export
@@ -302,3 +313,22 @@ hurt i dmg cs =
     Nothing => (cs, False)
     Just c => let hp' = max 0 (c.hp - dmg)
               in (updateAt i ({ hp := hp' }) cs, c.hp > 0 && hp' == 0)
+
+||| What a member has in a slot.
+export
+gearIn : Slot -> Character -> Maybe GearKind
+gearIn Hand c = c.wielded
+gearIn Body c = c.worn
+gearIn Arm c = c.shield
+gearIn Head c = c.helm
+
+||| Put a piece (or nothing) in a slot; SP above the new most is lost.
+export
+setGear : Slot -> Maybe GearKind -> Character -> Character
+setGear s k c =
+  let c' = case s of
+             Hand => { wielded := k } c
+             Body => { worn := k } c
+             Arm => { shield := k } c
+             Head => { helm := k } c
+  in { sp := min c'.sp (maxSp c') } c'

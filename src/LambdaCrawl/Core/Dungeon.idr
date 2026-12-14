@@ -325,12 +325,14 @@ gateOf d b = maybe d.town id (lookup b d.towns)
 ||| What the shop of the town sells, in menu order.
 export
 shopStock : Burg -> List Item
-shopStock b = [Potion, Antidote, Gear Dagger, Gear Mace, Gear Leather, Gear Sword, Gear ChainMail] ++ more b
+shopStock b =
+  [ Potion, Antidote, Gear Dagger, Gear Mace, Gear Leather, Gear Sword, Gear ChainMail
+  , Gear OakStaff, Gear SmallShield, Gear LeatherCap ] ++ map Gear (more b)
   where
-    more : Burg -> List Item
-    more Mare = [Gear CoralMail]
-    more Sahal = [Gear FlameSword]
-    more Nord = [Gear HolyMace]
-    more Karst = [Gear Mithril]
+    more : Burg -> List GearKind
+    more Mare = [CoralMail, LargeShield]
+    more Sahal = [FlameSword, IronHelm, ThiefDagger]
+    more Nord = [HolyMace, IronHelm, MageStaff]
+    more Karst = [Mithril, LargeShield]
     more Linden = []
 

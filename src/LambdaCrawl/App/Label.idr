@@ -5,6 +5,7 @@ import LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Race
 import LambdaCrawl.Core.Quest
 import LambdaCrawl.Core.Dungeon
+import LambdaCrawl.Core.Gear
 
 %default total
 
@@ -26,11 +27,8 @@ data Label
   | CampMembers
   | CampSleep
   | CampBreak
-  | ChangeWeapon
-  | ChangeArmour
-  | TakeOffWeapon
-  | TakeOffArmour
-  | GearPickTitle String Bool  -- whose, a weapon or armour
+  | TakeOff String              -- what is taken off
+  | GearPickTitle String Slot   -- whose, which slot
   | NoGearToUse
   | TavernTitle Nat Nat   -- in the party, waiting
   | RecruitEntry
@@ -70,7 +68,7 @@ data Label
   | DetailPickTitle
   | DetailHead Class Nat          -- class and level
   | DetailFight Int Int String    -- AC, to-hit bonus, damage dice
-  | DetailGear String String      -- weapon, armour
+  | SlotLine Slot String          -- a slot and what is in it
   | DetailXp Nat Nat              -- experience, the next level at
   | DetailStatus String           -- the marks, or "" when well
   | DetailSpells                  -- the heading of the spells

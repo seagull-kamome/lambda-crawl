@@ -29,7 +29,7 @@ data Command
   | Sell Nat            -- the n-th item of `sellable`, at the shop
   | Lodge Room          -- a night at the inn
   | Care Nat            -- the temple raises or cures this member
-  | Unequip Nat Bool    -- take off this member's weapon (True) or armour
+  | Unequip Nat Slot    -- take off what this member has in the slot
   | Recruit String Race Abilities Class  -- the tavern makes a new character, who waits there
   | RollBonus           -- the bonus points of a new character
   | TakeQuest Quest     -- from the tavern's board
@@ -61,7 +61,7 @@ Show Command where
   show (Sell n) = "Sell " ++ show n
   show (Lodge r) = "Lodge " ++ show r
   show (Care i) = "Care " ++ show i
-  show (Unequip i w) = "Unequip " ++ show i ++ " " ++ show w
+  show (Unequip i s) = "Unequip " ++ show i ++ " " ++ show s
   show (Recruit n r a c) = "Recruit " ++ show n ++ " " ++ show r ++ " " ++ show a ++ " " ++ show c
   show RollBonus = "RollBonus"
   show (TakeQuest q) = "TakeQuest " ++ show q
@@ -565,24 +565,17 @@ care i g =
              else addNotes [Treated c.name] ({ gold $= (`minus` treatCost), party $= updateAt i cure } g)
       else addNotes [NoTreatment c.name] g
 
-takeOffWeapon : Character -> Character
-takeOffWeapon c = { wielded := Nothing } c
-
-takeOffArmour : Character -> Character
-takeOffArmour c = { worn := Nothing } c
-
-||| Take off a member's weapon or armour, even from the dead, and put it
+||| Take off what a member has in a slot, even from the dead, and put it
 ||| in the inventory.
-unequip : Nat -> Bool -> Game -> Game
-unequip i weapon g =
+unequip : Nat -> Slot -> Game -> Game
+unequip i s g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      case the (Maybe GearKind) (if weapon then c.wielded else c.worn) of
+      case gearIn s c of
         Nothing => g
         Just k => addNotes [TookOff c.name k]
-                    ({ party $= updateAt i (if weapon then takeOffWeapon else takeOffArmour)
-                     , inventory $= (++ [Gear k]) } g)
+                    ({ party $= updateAt i (setGear s Nothing), inventory $= (++ [Gear k]) } g)
 
 ||| An antidote cures one living member of poison.
 ||| A herb heals 1d4+2.
@@ -737,8 +730,8 @@ equip k i g =
     Just c =>
       if not (has (Gear k) g) || not (alive c) || not (canUse c.cls k)
          then addNotes [CannotEquip c.name k] g
-         else let old = if isWeapon k then c.wielded else c.worn
-                  c' : Character = if isWeapon k then { wielded := Just k } c else { worn := Just k } c
+         else let old = gearIn (slotOf k) c
+                  c' = setGear (slotOf k) (Just k) c
               in addNotes [Equipped c.name k]
                    ({ party $= updateAt i (const c')
                     , inventory $= \inv => removeOne (Gear k) inv ++ maybe [] (\o => [Gear o]) old } g)
@@ -797,7 +790,7 @@ explore (AntidoteOn i) g = antidoteOn i g
 explore (Sell n) g = sell n g
 explore (Lodge r) g = lodge r g
 explore (Care i) g = care i g
-explore (Unequip i w) g = unequip i w g
+explore (Unequip i s) g = unequip i s g
 explore (Recruit n r a c) g = recruitAt n r a c g
 explore RollBonus g = rollBonus g
 explore (TakeQuest q) g = takeQuest q g

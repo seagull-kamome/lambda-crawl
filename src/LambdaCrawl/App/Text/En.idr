@@ -52,6 +52,15 @@ gearName HolyMace = "Holy Mace"
 gearName Mithril = "Mithril Mail"
 gearName CoralMail = "Coral Mail"
 gearName RuneBlade = "Rune Blade"
+gearName SmallShield = "Small shield"
+gearName LargeShield = "Large shield"
+gearName MirrorShield = "Mirror shield"
+gearName LeatherCap = "Leather cap"
+gearName IronHelm = "Iron helm"
+gearName MithrilHelm = "Mithril helm"
+gearName OakStaff = "Oak staff"
+gearName MageStaff = "Mage staff"
+gearName ThiefDagger = "Thief's dagger"
 gearName Cloak = "Ward Cloak"
 
 export
@@ -106,6 +115,12 @@ restEn Cot = "1/4 HP, SP"
 restEn Shared = "1/2 HP, SP"
 restEn Private = "3/4 HP, SP"
 restEn Suite = "all HP and SP, cures poison"
+
+slotEn : Slot -> String
+slotEn Hand = "Weapon"
+slotEn Body = "Armour"
+slotEn Arm = "Shield"
+slotEn Head = "Helm"
 
 burgName : Burg -> String
 burgName Linden = "Linden"
@@ -253,11 +268,8 @@ label CampSpells = "Spells"
 label CampMembers = "Members (status and gear)"
 label CampSleep = "Sleep out (a day)"
 label CampBreak = "Break camp"
-label ChangeWeapon = "Change weapon"
-label ChangeArmour = "Change armour"
-label TakeOffWeapon = "Take off weapon"
-label TakeOffArmour = "Take off armour"
-label (GearPickTitle a w) = (if w then "Weapon" else "Armour") ++ " for " ++ a ++ "?"
+label (TakeOff k) = "Take off (" ++ k ++ ")"
+label (GearPickTitle a s) = slotEn s ++ " for " ++ a ++ "?"
 label NoGearToUse = "(nothing to change to)"
 label (TavernTitle p w) = "The tavern  Party " ++ show p ++ ", waiting " ++ show w
 label RecruitEntry = "Make a character"
@@ -299,7 +311,7 @@ label LeaveTitle = "Who leaves the party?"
 label DetailPickTitle = "Look at whom?"
 label (DetailHead c l) = show c ++ "  level " ++ show l
 label (DetailFight ac h d) = "AC " ++ show ac ++ "  hit " ++ (if h >= 0 then "+" else "") ++ show h ++ "  damage " ++ d
-label (DetailGear w a) = "Weapon " ++ w ++ "  armour " ++ a
+label (SlotLine s k) = slotEn s ++ " " ++ k
 label (DetailXp x n) = "XP " ++ show x ++ "  next level in " ++ show (n `minus` x)
 label (DetailStatus "") = "Status well"
 label (DetailStatus m) = "Status" ++ m

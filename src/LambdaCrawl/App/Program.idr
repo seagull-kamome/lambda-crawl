@@ -349,9 +349,10 @@ parameters (t : Catalog) (cm : ColorMode)
     case memberAt i g.party of
       Nothing => ("", [])
       Just c => ( t.label (GearPickTitle c.name w)
-                , case gearChoices g w of
-                    [] => [styled dim (t.label NoGearToUse)]
-                    ks => map (\(n, k) => entry n (alive c && canUse c.cls k) (t.gearName k)) (numbered ks) )
+                , entry 0 (isJust (gearIn w c)) (t.label (TakeOff (maybe "-" t.gearName (gearIn w c))))
+                  :: (case gearChoices g w of
+                        [] => [styled dim (t.label NoGearToUse)]
+                        ks => map (\(n, k) => entry (S n) (alive c && canUse c.cls k) (t.gearName k)) (numbered ks)) )
   menuLines g TavernMenu =
     ( t.label (TavernTitle (length g.party) (length g.roster))
     , [ entry 0 True (t.label RecruitEntry), entry 1 True (t.label JoinEntry), entry 2 True (t.label LeaveEntry)
@@ -406,12 +407,11 @@ parameters (t : Catalog) (cm : ColorMode)
              , text (t.label (RaceName c.race) ++ "  " ++ t.label (AbilitiesLine c.abilities))
              , text (hpText c ++ sp)
              , text (t.label (DetailFight (armourClass c) (attackBonus c) dice))
-             , text (t.label (DetailGear (maybe "-" t.gearName c.wielded) (maybe "-" t.gearName c.worn)))
              , text (t.label (DetailXp c.xp (nextLevelAt c.level)))
              , text (t.label (DetailStatus (statusMarks c))) ]
-             ++ (if not (camping g) then [] else
-                   [ text "", entry 0 True (t.label ChangeWeapon), entry 1 True (t.label ChangeArmour)
-                   , entry 2 (isJust c.wielded) (t.label TakeOffWeapon), entry 3 (isJust c.worn) (t.label TakeOffArmour) ])
+             ++ map (\(n, s) => let line = t.label (SlotLine s (maybe "-" t.gearName (gearIn s c)))
+                                in if camping g then entry n True line else text ("  " ++ line))
+                    (numbered allSlots)
              ++ [ text ""
              , styled (withAttr Bold plain) (t.label DetailSpells) ]
              ++ (case spells of

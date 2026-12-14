@@ -422,7 +422,7 @@ depthChests =
   , (24, MkPos 7 8, MkChest (Gold 250) True)
   , (25, MkPos 2 2, MkChest (Gold 250) False)
   , (25, MkPos 10 2, MkChest (Found Potion) True)
-  , (26, MkPos 0 0, MkChest (Gold 400) False)
+  , (26, MkPos 0 0, MkChest (Found (Gear MirrorShield)) False)
   , (27, MkPos 2 2, MkChest (Found Potion) False)
   , (27, MkPos 10 2, MkChest (Gold 500) False)
   , (27, MkPos 6 6, MkChest (Found (Gear Mithril)) False)
@@ -440,7 +440,7 @@ depthChests =
   , (32, MkPos 2 8, MkChest (Found (Gear FlameSword)) False)
   , (33, MkPos 0 0, MkChest (Gold 1000) False)
   , (33, MkPos 12 0, MkChest (Found Potion) False)
-  , (33, MkPos 0 8, MkChest (Found Potion) False)
+  , (33, MkPos 0 8, MkChest (Found (Gear MithrilHelm)) False)
   , (33, MkPos 12 8, MkChest (Gold 1000) True)
   ]
 

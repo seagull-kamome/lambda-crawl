@@ -594,10 +594,10 @@ gearTests =
   , check "no selling away from the shop" [NotHere Shop]
       (step (Sell 0) ({ inventory := [Potion] } town)).notes
   , check "gear taken off goes to the inventory" (Just Nothing, [Gear Leather])
-      (let g = step (Unequip 0 False) ({ party $= updateAt 0 ({ worn := Just Leather }) } start)
+      (let g = step (Unequip 0 Body) ({ party $= updateAt 0 ({ worn := Just Leather }) } start)
        in (map (.worn) (memberAt 0 g.party), g.inventory))
   , check "nothing to take off, nothing happens" []
-      (step (Unequip 5 True) start).inventory
+      (step (Unequip 5 Hand) start).inventory
   , check "an antidote cures the poisoned" (Just False, [])
       (let g = step (AntidoteOn 0) ({ inventory := [Antidote] } (poison 0 start))
        in (map (.poisoned) (memberAt 0 g.party), g.inventory))
@@ -847,13 +847,40 @@ menuTests =
   , check "back from the camp's lists is the camp" [CampMenu, CampMenu, CampMenu]
       (map (back start) [ItemMenu, CasterMenu, DetailPick])
   , check "gear in the items is not used from there" (Nothing, ItemMenu) (pick ({ inventory := [Gear Sword] } start) ItemMenu 0)
-  , check "a member's screen changes and takes off gear while camping"
-      [(Nothing, GearPick 1 True), (Nothing, GearPick 1 False), (Just (Core (Unequip 1 True)), Detail 1), (Just (Core (Unequip 1 False)), Detail 1)]
-      (map (pick start (Detail 1)) [0, 1, 2, 3])
+  , check "a member's screen opens each of the four slots while camping"
+      [(Nothing, GearPick 1 Hand), (Nothing, GearPick 1 Body), (Nothing, GearPick 1 Arm), (Nothing, GearPick 1 Head), (Nothing, Detail 1)]
+      (map (pick start (Detail 1)) [0, 1, 2, 3, 4])
+  , check "a slot's first choice takes off what is there" (Just (Core (Unequip 1 Arm)), Detail 1)
+      (pick start (GearPick 1 Arm) 0)
   , check "the gear to change to, by kind" (Just (Core (Equip Mace 2)), Detail 2)
-      (pick ({ inventory := [Gear Leather, Gear Sword, Gear Mace, Gear Sword] } start) (GearPick 2 True) 1)
-  , check "weapons and armour are offered apart" ([Sword, Mace], [Leather])
-      (let g = { inventory := [Gear Leather, Gear Sword, Gear Mace, Gear Sword] } start in (gearChoices g True, gearChoices g False))
+      (pick ({ inventory := [Gear Leather, Gear Sword, Gear Mace, Gear Sword] } start) (GearPick 2 Hand) 2)
+  , check "each slot is offered its own gear" ([Sword, Mace], [Leather], [SmallShield], [IronHelm])
+      (let g = { inventory := [Gear Leather, Gear Sword, Gear IronHelm, Gear Mace, Gear SmallShield, Gear Sword] } start
+       in (gearChoices g Hand, gearChoices g Body, gearChoices g Arm, gearChoices g Head))
+  , check "a shield and a helm add to the armour class" (Just 3)
+      (let g0 = { inventory := [Gear SmallShield, Gear IronHelm] } start
+           base = maybe 0 armourClass (memberAt 0 g0.party)
+           g = step (Equip IronHelm 0) (step (Equip SmallShield 0) g0)
+       in map (\c => armourClass c - base) (memberAt 0 g.party))
+  , check "the shield and helm come off into the inventory" (Just (Nothing, Nothing), [Gear SmallShield, Gear IronHelm])
+      (let g0 = step (Equip IronHelm 0) (step (Equip SmallShield 0) ({ inventory := [Gear SmallShield, Gear IronHelm] } start))
+           g = step (Unequip 0 Head) (step (Unequip 0 Arm) g0)
+       in (map (\c => (c.shield, c.helm)) (memberAt 0 g.party), g.inventory))
+  , check "a mage cannot take up a shield" [CannotEquip "ネロ" SmallShield]
+      (take 1 (step (Equip SmallShield 5) ({ inventory := [Gear SmallShield] } start)).notes)
+  , check "the mage staff adds 2 to the most SP, and taking it off loses them" (Just (4, 4), Just 2)
+      (let g = step (Equip MageStaff 5) ({ inventory := [Gear MageStaff] } start)
+           g' = step (Unequip 5 Hand) ({ party $= updateAt 5 ({ sp := 4 }) } g)
+       in (map (\c => (maxSp c, c.sp)) (memberAt 5 ({ party $= updateAt 5 ({ sp := 4 }) } g).party), map (.sp) (memberAt 5 g'.party)))
+  , check "the thief's dagger is for thieves" [False, True, False, False]
+      (map (\c => canUse c ThiefDagger) [Fighter, Thief, Priest, Mage])
+  , check "the shield and helm are saved" (Just (Just LargeShield, Just MithrilHelm))
+      (map (\g => map (\c => (c.shield, c.helm)) (memberAt 0 g.party))
+           (loadText dun (saveText ({ party $= updateAt 0 ({ shield := Just LargeShield, helm := Just MithrilHelm }) } start))) >>= id)
+  , check "every shop sells a shield, a cap and a staff" True
+      (all (\b => all (\k => elem (Gear k) (shopStock b)) [SmallShield, LeatherCap, OakStaff]) allBurgs)
+  , check "the mirror shield and the mithril helm are found, not sold" True
+      (not (any (\b => any (\k => elem (Gear k) (shopStock b)) [MirrorShield, MithrilHelm]) allBurgs))
   , check "in battle the member's screen only shows" (Nothing, Detail 1)
       (pick (fighting (MkBattle [MkGroup Slime [5] []] [] 1 []) start) (Detail 1) 0)
   , check "casting outside battle goes back to the camp" CampMenu
@@ -1162,8 +1189,8 @@ worldTownTests =
       (map (\b => maybe False (\c => any (\(from, (to, _)) => from == c && to == worldMap) dun.links) (lookup b dun.towns)) allBurgs)
   , check "each town is its own place" (map Just allBurgs) [townOf dun townMap, townOf dun mareMap, townOf dun sahalMap, townOf dun nordMap, townOf dun karstMap]
   , check "Sahal's shop sells the flame sword" [Gear FlameSword]
-      (step (Buy 7) ({ gold := 900 } (doorIn sahalMap sahalRows 's'))).inventory
-  , check "Linden's shop has nothing past its seven" [] (step (Buy 7) ({ gold := 500 } (atDoorOf 's'))).inventory
+      (step (Buy 10) ({ gold := 900 } (doorIn sahalMap sahalRows 's'))).inventory
+  , check "Linden's shop has nothing past its ten" [] (step (Buy 10) ({ gold := 500 } (atDoorOf 's'))).inventory
   , check "a night at an inn makes that town home" (Mare, Linden)
       ((step (Lodge Stables) (doorIn mareMap mareRows 'i')).home, (step (Lodge Stables) inn).home)
   , check "Return takes the party to the gate of home" (Just (mareMap, maybe (MkPos 0 0) snd (lookup Mare dun.towns)))
@@ -1256,7 +1283,7 @@ depthTests =
   , check "the new monsters have 16 by 16 pictures" True
       (all (\k => length (sprite k) == 16 && all ((== 16) . length) (sprite k)) [Lizardman, Yeti, Mummy, Golem, DeathKnight, FireGiant])
   , check "Mare's shop sells coral mail" [Gear CoralMail]
-      (step (Buy 7) ({ gold := 900 } (doorIn mareMap mareRows 's'))).inventory
+      (step (Buy 10) ({ gold := 900 } (doorIn mareMap mareRows 's'))).inventory
   , check "only a fighter wields the rune blade" [Fighter] (filter (\c => canUse c RuneBlade) [Fighter, Thief, Priest, Mage])
   , check "the rune blade lies in the deepest room of the old castle" [Just (Depth Castle 2)]
       (map (\(f, _, _) => Just (placeOf dun f)) (filter (\(_, _, c) => case c.loot of

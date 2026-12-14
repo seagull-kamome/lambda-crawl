@@ -53,6 +53,15 @@ gearName HolyMace = "聖なる鎚矛"
 gearName Mithril = "ミスリルの鎖帷子"
 gearName CoralMail = "珊瑚の鎧"
 gearName RuneBlade = "ルーンの剣"
+gearName SmallShield = "小盾"
+gearName LargeShield = "大盾"
+gearName MirrorShield = "鏡の盾"
+gearName LeatherCap = "革の帽子"
+gearName IronHelm = "鉄兜"
+gearName MithrilHelm = "ミスリルの兜"
+gearName OakStaff = "樫の杖"
+gearName MageStaff = "魔導の杖"
+gearName ThiefDagger = "盗賊の短剣"
 
 export
 itemName : Item -> String
@@ -119,6 +128,12 @@ restJa Cot = "HP 1/4 と SP"
 restJa Shared = "HP 1/2 と SP"
 restJa Private = "HP 3/4 と SP"
 restJa Suite = "全快し、毒も消える"
+
+slotJa : Slot -> String
+slotJa Hand = "武器"
+slotJa Body = "鎧"
+slotJa Arm = "盾"
+slotJa Head = "兜"
 
 burgName : Burg -> String
 burgName Linden = "リンデン"
@@ -267,11 +282,8 @@ label CampSpells = "呪文"
 label CampMembers = "仲間（ステータスと装備）"
 label CampSleep = "野宿（一日休む）"
 label CampBreak = "キャンプをたたむ"
-label ChangeWeapon = "武器を替える"
-label ChangeArmour = "防具を替える"
-label TakeOffWeapon = "武器を外す"
-label TakeOffArmour = "防具を外す"
-label (GearPickTitle a w) = a ++ "の" ++ (if w then "武器" else "防具") ++ "をどれに？"
+label (TakeOff k) = "外す（" ++ k ++ "）"
+label (GearPickTitle a s) = a ++ "の" ++ slotJa s ++ "をどれに？"
 label NoGearToUse = "（持ち物に替えられる物がない）"
 label (TavernTitle p w) = "酒場  パーティ " ++ show p ++ " 人・控え " ++ show w ++ " 人"
 label RecruitEntry = "仲間を作る"
@@ -313,7 +325,7 @@ label LeaveTitle = "誰をパーティから外しますか？"
 label DetailPickTitle = "誰を見ますか？"
 label (DetailHead c l) = classFull c ++ "  レベル " ++ show l
 label (DetailFight ac h d) = "AC " ++ show ac ++ "  命中 " ++ (if h >= 0 then "+" else "") ++ show h ++ "  ダメージ " ++ d
-label (DetailGear w a) = "武器 " ++ w ++ "  防具 " ++ a
+label (SlotLine s k) = slotJa s ++ " " ++ k
 label (DetailXp x n) = "経験値 " ++ show x ++ "  次のレベルまで " ++ show (n `minus` x)
 label (DetailStatus "") = "状態 良好"
 label (DetailStatus m) = "状態" ++ m

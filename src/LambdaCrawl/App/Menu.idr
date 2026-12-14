@@ -46,7 +46,7 @@ data Menu
   | CampMenu              -- items, spells, members, quests and sleep, outside battle
   | QuestBoard            -- the tavern's quests
   | QuestLog              -- the quests taken and done, from the camp
-  | GearPick Nat Bool     -- the weapon (True) or armour this member changes to
+  | GearPick Nat Slot     -- what this member puts in the slot, or takes off
   | OptionsMenu
 
 public export
@@ -109,7 +109,7 @@ Show Menu where
   show CampMenu = "CampMenu"
   show QuestBoard = "QuestBoard"
   show QuestLog = "QuestLog"
-  show (GearPick i w) = "GearPick " ++ show i ++ " " ++ show w
+  show (GearPick i s) = "GearPick " ++ show i ++ " " ++ show s
   show OptionsMenu = "OptionsMenu"
 
 ||| What a choice in a menu does: a command for the core, or a change of
@@ -180,11 +180,11 @@ afterCast g = if camping g then CampMenu else NoMenu
 ||| The gear in the inventory a member could change to, one entry per kind:
 ||| weapons, or armour.
 export
-gearChoices : Game -> Bool -> List GearKind
+gearChoices : Game -> Slot -> List GearKind
 gearChoices g w = nub (mapMaybe slot g.inventory)
   where
     slot : Item -> Maybe GearKind
-    slot (Gear k) = if isWeapon k == w then Just k else Nothing
+    slot (Gear k) = if slotOf k == w then Just k else Nothing
     slot _ = Nothing
 
 ||| Whom a spell aimed at one member can touch: the dead for the raising,
@@ -285,13 +285,11 @@ pick g HelpMenu _ = (Nothing, HelpMenu)
 pick g DetailPick n = (Nothing, if n < length g.party then Detail n else DetailPick)
 pick g (Detail i) n =
   if not (camping g) then (Nothing, Detail i) else
-  case n of
-    0 => (Nothing, GearPick i True)
-    1 => (Nothing, GearPick i False)
-    2 => (Just (Core (Unequip i True)), Detail i)
-    3 => (Just (Core (Unequip i False)), Detail i)
-    _ => (Nothing, Detail i)
-pick g (GearPick i w) n =
+  case getAt n allSlots of
+    Just s => (Nothing, GearPick i s)
+    Nothing => (Nothing, Detail i)
+pick g (GearPick i w) 0 = (Just (Core (Unequip i w)), Detail i)
+pick g (GearPick i w) (S n) =
   case getAt n (gearChoices g w) of
     Just k => (Just (Core (Equip k i)), Detail i)
     Nothing => (Nothing, GearPick i w)

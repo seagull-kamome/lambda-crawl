@@ -20,7 +20,7 @@ import LambdaCrawl.Core.Rng
 
 export
 header : String
-header = "lambda-crawl save 9"
+header = "lambda-crawl save 10"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -128,22 +128,27 @@ memberCode c =
   joinBy "|" [ c.name, classCode c.cls, show c.level, show c.hp, show c.maxHp, show c.sp, show c.xp
              , maybe "-" show c.wielded, maybe "-" show c.worn
              , if c.poisoned then "poisoned" else "-", if c.paralyzed then "paralyzed" else "-"
-             , raceCode c.race, joinBy "," (map show (abilityList c.abilities)) ]
+             , raceCode c.race, joinBy "," (map show (abilityList c.abilities))
+             , maybe "-" show c.shield, maybe "-" show c.helm ]
 
 parseMember : String -> Maybe Character
 parseMember s =
   case forget (split (== '|') s) of
     [n, c, l, hp, m, sp, xp, w, a] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
-                     (parseNat sp) (parseNat xp) (gear w) (gear a) (Just False) (Just False)
+                     (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (Just False) (Just False)
                      (Just Human) (map standard (parseClass c)) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
-                     (parseNat sp) (parseNat xp) (gear w) (gear a) (flag "poisoned" p) (flag "paralyzed" z)
+                     (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (flag "poisoned" p) (flag "paralyzed" z)
                      (Just Human) (map standard (parseClass c)) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
-                     (parseNat sp) (parseNat xp) (gear w) (gear a) (flag "poisoned" p) (flag "paralyzed" z)
+                     (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (flag "poisoned" p) (flag "paralyzed" z)
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) |]
+    [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab, sh, he] =>
+      [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
+                     (parseNat sp) (parseNat xp) (gear w) (gear a) (gear sh) (gear he) (flag "poisoned" p) (flag "paralyzed" z)
                      (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) |]
     _ => Nothing
   where
@@ -223,12 +228,13 @@ loadText : Dungeon -> String -> Maybe Game
 loadText d text = do
   (h :: rest) <- Just (lines text)
     | [] => Nothing
-  -- Version 8 keeps no home town;
+  -- Version 9 keeps no shields or helms;
+  -- version 8 keeps no home town;
   -- version 7 keeps no days for quests done and no herbs picked;
   -- version 6 has no quests; version 5 also has no races or abilities; version 4 also counts no days;
   -- version 3 also has nobody waiting at the tavern; version 2 also has
   -- no poison or paralysis.
-  if not (elem h [header, "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
+  if not (elem h [header, "lambda-crawl save 9", "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
   let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
@@ -257,7 +263,7 @@ loadText d text = do
   if null party then Nothing else Just ()
   -- Before version 9 the world was the region at (18, 12) of today's:
   -- cells outside move there, and a party in the town starts at its gate.
-  let wide = h == header
+  let wide = h == header || h == "lambda-crawl save 9"
       moved : (Nat, Pos) -> Maybe (Nat, Pos)
       moved (f, p) =
         if wide then Just (f, p) else
