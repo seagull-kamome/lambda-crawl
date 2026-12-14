@@ -72,6 +72,12 @@ itemName IronKey = "鉄の鍵"
 itemName Orb = "古の宝珠"
 itemName DragonFang = "竜の牙"
 itemName (Gear k) = gearName k
+itemName ManaPotion = "魔力の薬"
+itemName Restorative = "気付け薬"
+itemName Elixir = "万能薬"
+itemName FireFlask = "火炎瓶"
+itemName SmokeBall = "煙玉"
+itemName ReturnScroll = "帰還の巻物"
 
 export
 siteName : Site -> String
@@ -282,6 +288,8 @@ label CampSpells = "呪文"
 label CampMembers = "仲間（ステータスと装備）"
 label CampSleep = "野宿（一日休む）"
 label CampBreak = "キャンプをたたむ"
+label ItemKey = "i 道具"
+label (BattleItemsTitle a) = a ++ "は何を使う？"
 label (TakeOff k) = "外す（" ++ k ++ "）"
 label (GearPickTitle a s) = a ++ "の" ++ slotJa s ++ "をどれに？"
 label NoGearToUse = "（持ち物に替えられる物がない）"
@@ -378,6 +386,7 @@ orderName : Order -> String
 orderName (Fight _) = "戦う"
 orderName Parry = "防御"
 orderName (Cast s _) = spellName s
+orderName (UseItem i _) = itemName i
 
 export
 noteText : Note -> String
@@ -476,6 +485,11 @@ noteText (PoisonAche a) = a ++ "は毒で眠れず、体が弱った。"
 noteText Ambushed = "夜中に魔物が襲ってきた！"
 noteText InTown = "町の通りだ。建物の入口で Enter を押すと中に入れる。"
 noteText (UsedPotion a d) = "回復薬で" ++ a ++ "が " ++ show d ++ " 回復"
+noteText (UsedItem "" i) = itemName i ++ "を使った。"
+noteText (UsedItem a i) = a ++ "は" ++ itemName i ++ "を使った。"
+noteText (ItemGone a i) = a ++ "の" ++ itemName i ++ "は、もう残っていなかった。"
+noteText (SpRestored a n) = a ++ "の SP が " ++ show n ++ " 戻った。"
+noteText (NoneLeft i) = itemName i ++ "を持っていない。"
 noteText NoPotion = "回復薬がない。"
 noteText NoNeed = "傷ついた仲間はいない。"
 noteText (Revived a) = a ++ "が生き返った！"

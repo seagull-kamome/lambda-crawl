@@ -237,6 +237,7 @@ parameters (t : Catalog) (cm : ColorMode)
         key o label = styled (if canOrder g.party i o then plain else dim) (label ++ "  ")
     in [ text (t.asksOrder who)
        , row [] [ key (Fight 0) t.fightKey, key Parry t.parryKey, styled (if canCast g i then plain else dim) (t.castKey ++ "  ")
+                , styled (if null (battleStock g) then dim else plain) (t.label ItemKey ++ "  ")
                 , styled plain (t.runKey ++ "  "), styled dim t.battleHelp ]
        ]
 
@@ -276,6 +277,15 @@ parameters (t : Catalog) (cm : ColorMode)
   diceText d =
     show d.count ++ "d" ++ show d.sides
     ++ (if d.bonus > 0 then "+" ++ show d.bonus else if d.bonus < 0 then show d.bonus else "")
+
+  ||| The groups still standing, numbered, to throw or cast at.
+  groupEntries : Game -> List (Node Msg)
+  groupEntries g =
+    maybe [] (\b => zipWith (\n, j => case getAt j b.groups of
+                                      Just gr => entry n True (t.monsterName gr.kind ++ " ×" ++ show (length (livingFoes gr.hp)))
+                                      Nothing => text "")
+                           [0 .. length (groupsStanding g)] (groupsStanding g))
+          (inBattle g)
 
   menuLines : Game -> Menu -> (String, List (Node Msg))
   menuLines g NoMenu = ("", [])
@@ -318,6 +328,10 @@ parameters (t : Catalog) (cm : ColorMode)
       usable Potion = True
       usable Antidote = True
       usable Herb = True
+      usable ManaPotion = True
+      usable Restorative = True
+      usable Elixir = True
+      usable ReturnScroll = True
       usable _ = False
   menuLines g CampMenu =
     ( t.label (CampTitle g.day)
@@ -419,7 +433,18 @@ parameters (t : Catalog) (cm : ColorMode)
                    ss => map text (wrapWords 46 ss)) )
   menuLines g (ItemTarget Antidote) =
     (t.giveTitle Antidote, memberEntries (\c => alive c && c.poisoned) hpText g)
+  menuLines g (ItemTarget Restorative) =
+    (t.giveTitle Restorative, memberEntries (\c => alive c && c.paralyzed) hpText g)
+  menuLines g (ItemTarget ManaPotion) =
+    (t.giveTitle ManaPotion, memberEntries (\c => alive c && casts c.cls && c.sp < maxSp c) (\c => hpText c ++ " SP" ++ show c.sp) g)
   menuLines g (ItemTarget i) = (t.giveTitle i, memberEntries alive hpText g)
+  menuLines g (BattleItems i) =
+    ( t.label (BattleItemsTitle (maybe "?" (.name) (memberAt i g.party)))
+    , case battleStock g of
+        [] => [styled dim t.noItems]
+        its => map (\(n, it) => entry n True (t.itemName it ++ " ×" ++ show (count (== it) g.inventory))) (numbered its) )
+  menuLines g (ItemAlly _ it) = (t.giveTitle it, memberEntries alive hpText g)
+  menuLines g (ItemFoe _ _) = (t.groupTitle, groupEntries g)
   menuLines g CasterMenu =
     ( t.casterTitle
     , map (\(i, c) => entry i (canAct c && c.sp > 0 && not (null (spellsFor g i)))
@@ -433,13 +458,7 @@ parameters (t : Catalog) (cm : ColorMode)
                                      (padTo 14 (t.spellName s) ++ "SP" ++ show (spellCost s)))
                   (numbered ss) )
   menuLines g (SpellTarget _ s) = (t.targetTitle s, memberEntries (fitTarget s) hpText g)
-  menuLines g (FoeTarget _ _) =
-    ( t.groupTitle
-    , maybe [] (\b => zipWith (\n, j => case getAt j b.groups of
-                                          Just gr => entry n True (t.monsterName gr.kind ++ " ×" ++ show (length (livingFoes gr.hp)))
-                                          Nothing => text "")
-                               [0 .. length (groupsStanding g)] (groupsStanding g))
-              (inBattle g) )
+  menuLines g (FoeTarget _ _) = (t.groupTitle, groupEntries g)
   menuLines g OptionsMenu =
     ( t.optionsTitle
     , [ entry 0 True (t.languageLabel ++ ": " ++ t.langName)
@@ -585,6 +604,7 @@ keyMsg m i =
            Fighting b =>
              case (i, chooser m.game.party b) of
                (Press (KChar 'c') _, Just who) => Just (Open (SpellMenu who))
+               (Press (KChar 'i') _, Just who) => Just (Open (BattleItems who))
                (Press (KChar 'f') _, Just who) =>
                  if not (canOrder m.game.party who (Fight 0)) then Nothing
                  else Just (either Open Act (fightChoice m.game who))

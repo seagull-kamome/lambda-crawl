@@ -57,6 +57,12 @@ itemCode IronKey = "key"
 itemCode Orb = "orb"
 itemCode DragonFang = "fang"
 itemCode (Gear k) = "gear:" ++ show k
+itemCode ManaPotion = "mana"
+itemCode Restorative = "salts"
+itemCode Elixir = "elixir"
+itemCode FireFlask = "flask"
+itemCode SmokeBall = "smoke"
+itemCode ReturnScroll = "scroll"
 
 parseItem : String -> Maybe Item
 parseItem "potion" = Just Potion
@@ -65,6 +71,12 @@ parseItem "herb" = Just Herb
 parseItem "key" = Just IronKey
 parseItem "orb" = Just Orb
 parseItem "fang" = Just DragonFang
+parseItem "mana" = Just ManaPotion
+parseItem "salts" = Just Restorative
+parseItem "elixir" = Just Elixir
+parseItem "flask" = Just FireFlask
+parseItem "smoke" = Just SmokeBall
+parseItem "scroll" = Just ReturnScroll
 parseItem s = if isPrefixOf "gear:" s then map Gear (parseGear (pack (drop 5 (unpack s)))) else Nothing
 
 modeCode : Mode -> String

@@ -11,6 +11,7 @@
 module LambdaCrawl.Core.Combat
 
 import Data.List
+import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
@@ -25,13 +26,14 @@ import LambdaCrawl.Core.Spell
 ||| ally's index in the party; for one aimed at a foe, the group (none:
 ||| any group).
 public export
-data Order = Fight Nat | Parry | Cast Spell (Maybe Nat)
+data Order = Fight Nat | Parry | Cast Spell (Maybe Nat) | UseItem Item (Maybe Nat)
 
 public export
 Eq Order where
   Fight j == Fight k = j == k
   Parry == Parry = True
   Cast s t == Cast s' t' = s == s' && t == t'
+  UseItem i t == UseItem i' t' = i == i' && t == t'
   _ == _ = False
 
 public export
@@ -39,6 +41,7 @@ Show Order where
   show (Fight j) = "Fight " ++ show j
   show Parry = "Parry"
   show (Cast s t) = "Cast " ++ show s ++ " " ++ show t
+  show (UseItem i t) = "UseItem " ++ show i ++ " " ++ show t
 
 public export
 record Group where
@@ -147,6 +150,26 @@ export
 chooser : List Character -> Battle -> Maybe Nat
 chooser party b = memberAt (length b.orders) (actingIndices party)
 
+||| The items that can be used in battle.
+export
+battleItem : Item -> Bool
+battleItem Potion = True
+battleItem Antidote = True
+battleItem Herb = True
+battleItem ManaPotion = True
+battleItem Restorative = True
+battleItem Elixir = True
+battleItem FireFlask = True
+battleItem SmokeBall = True
+battleItem _ = False
+
+||| Whom an item is used on: a member, a group, or nobody (the smoke ball).
+export
+itemAim : Item -> Aim
+itemAim FireFlask = OneFoe
+itemAim SmokeBall = AllFoes
+itemAim _ = OneAlly
+
 ||| Whether member `i` may take this order now.
 export
 canOrder : List Character -> Nat -> Order -> Bool
@@ -157,6 +180,8 @@ canOrder party i (Cast s t) =
     Just c => battleSpell s && elem s (knownSpells c.cls c.level) && c.sp >= spellCost s
               && (aim s /= OneAlly || maybe False (\j => maybe False alive (memberAt j party)) t)
     Nothing => False
+canOrder party i (UseItem it t) =
+  battleItem it && (itemAim it /= OneAlly || maybe False (\j => maybe False alive (memberAt j party)) t)
 
 ||| Record the order of the current chooser if it is allowed.
 export
@@ -185,6 +210,10 @@ record RoundState where
   log : List Note
   parrying : List Nat
   shields : List (Nat, Int)
+  ||| The party's items; one goes when it is used.
+  bag : List Item
+  ||| A smoke ball was thrown: nobody acts any more this round.
+  fled : Bool
 
 say : Note -> RoundState -> RoundState
 say n = { log $= (++ [n]) }
@@ -333,6 +362,42 @@ castSpell i c s t st =
         Just (j, m) => if alive m then f j m.name else say (Fizzled c.name) (spendSp i (spellCost s) st)
         Nothing => say (Fizzled c.name) (spendSp i (spellCost s) st)
 
+||| A member uses an item from the bag; if another member used the last
+||| one earlier in the round, nothing happens.
+useItem : Character -> Item -> Maybe Nat -> RoundState -> RoundState
+useItem c it t st =
+  if not (elem it st.bag) then say (ItemGone c.name it) st else
+  let st0 = say (UsedItem c.name it) ({ bag $= dropOne } st)
+  in case it of
+       FireFlask =>
+         case pickFoe t st0 of
+           (Nothing, st1) => st1
+           (Just (j, _), st1) => foldl (blastWith (MkDice 2 6 0)) st1 (filter (\(j', _) => j' == j) (standing st1.pack))
+       SmokeBall => say Escaped ({ fled := True } st0)
+       _ => case t >>= \j => map (\m => (j, m)) (memberAt j st0.crew) of
+              Just (j, m) => if alive m then mend j m st0 else st0
+              Nothing => st0
+  where
+    dropOne : List Item -> List Item
+    dropOne [] = []
+    dropOne (x :: xs) = if x == it then xs else x :: dropOne xs
+
+    cureWith : Nat -> String -> (Character -> Character) -> RoundState -> RoundState
+    cureWith j who f st = say (Cured who) ({ crew $= updateAt j f } st)
+
+    mend : Nat -> Character -> RoundState -> RoundState
+    mend j m st =
+      case it of
+        Potion => healMember (Just (MkDice 2 8 0)) j st
+        Herb => healMember (Just (MkDice 1 4 2)) j st
+        Antidote => if m.poisoned then cureWith j m.name ({ poisoned := False }) st else st
+        Restorative => if m.paralyzed then cureWith j m.name ({ paralyzed := False }) st else st
+        Elixir => let st' = healMember Nothing j st
+                  in if m.poisoned || m.paralyzed then cureWith j m.name cure st' else st'
+        ManaPotion => let gain = min 3 (maxSp m `minus` m.sp)
+                      in say (SpRestored m.name gain) ({ crew $= updateAt j ({ sp $= (+ gain) }) } st)
+        _ => st
+
 ||| The harm `hurt` befalls the member unless luck turns it aside.
 unlessLucky : Character -> RoundState -> RoundState -> RoundState
 unlessLucky c hurt st =
@@ -445,13 +510,14 @@ act st (Member i o) =
   case memberAt i st.crew of
     Nothing => st
     Just c =>
-      if not (canAct c) || null (standing st.pack) then st else
+      if st.fled || not (canAct c) || null (standing st.pack) then st else
       case o of
         Fight j => melee j c st
         Parry => st
         Cast s t => castSpell i c s t st
+        UseItem it t => useItem c it t st
 act st (Foe j k) =
-  if maybe False (> 0) (foeHp (j, k) st.pack) && not (isAsleep (j, k) st.pack)
+  if not st.fled && maybe False (> 0) (foeHp (j, k) st.pack) && not (isAsleep (j, k) st.pack)
      && not (null (livingIndices st.crew))
      then foeTurn (kindOf j st) st
      else st
@@ -504,21 +570,27 @@ wakeUp (gr :: rest) g =
     keep : List Nat -> Group -> Group
     keep ks gr = { asleep := filter (\k => maybe False (> 0) (getAt k gr.hp)) ks } gr
 
-runRound : List (Nat, Order) -> List Character -> Battle -> Rng -> List Note
-        -> (List Character, Battle, Rng, List Note, Outcome)
-runRound members party b g pre =
+runRound : List Item -> List (Nat, Order) -> List Character -> Battle -> Rng -> List Note
+        -> (List Character, Battle, Rng, List Note, Outcome, List Item)
+runRound bag members party b g pre =
   let (actors, g1) = initiative members b.groups party g
       parrying = parryingOf members
-      st : RoundState = regrow (foldl act (MkRound party b.groups g1 pre parrying b.wards) actors)
-      outcome = outcomeOf st.crew st.pack
+      st : RoundState = regrow (foldl act (MkRound party b.groups g1 pre parrying b.wards bag False) actors)
+      outcome = if st.fled then Fled else outcomeOf st.crew st.pack
       notes = if outcome == Lost then st.log ++ [Wiped] else st.log
       (groups', g2) = wakeUp st.pack st.gen
-  in (map poisonTick st.crew, { groups := groups', orders := [], round $= S, wards := st.shields } b, g2, notes, outcome)
+  in (map poisonTick st.crew, { groups := groups', orders := [], round $= S, wards := st.shields } b, g2, notes, outcome, st.bag)
+
+||| Resolve a round once every living member has an order, with the
+||| party's items; the items left come back last.
+export
+fightRoundWith : List Item -> List Character -> Battle -> Rng -> (List Character, Battle, Rng, List Note, Outcome, List Item)
+fightRoundWith bag party b g = runRound bag (zip (actingIndices party) b.orders) party b g []
 
 ||| Resolve a round once every living member has an order.
 export
 fightRound : List Character -> Battle -> Rng -> (List Character, Battle, Rng, List Note, Outcome)
-fightRound party b g = runRound (zip (actingIndices party) b.orders) party b g []
+fightRound party b g = let (p, b', g', ns, o, _) = fightRoundWith [] party b g in (p, b', g', ns, o)
 
 ||| Try to run: two chances in three.  On a failure the monsters get a round
 ||| to themselves.
@@ -528,4 +600,4 @@ fleeRound party b g =
   let (ok, g1) = chance 2 3 g
   in if ok
         then (party, b, g1, [Escaped], Fled)
-        else runRound [] party b g1 [NoEscape]
+        else let (p, b', g', ns, o, _) = runRound [] [] party b g1 [NoEscape] in (p, b', g', ns, o)

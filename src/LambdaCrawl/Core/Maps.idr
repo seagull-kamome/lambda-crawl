@@ -431,7 +431,7 @@ depthChests =
   , (29, MkPos 0 0, MkChest (Gold 500) True)
   , (29, MkPos 12 4, MkChest (Found Antidote) False)
   , (30, MkPos 2 2, MkChest (Gold 600) False)
-  , (30, MkPos 10 2, MkChest (Found Potion) False)
+  , (30, MkPos 10 2, MkChest (Found Elixir) False)
   , (30, MkPos 2 8, MkChest (Found (Gear RuneBlade)) False)
   , (30, MkPos 10 8, MkChest (Gold 800) True)
   , (31, MkPos 12 0, MkChest (Gold 400) False)
@@ -439,7 +439,7 @@ depthChests =
   , (32, MkPos 12 0, MkChest (Gold 600) True)
   , (32, MkPos 2 8, MkChest (Found (Gear FlameSword)) False)
   , (33, MkPos 0 0, MkChest (Gold 1000) False)
-  , (33, MkPos 12 0, MkChest (Found Potion) False)
+  , (33, MkPos 12 0, MkChest (Found Elixir) False)
   , (33, MkPos 0 8, MkChest (Found (Gear MithrilHelm)) False)
   , (33, MkPos 12 8, MkChest (Gold 1000) True)
   ]

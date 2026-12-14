@@ -13,6 +13,7 @@ import LambdaCrawl.Core.Monster
 ||| `DragonFang` is the proof of the dragon's fall: coming home with it wins.
 public export
 data Item = Potion | Antidote | Herb | IronKey | Orb | DragonFang | Gear GearKind
+  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll
 
 public export
 Eq Item where
@@ -22,6 +23,12 @@ Eq Item where
   Orb == Orb = True
   Herb == Herb = True
   DragonFang == DragonFang = True
+  ManaPotion == ManaPotion = True
+  Restorative == Restorative = True
+  Elixir == Elixir = True
+  FireFlask == FireFlask = True
+  SmokeBall == SmokeBall = True
+  ReturnScroll == ReturnScroll = True
   Gear a == Gear b = a == b
   _ == _ = False
 
@@ -33,6 +40,12 @@ Show Item where
   show Orb = "Orb"
   show Herb = "Herb"
   show DragonFang = "DragonFang"
+  show ManaPotion = "ManaPotion"
+  show Restorative = "Restorative"
+  show Elixir = "Elixir"
+  show FireFlask = "FireFlask"
+  show SmokeBall = "SmokeBall"
+  show ReturnScroll = "ReturnScroll"
   show (Gear k) = "Gear " ++ show k
 
 export
@@ -41,6 +54,12 @@ itemPrice Potion = 25
 itemPrice Antidote = 15
 itemPrice Herb = 10
 itemPrice (Gear k) = gearPrice k
+itemPrice ManaPotion = 80
+itemPrice Restorative = 40
+itemPrice Elixir = 400
+itemPrice FireFlask = 30
+itemPrice SmokeBall = 50
+itemPrice ReturnScroll = 150
 itemPrice _ = 0
 
 ||| What the shop pays for an item: half its price.  Items without a
@@ -326,9 +345,16 @@ gateOf d b = maybe d.town id (lookup b d.towns)
 export
 shopStock : Burg -> List Item
 shopStock b =
-  [ Potion, Antidote, Gear Dagger, Gear Mace, Gear Leather, Gear Sword, Gear ChainMail
-  , Gear OakStaff, Gear SmallShield, Gear LeatherCap ] ++ map Gear (more b)
+  [Potion, Antidote, Restorative, SmokeBall, ReturnScroll] ++ remedies b
+  ++ map Gear [Mace, Leather, Sword, ChainMail, OakStaff, SmallShield, LeatherCap] ++ map Gear (more b)
   where
+    remedies : Burg -> List Item
+    remedies Mare = [ManaPotion]
+    remedies Nord = [ManaPotion]
+    remedies Sahal = [FireFlask]
+    remedies Karst = [FireFlask]
+    remedies Linden = []
+
     more : Burg -> List GearKind
     more Mare = [CoralMail, LargeShield]
     more Sahal = [FlameSword, IronHelm, ThiefDagger]

@@ -28,6 +28,8 @@ data Label
   | CampSleep
   | CampBreak
   | TakeOff String              -- what is taken off
+  | ItemKey                     -- the battle key for items
+  | BattleItemsTitle String     -- who uses an item
   | GearPickTitle String Slot   -- whose, which slot
   | NoGearToUse
   | TavernTitle Nat Nat   -- in the party, waiting

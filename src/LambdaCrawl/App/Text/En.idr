@@ -72,6 +72,12 @@ itemName IronKey = "Iron Key"
 itemName DragonFang = "Dragon Fang"
 itemName Orb = "Ancient Orb"
 itemName (Gear k) = gearName k
+itemName ManaPotion = "Mana potion"
+itemName Restorative = "Smelling salts"
+itemName Elixir = "Elixir"
+itemName FireFlask = "Fire flask"
+itemName SmokeBall = "Smoke ball"
+itemName ReturnScroll = "Return scroll"
 
 export
 siteName : Site -> String
@@ -268,6 +274,8 @@ label CampSpells = "Spells"
 label CampMembers = "Members (status and gear)"
 label CampSleep = "Sleep out (a day)"
 label CampBreak = "Break camp"
+label ItemKey = "i items"
+label (BattleItemsTitle a) = "What does " ++ a ++ " use?"
 label (TakeOff k) = "Take off (" ++ k ++ ")"
 label (GearPickTitle a s) = slotEn s ++ " for " ++ a ++ "?"
 label NoGearToUse = "(nothing to change to)"
@@ -364,6 +372,7 @@ orderName : Order -> String
 orderName (Fight _) = "Fight"
 orderName Parry = "Parry"
 orderName (Cast s _) = spellName s
+orderName (UseItem i _) = itemName i
 
 export
 noteText : Note -> String
@@ -462,6 +471,11 @@ noteText (PoisonAche a) = "The poison keeps " ++ a ++ " awake; " ++ a ++ " weake
 noteText Ambushed = "Monsters come in the night!"
 noteText InTown = "A street of the town. Press Enter at a door to go in."
 noteText (UsedPotion a d) = "A potion heals " ++ a ++ " " ++ show d
+noteText (UsedItem "" i) = "Used the " ++ itemName i ++ "."
+noteText (UsedItem a i) = a ++ " uses the " ++ itemName i ++ "."
+noteText (ItemGone a i) = "No " ++ itemName i ++ " is left for " ++ a ++ "."
+noteText (SpRestored a n) = a ++ " regains " ++ show n ++ " SP."
+noteText (NoneLeft i) = "You have no " ++ itemName i ++ "."
 noteText NoPotion = "No potions."
 noteText NoNeed = "Nobody is hurt."
 noteText (Revived a) = a ++ " lives again!"

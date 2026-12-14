@@ -579,12 +579,12 @@ exploreTests =
 
 gearTests : List Result
 gearTests =
-  [ check "buy at the shop" (Just 80, [Gear Dagger])
-      (let g = step (Buy 2) ({ gold := 100 } shop) in (Just g.gold, g.inventory))
+  [ check "buy at the shop" (Just 40, [Gear Mace])
+      (let g = step (Buy 5) ({ gold := 100 } shop) in (Just g.gold, g.inventory))
   , check "no buying away from the shop" [NotHere Shop]
       (step (Buy 1) ({ gold := 100 } town)).notes
   , check "too poor" ([TooPoor 150], 100)
-      (let g = step (Buy 6) ({ gold := 100 } shop) in (g.notes, g.gold))
+      (let g = step (Buy 8) ({ gold := 100 } shop) in (g.notes, g.gold))
   , check "the shop sells antidotes" (Just 85, [Antidote])
       (let g = step (Buy 1) ({ gold := 100 } shop) in (Just g.gold, g.inventory))
   , check "the shop buys for half the price" (Just 60, [Potion])
@@ -1189,8 +1189,8 @@ worldTownTests =
       (map (\b => maybe False (\c => any (\(from, (to, _)) => from == c && to == worldMap) dun.links) (lookup b dun.towns)) allBurgs)
   , check "each town is its own place" (map Just allBurgs) [townOf dun townMap, townOf dun mareMap, townOf dun sahalMap, townOf dun nordMap, townOf dun karstMap]
   , check "Sahal's shop sells the flame sword" [Gear FlameSword]
-      (step (Buy 10) ({ gold := 900 } (doorIn sahalMap sahalRows 's'))).inventory
-  , check "Linden's shop has nothing past its ten" [] (step (Buy 10) ({ gold := 500 } (atDoorOf 's'))).inventory
+      (step (Buy 13) ({ gold := 900 } (doorIn sahalMap sahalRows 's'))).inventory
+  , check "Linden's shop has nothing past its twelve" [] (step (Buy 12) ({ gold := 500 } (atDoorOf 's'))).inventory
   , check "a night at an inn makes that town home" (Mare, Linden)
       ((step (Lodge Stables) (doorIn mareMap mareRows 'i')).home, (step (Lodge Stables) inn).home)
   , check "Return takes the party to the gate of home" (Just (mareMap, maybe (MkPos 0 0) snd (lookup Mare dun.towns)))
@@ -1234,6 +1234,58 @@ belowTown (m, rows) =
 ||| At the tavern of another town.
 tavernIn : Nat -> List String -> Game
 tavernIn m rows = doorIn m rows 'p'
+
+||| One round against two tough skeletons, with these orders and items.
+itemRound : List Order -> List Item -> Game -> Game
+itemRound os items g = spellRound os ({ inventory := items } g)
+
+isItemGone : Note -> Bool
+isItemGone (ItemGone _ _) = True
+isItemGone _ = False
+
+itemTests : List Result
+itemTests =
+  [ check "a mana potion gives back 3 SP" (Just 3, [])
+      (let g = step (UseOn ManaPotion 2) ({ inventory := [ManaPotion] } (trained 2 4 0 start))
+       in (map (.sp) (memberAt 2 g.party), g.inventory))
+  , check "a mana potion is not wasted on a fighter" ([NoNeed], [ManaPotion])
+      (let g = step (UseOn ManaPotion 0) ({ inventory := [ManaPotion] } start) in (take 1 g.notes, g.inventory))
+  , check "smelling salts cure paralysis" (Just False)
+      (map (.paralyzed) (memberAt 0 (step (UseOn Restorative 0) ({ inventory := [Restorative] } (paralyse 0 start))).party))
+  , check "the elixir heals fully and cures" (Just (12, False, False))
+      (map (\c => (c.hp, c.poisoned, c.paralyzed))
+           (memberAt 0 (step (UseOn Elixir 0) ({ inventory := [Elixir], party $= updateAt 0 ({ hp := 1 }) } (paralyse 0 (poison 0 start)))).party))
+  , check "the return scroll takes the party home" (Just (townMap, []))
+      (let g = step ReadScroll ({ inventory := [ReturnScroll] } (onFloor 1 (MkPos 9 5) North))
+       in Just (g.floor, g.inventory))
+  , check "no scroll, no return" [NoneLeft ReturnScroll] (take 1 (step ReadScroll (onFloor 1 (MkPos 9 5) North)).notes)
+  , check "a potion in battle heals and is used up" (True, [])
+      (let g = itemRound (UseItem Potion (Just 0) :: replicate 5 Parry) [Potion] ({ party $= updateAt 0 ({ hp := 1 }) } start)
+       in (elem (UsedItem "アルド" Potion) g.notes, g.inventory))
+  , check "the last potion is used only once" (True, [])
+      (let g = itemRound (UseItem Potion (Just 0) :: UseItem Potion (Just 0) :: replicate 4 Parry) [Potion] start
+       in (any isItemGone g.notes, g.inventory))
+  , check "no potion, no order" [NoneLeft Potion] (take 1 (step (Give (UseItem Potion (Just 0))) (fighting (MkBattle [MkGroup Skeleton [99] []] [] 1 []) start)).notes)
+  , check "the fire flask burns a whole group" True
+      (all (\s => let g = itemRound (UseItem FireFlask Nothing :: replicate 5 Parry) [FireFlask] ({ rng := fromSeed s, party $= updateAt 0 ({ hp := 99, maxHp := 99 }) } start)
+                  in length (filter isFoeHurt g.notes) == 2) seeds)
+  , check "a smoke ball always escapes" (True, [])
+      (all (\s => let g = itemRound (UseItem SmokeBall Nothing :: replicate 5 Parry) [SmokeBall] ({ rng := fromSeed s, party $= updateAt 0 ({ hp := 99, maxHp := 99 }) } start)
+                  in isNothing (inBattle g)) seeds, (itemRound (UseItem SmokeBall Nothing :: replicate 5 Parry) [SmokeBall] start).inventory)
+  , check "no smoke ball hides the party from the dragon" [NoFleeing]
+      (take 1 (step (Give (UseItem SmokeBall Nothing)) ({ inventory := [SmokeBall] } (fighting (MkBattle [MkGroup Dragon [99] []] [] 1 []) start))).notes)
+  , check "the battle lists only the items for battle" [Potion, FireFlask]
+      (battleStock ({ inventory := [Gear Sword, Potion, ReturnScroll, FireFlask, Potion] } start))
+  , check "the new items are saved" (Just [ManaPotion, Restorative, Elixir, FireFlask, SmokeBall, ReturnScroll])
+      (map (.inventory) (loadText dun (saveText ({ inventory := [ManaPotion, Restorative, Elixir, FireFlask, SmokeBall, ReturnScroll] } start))))
+  , check "every shop sells salts, smoke balls and scrolls" True
+      (all (\b => all (\i => elem i (shopStock b)) [Restorative, SmokeBall, ReturnScroll]) allBurgs)
+  , check "no shop lists more than sixteen things, so the list fits" True (all (\b => length (shopStock b) <= 16) allBurgs)
+  , check "the elixir is found, not sold" True (not (any (\b => elem Elixir (shopStock b)) allBurgs))
+  , check "items in battle go through the menu" ((Nothing, ItemAlly 0 Potion), (Just (Core (Give (UseItem Potion (Just 1)))), NoMenu))
+      (let g = { inventory := [Potion] } (fighting (MkBattle [MkGroup Skeleton [99] []] [] 1 []) start)
+       in (pick g (BattleItems 0) 0, pick g (ItemAlly 0 Potion) 1))
+  ]
 
 deliveryTests : List Result
 deliveryTests =
@@ -1283,7 +1335,7 @@ depthTests =
   , check "the new monsters have 16 by 16 pictures" True
       (all (\k => length (sprite k) == 16 && all ((== 16) . length) (sprite k)) [Lizardman, Yeti, Mummy, Golem, DeathKnight, FireGiant])
   , check "Mare's shop sells coral mail" [Gear CoralMail]
-      (step (Buy 10) ({ gold := 900 } (doorIn mareMap mareRows 's'))).inventory
+      (step (Buy 13) ({ gold := 900 } (doorIn mareMap mareRows 's'))).inventory
   , check "only a fighter wields the rune blade" [Fighter] (filter (\c => canUse c RuneBlade) [Fighter, Thief, Priest, Mage])
   , check "the rune blade lies in the deepest room of the old castle" [Just (Depth Castle 2)]
       (map (\(f, _, _) => Just (placeOf dun f)) (filter (\(_, _, c) => case c.loot of
@@ -1556,7 +1608,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

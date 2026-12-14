@@ -32,6 +32,9 @@ data Menu
   | SpellMenu Nat         -- the spells of this member
   | SpellTarget Nat Spell -- the ally this member's spell is aimed at
   | FoeTarget Nat (Maybe Spell) -- the group this member fights or casts at
+  | BattleItems Nat       -- the items this member may use in battle
+  | ItemAlly Nat Item     -- whom this member uses the item on
+  | ItemFoe Nat Item      -- the group this member throws the item at
   | TavernMenu
   | RaceMenu              -- the race of a new character
   | StatsMenu Race Abilities  -- spending the bonus points
@@ -63,6 +66,9 @@ Eq Menu where
   SpellMenu a == SpellMenu b = a == b
   SpellTarget a s == SpellTarget b t = a == b && s == t
   FoeTarget a s == FoeTarget b t = a == b && s == t
+  BattleItems a == BattleItems b = a == b
+  ItemAlly a i == ItemAlly b j = a == b && i == j
+  ItemFoe a i == ItemFoe b j = a == b && i == j
   TavernMenu == TavernMenu = True
   RaceMenu == RaceMenu = True
   StatsMenu r a == StatsMenu q b = r == q && a == b
@@ -95,6 +101,9 @@ Show Menu where
   show (SpellMenu i) = "SpellMenu " ++ show i
   show (SpellTarget i s) = "SpellTarget " ++ show i ++ " " ++ show s
   show (FoeTarget i s) = "FoeTarget " ++ show i ++ " " ++ show s
+  show (BattleItems i) = "BattleItems " ++ show i
+  show (ItemAlly i it) = "ItemAlly " ++ show i ++ " " ++ show it
+  show (ItemFoe i it) = "ItemFoe " ++ show i ++ " " ++ show it
   show TavernMenu = "TavernMenu"
   show RaceMenu = "RaceMenu"
   show (StatsMenu r a) = "StatsMenu " ++ show r ++ " " ++ show a
@@ -177,6 +186,12 @@ camping g = case g.mode of
 afterCast : Game -> Menu
 afterCast g = if camping g then CampMenu else NoMenu
 
+||| The kinds of item the party has that can be used in battle, in the
+||| order first acquired.
+export
+battleStock : Game -> List Item
+battleStock g = nub (filter battleItem g.inventory)
+
 ||| The gear in the inventory a member could change to, one entry per kind:
 ||| weapons, or armour.
 export
@@ -230,10 +245,17 @@ pick g ItemMenu n =
     Just (Potion, _) => (Nothing, ItemTarget Potion)
     Just (Antidote, _) => (Nothing, ItemTarget Antidote)
     Just (Herb, _) => (Nothing, ItemTarget Herb)
+    Just (ManaPotion, _) => (Nothing, ItemTarget ManaPotion)
+    Just (Restorative, _) => (Nothing, ItemTarget Restorative)
+    Just (Elixir, _) => (Nothing, ItemTarget Elixir)
+    Just (ReturnScroll, _) => (Just (Core ReadScroll), NoMenu)
     _ => (Nothing, ItemMenu)
 pick g (ItemTarget Potion) n = (Just (Core (PotionOn n)), ItemMenu)
 pick g (ItemTarget Antidote) n = (Just (Core (AntidoteOn n)), ItemMenu)
 pick g (ItemTarget Herb) n = (Just (Core (HerbOn n)), ItemMenu)
+pick g (ItemTarget ManaPotion) n = (Just (Core (UseOn ManaPotion n)), ItemMenu)
+pick g (ItemTarget Restorative) n = (Just (Core (UseOn Restorative n)), ItemMenu)
+pick g (ItemTarget Elixir) n = (Just (Core (UseOn Elixir n)), ItemMenu)
 pick g (ItemTarget _) _ = (Nothing, ItemMenu)
 pick g CasterMenu n =
   if not (maybe False canAct (memberAt n g.party)) || null (spellsFor g n) then (Nothing, CasterMenu) else (Nothing, SpellMenu n)
@@ -252,6 +274,21 @@ pick g (FoeTarget i s) n =
   case getAt n (groupsStanding g) of
     Nothing => (Nothing, FoeTarget i s)
     Just j => (Just (Core (Give (maybe (Fight j) (\sp => Cast sp (Just j)) s))), NoMenu)
+pick g (BattleItems i) n =
+  case getAt n (battleStock g) of
+    Nothing => (Nothing, BattleItems i)
+    Just it => case itemAim it of
+                 OneAlly => (Nothing, ItemAlly i it)
+                 OneFoe => if length (groupsStanding g) > 1 then (Nothing, ItemFoe i it)
+                           else (Just (Core (Give (UseItem it Nothing))), NoMenu)
+                 _ => (Just (Core (Give (UseItem it Nothing))), NoMenu)
+pick g (ItemAlly i it) n =
+  if maybe False alive (memberAt n g.party) then (Just (Core (Give (UseItem it (Just n)))), NoMenu)
+  else (Nothing, ItemAlly i it)
+pick g (ItemFoe i it) n =
+  case getAt n (groupsStanding g) of
+    Just j => (Just (Core (Give (UseItem it (Just j)))), NoMenu)
+    Nothing => (Nothing, ItemFoe i it)
 pick g TavernMenu 0 = (Nothing, RaceMenu)
 pick g TavernMenu 1 = (Nothing, JoinMenu)
 pick g TavernMenu 2 = (Nothing, LeaveMenu)
@@ -318,6 +355,8 @@ back _ LeaveMenu = TavernMenu
 back _ (NameEntry r a _ _) = ClassMenu r a
 back _ (SpellTarget i _) = SpellMenu i
 back _ (FoeTarget i (Just _)) = SpellMenu i
+back _ (ItemAlly i _) = BattleItems i
+back _ (ItemFoe i _) = BattleItems i
 back g (SpellMenu _) = if fighting g then NoMenu else CasterMenu
 back _ _ = NoMenu
 

@@ -23,6 +23,8 @@ data Command
   | Interact     -- use the stairs or open the chest underfoot
   | UsePotion          -- on the most wounded member
   | HerbOn Nat          -- a herb for this member, from the camp
+  | UseOn Item Nat      -- a mana potion, smelling salts or an elixir for this member
+  | ReadScroll          -- the return scroll
   | PotionOn Nat        -- on this member
   | AntidoteOn Nat      -- on this member
   | Buy Nat             -- the n-th item of `shopStock`, at the shop
@@ -55,6 +57,8 @@ Show Command where
   show Interact = "Interact"
   show UsePotion = "UsePotion"
   show (HerbOn i) = "HerbOn " ++ show i
+  show (UseOn it i) = "UseOn " ++ show it ++ " " ++ show i
+  show ReadScroll = "ReadScroll"
   show (PotionOn i) = "PotionOn " ++ show i
   show (AntidoteOn i) = "AntidoteOn " ++ show i
   show (Buy n) = "Buy " ++ show n
@@ -409,12 +413,26 @@ settle (party, b, r, ns, outcome) g =
        Fled => { mode := Exploring } g'
 
 fight : Command -> Battle -> Game -> Game
+fight (Give (UseItem it t)) b g =
+  if not (has it g) then addNotes [NoneLeft it] g else
+  if it == SmokeBall && elem Dragon (standingKinds b.groups) then addNotes [NoFleeing] g else
+  give (UseItem it t) b g
+  where
+    give : Order -> Battle -> Game -> Game
+    give o b g =
+      case giveOrder g.party o b of
+        Nothing => g
+        Just b' => case chooser g.party b' of
+                     Just _ => { mode := Fighting b' } g
+                     Nothing => let (p, b2, r, ns, out, bag) = fightRoundWith g.inventory g.party b' g.rng
+                                in settle (p, b2, r, ns, out) ({ inventory := bag } g)
 fight (Give o) b g =
   case giveOrder g.party o b of
     Nothing => g
     Just b' => case chooser g.party b' of
                  Just _ => { mode := Fighting b' } g
-                 Nothing => settle (fightRound g.party b' g.rng) g
+                 Nothing => let (p, b2, r, ns, out, bag) = fightRoundWith g.inventory g.party b' g.rng
+                            in settle (p, b2, r, ns, out) ({ inventory := bag } g)
 fight Run b g =
   if elem Dragon (standingKinds b.groups) then addNotes [NoFleeing] g
   else settle (fleeRound g.party b g.rng) g
@@ -747,6 +765,42 @@ healOutside dice g t =
                    ({ party $= updateAt t ({ hp $= (+ healed) }), rng := r } g)
     Nothing => g
 
+||| Back to the gate of the home town, by the spell or the scroll.
+returnHome : Game -> Game
+returnHome g =
+  let (f, p) = gateOf g.dungeon g.home
+  in arrive (addNotes [Returned] ({ floor := f, pos := p, visited $= add (f, p) } g))
+
+||| A mana potion, smelling salts or an elixir for a living member who
+||| needs it; the potion, the herb and the antidote have their own commands.
+useOn : Item -> Nat -> Game -> Game
+useOn it i g =
+  if not (has it g) then addNotes [NoneLeft it] g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      if not (alive c) || not (needs it c) then addNotes [NoNeed] g else
+      let g0 = addNotes [UsedItem c.name it] ({ inventory $= removeOne it } g)
+      in case it of
+           ManaPotion => let gain = min 3 (maxSp c `minus` c.sp)
+                         in addNotes [SpRestored c.name gain] ({ party $= updateAt i ({ sp $= (+ gain) }) } g0)
+           Restorative => addNotes [Cured c.name] ({ party $= updateAt i ({ paralyzed := False }) } g0)
+           Elixir => let healed = c.maxHp - c.hp
+                         g1 = addNotes [Healed c.name healed] ({ party $= updateAt i ({ hp := c.maxHp }) } g0)
+                     in if c.poisoned || c.paralyzed then addNotes [Cured c.name] ({ party $= updateAt i cure } g1) else g1
+           _ => g
+  where
+    needs : Item -> Character -> Bool
+    needs ManaPotion c = casts c.cls && c.sp < maxSp c
+    needs Restorative c = c.paralyzed
+    needs Elixir c = c.hp < c.maxHp || c.poisoned || c.paralyzed
+    needs _ _ = False
+
+readScroll : Game -> Game
+readScroll g =
+  if not (has ReturnScroll g) then addNotes [NoneLeft ReturnScroll] g
+  else returnHome (addNotes [UsedItem "" ReturnScroll] ({ inventory $= removeOne ReturnScroll } g))
+
 ||| Cast a healing or curing spell, or the return, while exploring.
 castOutside : Nat -> Spell -> Maybe Nat -> Game -> Game
 castOutside i s t g =
@@ -760,8 +814,7 @@ castOutside i s t g =
                          ({ party $= updateAt i ({ sp $= (`minus` spellCost s) }) } g)
                   dice = join (healDice s c.level)
               in case s of
-                   Return => let (f, p) = gateOf g0.dungeon g0.home
-                             in arrive (addNotes [Returned] ({ floor := f, pos := p, visited $= add (f, p) } g0))
+                   Return => returnHome g0
                    Raise => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
                               Just (j, m) => if alive m then addNotes [Fizzled c.name] g0
                                              else addNotes [Raised m.name] ({ party $= updateAt j revive } g0)
@@ -785,6 +838,8 @@ explore Interact g = interact g
 explore UsePotion g = usePotion g
 explore (PotionOn i) g = potionOn i g
 explore (HerbOn i) g = herbOn i g
+explore (UseOn it i) g = useOn it i g
+explore ReadScroll g = readScroll g
 explore (Buy n) g = buy n g
 explore (AntidoteOn i) g = antidoteOn i g
 explore (Sell n) g = sell n g

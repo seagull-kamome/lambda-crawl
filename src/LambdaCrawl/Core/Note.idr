@@ -102,6 +102,10 @@ data Note
   | UsedHerb String Int
   | UsedPotion String Int
   | NoPotion
+  | UsedItem String Item             -- who, what
+  | ItemGone String Item             -- the last one was used before this member's turn
+  | SpRestored String Nat
+  | NoneLeft Item                    -- none in the inventory
   | NoNeed
   | Revived String
   | CannotAfford String Nat
@@ -202,6 +206,10 @@ Show Note where
   show (UsedHerb a d) = "UsedHerb " ++ a ++ " " ++ show d
   show (UsedPotion a d) = "UsedPotion " ++ a ++ " " ++ show d
   show NoPotion = "NoPotion"
+  show (UsedItem a i) = "UsedItem " ++ a ++ " " ++ show i
+  show (ItemGone a i) = "ItemGone " ++ a ++ " " ++ show i
+  show (SpRestored a n) = "SpRestored " ++ a ++ " " ++ show n
+  show (NoneLeft i) = "NoneLeft " ++ show i
   show NoNeed = "NoNeed"
   show (Revived a) = "Revived " ++ a
   show (CannotAfford a n) = "CannotAfford " ++ a ++ " " ++ show n
