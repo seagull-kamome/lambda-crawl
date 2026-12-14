@@ -698,7 +698,7 @@ spellTests =
       (let g0 = { party $= kill 0 . map ({ hp := 1 }) } (trained 2 4 5 start)
            g = step (CastOutside 2 GreatHeal Nothing) g0
        in (all (\c => c.hp > 1) (drop 1 g.party), map (.hp) (memberAt 0 g.party)))
-  , check "the cloak is sold in Mare, not in Linden" (False, True) (elem (Gear Cloak) (shopStock Linden), elem (Gear Cloak) (shopStock Mare))
+  , check "the cloak, which a quest asks for, is sold nowhere" False (any (\b => elem (Gear Cloak) (shopStock b)) allBurgs)
   , check "the new chests hold the cloak and the sword" (True, True)
       (( elem (Gear Cloak) (step Interact ({ party $= map ({ hp := 99, maxHp := 99 }) } (onFloor 1 (MkPos 9 5) North))).inventory
        , elem (Gear Sword) (step Interact (onFloor 2 (MkPos 9 9) North)).inventory ))
@@ -1113,8 +1113,8 @@ worldTownTests =
   , check "every town's gate leads out to the world" [True, True, True, True, True]
       (map (\b => maybe False (\c => any (\(from, (to, _)) => from == c && to == worldMap) dun.links) (lookup b dun.towns)) allBurgs)
   , check "each town is its own place" (map Just allBurgs) [townOf dun townMap, townOf dun mareMap, townOf dun sahalMap, townOf dun nordMap, townOf dun karstMap]
-  , check "Mare's shop sells the cloak" (Just [Gear Cloak])
-      (let g = step (Buy 7) ({ gold := 500 } (doorIn mareMap mareRows 's')) in Just (drop 0 g.inventory))
+  , check "Sahal's shop sells the flame sword" [Gear FlameSword]
+      (step (Buy 7) ({ gold := 900 } (doorIn sahalMap sahalRows 's'))).inventory
   , check "Linden's shop has nothing past its seven" [] (step (Buy 7) ({ gold := 500 } (atDoorOf 's'))).inventory
   , check "a night at an inn makes that town home" (Mare, Linden)
       ((step Lodge ({ gold := 100 } (doorIn mareMap mareRows 'i'))).home, (step Lodge ({ gold := 100 } inn)).home)
@@ -1131,7 +1131,7 @@ worldTownTests =
       (map (\g => (g.floor, g.pos, g.visited, g.picked, g.home))
            (loadText dun (asVersion8 [("floor", "3"), ("pos", "4 8"), ("visited", "3,4,8 6,5,4"), ("picked", "3,2,4:5")] start)))
   , check "an old save in the town starts at Linden's gate"
-      (Just (townMap, snd dun.town, North, the (List (Nat, Pos)) []))
+      (Just (townMap, snd dun.town, North, [dun.town]))
       (map (\g => (g.floor, g.pos, g.facing, g.visited))
            (loadText dun (asVersion8 [("floor", "6"), ("pos", "5 4"), ("facing", "E"), ("visited", "6,5,4")] start)))
   ]

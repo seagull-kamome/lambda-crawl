@@ -268,7 +268,7 @@ loadText d text = do
   let (floor, pos, facing) = the (Nat, Pos, Dir) $ case moved (floor0, pos0) of
                                Just (f, p) => (f, p, facing0)
                                Nothing => let (f, p) = gateOf d Linden in (f, p, North)
-  let visited = mapMaybe moved visited0
+  let visited = let v = mapMaybe moved visited0 in if elem (floor, pos) v then v else (floor, pos) :: v
       known = mapMaybe moved known0
       picked = mapMaybe (\(c, n) => map (\c' => (c', n)) (moved c)) picked0
   -- A save made before a map was added lacks it; such a map starts as

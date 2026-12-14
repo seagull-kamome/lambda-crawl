@@ -180,7 +180,8 @@ record Dungeon where
   chests : List (Nat, Pos, ChestSpec)
   ||| The map, cell and facing a new game starts at.
   start : (Nat, Pos, Dir)
-  ||| The cell inside the town gate, where the return spell leads.
+  ||| The first town's gate: where a new game starts, and where `gateOf`
+  ||| falls back to.
   town : (Nat, Pos)
   ||| The door of each facility of the town.
   facilities : List ((Nat, Pos), Facility)
@@ -265,7 +266,7 @@ shopStock : Burg -> List Item
 shopStock b = [Potion, Antidote, Gear Dagger, Gear Mace, Gear Leather, Gear Sword, Gear ChainMail] ++ more b
   where
     more : Burg -> List Item
-    more Mare = [Gear Cloak]
+    more Mare = []
     more Sahal = [Gear FlameSword]
     more Nord = [Gear HolyMace]
     more Karst = [Gear Mithril]
