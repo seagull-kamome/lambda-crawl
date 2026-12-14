@@ -50,6 +50,7 @@ export
 itemName : Item -> String
 itemName Potion = "Potion"
 itemName Antidote = "Antidote"
+itemName Herb = "Herb"
 itemName IronKey = "Iron Key"
 itemName DragonFang = "Dragon Fang"
 itemName Orb = "Ancient Orb"
@@ -78,6 +79,7 @@ abilityEn _ = "Luck"
 questEn : Quest -> String
 questEn RatHunt = "Rat Hunt"
 questEn BoneHunt = "Bone Hunt"
+questEn HerbGathering = "Herb Gathering"
 questEn LostCloak = "The Lost Cloak"
 questEn DeepDescent = "Into the Deep"
 questEn TrollHunt = "Troll Hunt"
@@ -85,6 +87,7 @@ questEn TrollHunt = "Troll Hunt"
 goalEn : Quest -> String
 goalEn RatHunt = "Slay 10 giant rats"
 goalEn BoneHunt = "Slay 8 skeletons"
+goalEn HerbGathering = "Bring 3 herbs"
 goalEn LostCloak = "Bring a Guardian Cloak"
 goalEn DeepDescent = "Reach B5 of the Labyrinth"
 goalEn TrollHunt = "Slay 3 trolls"
@@ -172,6 +175,7 @@ label (QuestName q) = questEn q
 label (QuestGoalText q) = goalEn q
 label (QuestPayText g x) = show g ++ " G  " ++ show x ++ " XP"
 label TakenMark = " (taken)"
+label (WaitMark n) = " (back in " ++ show n ++ " days)"
 label DoneMark = " (done)"
 label (EpilogueLine n) = epilogueEn n
 label RaceTitle = "Which race?"
@@ -319,6 +323,10 @@ noteText (AtPerson p) = "The " ++ personEn p ++ " is here. (Enter to talk)"
 noteText (Talk p n) = talkEn p n
 noteText WritingHere = "Words are carved on the wall. (Enter to read)"
 noteText (Inscription n) = "It reads: \"" ++ writingEn n ++ "\""
+noteText HerbsHere = "Herbs grow here. (Enter to pick)"
+noteText PickedHerb = "You pick a bunch of herbs."
+noteText HerbsGone = "The herbs here were picked not long ago."
+noteText (UsedHerb a d) = "A herb heals " ++ a ++ " for " ++ show d
 noteText BadName = "That name will not do."
 noteText (NameTaken a) = "There is already a " ++ a ++ "."
 noteText TavernFull = "The tavern is full (12 at most)."

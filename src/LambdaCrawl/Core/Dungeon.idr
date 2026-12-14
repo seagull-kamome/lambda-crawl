@@ -12,7 +12,7 @@ import LambdaCrawl.Core.Monster
 
 ||| `DragonFang` is the proof of the dragon's fall: coming home with it wins.
 public export
-data Item = Potion | Antidote | IronKey | Orb | DragonFang | Gear GearKind
+data Item = Potion | Antidote | Herb | IronKey | Orb | DragonFang | Gear GearKind
 
 public export
 Eq Item where
@@ -20,6 +20,7 @@ Eq Item where
   Antidote == Antidote = True
   IronKey == IronKey = True
   Orb == Orb = True
+  Herb == Herb = True
   DragonFang == DragonFang = True
   Gear a == Gear b = a == b
   _ == _ = False
@@ -30,6 +31,7 @@ Show Item where
   show Antidote = "Antidote"
   show IronKey = "IronKey"
   show Orb = "Orb"
+  show Herb = "Herb"
   show DragonFang = "DragonFang"
   show (Gear k) = "Gear " ++ show k
 
@@ -37,6 +39,7 @@ export
 itemPrice : Item -> Nat
 itemPrice Potion = 25
 itemPrice Antidote = 15
+itemPrice Herb = 10
 itemPrice (Gear k) = gearPrice k
 itemPrice _ = 0
 
@@ -154,6 +157,8 @@ record Dungeon where
   people : List ((Nat, Pos), Person)
   ||| The words carved on the walls, by number, and where.
   writings : List ((Nat, Pos), Nat)
+  ||| Where herbs grow.
+  herbs : List (Nat, Pos)
 
 export
 chestAt : Dungeon -> Nat -> Pos -> Maybe ChestSpec

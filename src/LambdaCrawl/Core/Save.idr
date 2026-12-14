@@ -20,7 +20,7 @@ import LambdaCrawl.Core.Rng
 
 export
 header : String
-header = "lambda-crawl save 7"
+header = "lambda-crawl save 8"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -52,6 +52,7 @@ parseRace s = find (\r => raceCode r == s) allRaces
 itemCode : Item -> String
 itemCode Potion = "potion"
 itemCode Antidote = "antidote"
+itemCode Herb = "herb"
 itemCode IronKey = "key"
 itemCode Orb = "orb"
 itemCode DragonFang = "fang"
@@ -60,6 +61,7 @@ itemCode (Gear k) = "gear:" ++ show k
 parseItem : String -> Maybe Item
 parseItem "potion" = Just Potion
 parseItem "antidote" = Just Antidote
+parseItem "herb" = Just Herb
 parseItem "key" = Just IronKey
 parseItem "orb" = Just Orb
 parseItem "fang" = Just DragonFang
@@ -103,6 +105,19 @@ parseCell : String -> Maybe (Nat, Pos)
 parseCell s =
   case forget (split (== ',') s) of
     [f, x, y] => [| MkPair (parseNat f) [| MkPos (parseInt x) (parseInt y) |] |]
+    _ => Nothing
+
+||| A quest done, with its day; before version 8 there is no day, so day 1.
+parseDone : String -> Maybe (Quest, Nat)
+parseDone s =
+  case forget (split (== ':') s) of
+    [q] => map (\x => (x, 1)) (parseQuest q)
+    _ => parseTaken s
+
+parsePicked : String -> Maybe ((Nat, Pos), Nat)
+parsePicked s =
+  case forget (split (== ':') s) of
+    [c, d] => [| MkPair (parseCell c) (parseNat d) |]
     _ => Nothing
 
 memberCode : Character -> String
@@ -163,7 +178,8 @@ saveText g = unlines $
   , "known " ++ unwords (map cellCode g.known)
   , "items " ++ unwords (map itemCode g.inventory)
   , "quests " ++ unwords (map (\(q, n) => show q ++ ":" ++ show n) g.quests)
-  , "done " ++ unwords (map show g.questsDone)
+  , "done " ++ unwords (map (\(q, d) => show q ++ ":" ++ show d) g.questsDone)
+  , "picked " ++ unwords (map (\(c, d) => cellCode c ++ ":" ++ show d) g.picked)
   ] ++ map (("member " ++) . memberCode) g.party
   ++ map (("reserve " ++) . memberCode) g.roster
   ++ concatMap levelLines (numbered g.floors)
@@ -203,10 +219,11 @@ loadText : Dungeon -> String -> Maybe Game
 loadText d text = do
   (h :: rest) <- Just (lines text)
     | [] => Nothing
-  -- Version 6 has no quests; version 5 also has no races or abilities; version 4 also counts no days;
+  -- Version 7 keeps no days for quests done and no herbs picked;
+  -- version 6 has no quests; version 5 also has no races or abilities; version 4 also counts no days;
   -- version 3 also has nobody waiting at the tavern; version 2 also has
   -- no poison or paralysis.
-  if not (elem h [header, "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
+  if not (elem h [header, "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
   let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
@@ -227,7 +244,8 @@ loadText d text = do
   items <- field "items" >>= traverse parseItem . words
   day <- maybe (Just 1) parseNat (field "day")
   quests <- maybe (Just []) (traverse parseTaken . words) (field "quests")
-  done <- maybe (Just []) (traverse parseQuest . words) (field "done")
+  done <- maybe (Just []) (traverse parseDone . words) (field "done")
+  picked <- maybe (Just []) (traverse parsePicked . words) (field "picked")
   party <- traverse parseMember ps.members
   roster <- traverse parseMember ps.reserves
   if null party then Nothing else Just ()
@@ -237,7 +255,7 @@ loadText d text = do
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
-  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done 0)
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked 0)
   where
     ||| The world never changes in play, so it always comes from the
     ||| definition: its walls must match its terrain.

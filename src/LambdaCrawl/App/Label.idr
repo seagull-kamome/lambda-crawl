@@ -47,6 +47,7 @@ data Label
   | QuestGoalText Quest
   | QuestPayText Nat Nat  -- gold, experience
   | TakenMark
+  | WaitMark Nat          -- days until a quest comes back
   | DoneMark
   | EpilogueLine Nat      -- the ending, a line of the map panel at a time
   | RaceName Race

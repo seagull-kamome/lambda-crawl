@@ -316,6 +316,7 @@ parameters (t : Catalog) (cm : ColorMode)
       usable : Item -> Bool
       usable Potion = True
       usable Antidote = True
+      usable Herb = True
       usable _ = False
   menuLines g CampMenu =
     ( t.label (CampTitle g.day)
@@ -328,13 +329,15 @@ parameters (t : Catalog) (cm : ColorMode)
          qs => concatMap (\(q, _) =>
                  [ text (t.label (QuestName q) ++ "  " ++ show (questProgress g q) ++ "/" ++ show (questGoal q))
                  , styled dim ("  " ++ t.label (QuestGoalText q)) ]) qs)
-      ++ map (\q => styled dim (t.label (QuestName q) ++ t.label DoneMark)) g.questsDone )
+      ++ map (\(q, _) => styled dim (t.label (QuestName q) ++ t.label DoneMark)) g.questsDone )
   menuLines g QuestBoard =
     ( t.label (QuestBoardTitle (length g.quests))
     , concatMap (\(n, q) =>
         let taken = isJust (lookup q g.quests)
-            done = elem q g.questsDone
-            mark = if done then t.label DoneMark else if taken then t.label TakenMark else ""
+            done = not taken && not (offered g q)
+            wait = daysUntilOffered g q
+            mark = if taken then t.label TakenMark else if done && wait > 0 then t.label (WaitMark wait)
+                   else if done then t.label DoneMark else ""
             (gold, xp) = questPay q
         in [ entry n (not taken && not done && length g.quests < questLimit) (t.label (QuestName q) ++ mark)
            , styled dim ("   " ++ t.label (QuestGoalText q) ++ "  " ++ t.label (QuestPayText gold xp)) ])

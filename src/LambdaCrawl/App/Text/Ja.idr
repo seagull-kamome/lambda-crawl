@@ -50,6 +50,7 @@ export
 itemName : Item -> String
 itemName Potion = "回復薬"
 itemName Antidote = "解毒薬"
+itemName Herb = "薬草"
 itemName IronKey = "鉄の鍵"
 itemName Orb = "古の宝珠"
 itemName DragonFang = "竜の牙"
@@ -91,6 +92,7 @@ abilityJa _ = "運"
 questJa : Quest -> String
 questJa RatHunt = "ネズミ退治"
 questJa BoneHunt = "骸骨退治"
+questJa HerbGathering = "薬草採取"
 questJa LostCloak = "失せ物探し"
 questJa DeepDescent = "深みへ"
 questJa TrollHunt = "トロル退治"
@@ -98,6 +100,7 @@ questJa TrollHunt = "トロル退治"
 goalJa : Quest -> String
 goalJa RatHunt = "大ネズミを 10 匹倒す"
 goalJa BoneHunt = "骸骨兵を 8 体倒す"
+goalJa HerbGathering = "薬草を 3 束届ける"
 goalJa LostCloak = "守りの外套を 1 つ届ける"
 goalJa DeepDescent = "古の迷宮の地下 5 階に着く"
 goalJa TrollHunt = "トロルを 3 体倒す"
@@ -186,6 +189,7 @@ label (QuestName q) = questJa q
 label (QuestGoalText q) = goalJa q
 label (QuestPayText g x) = show g ++ " G  経験値 " ++ show x
 label TakenMark = "（受けている）"
+label (WaitMark n) = "（あと " ++ show n ++ " 日）"
 label DoneMark = "（済み）"
 label (EpilogueLine n) = epilogueJa n
 label RaceTitle = "種族は？"
@@ -333,6 +337,10 @@ noteText (AtPerson p) = personJa p ++ "がいる。（Enter で話す）"
 noteText (Talk p n) = talkJa p n
 noteText WritingHere = "壁に文字が刻まれている。（Enter で読む）"
 noteText (Inscription n) = "碑文「" ++ writingJa n ++ "」"
+noteText HerbsHere = "薬草が生えている。（Enter で摘む）"
+noteText PickedHerb = "薬草を 1 束摘んだ。"
+noteText HerbsGone = "ここの薬草は摘んだばかりだ。"
+noteText (UsedHerb a d) = "薬草で" ++ a ++ "が " ++ show d ++ " 回復"
 noteText BadName = "その名前は使えない。"
 noteText (NameTaken a) = a ++ "という仲間はもういる。"
 noteText TavernFull = "酒場はいっぱいだ（12 人まで）。"

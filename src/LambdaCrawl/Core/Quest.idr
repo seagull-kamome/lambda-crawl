@@ -6,12 +6,13 @@ import LambdaCrawl.Core.Monster
 %default total
 
 public export
-data Quest = RatHunt | BoneHunt | LostCloak | DeepDescent | TrollHunt
+data Quest = RatHunt | BoneHunt | HerbGathering | LostCloak | DeepDescent | TrollHunt
 
 public export
 Eq Quest where
   RatHunt == RatHunt = True
   BoneHunt == BoneHunt = True
+  HerbGathering == HerbGathering = True
   LostCloak == LostCloak = True
   DeepDescent == DeepDescent = True
   TrollHunt == TrollHunt = True
@@ -21,6 +22,7 @@ public export
 Show Quest where
   show RatHunt = "RatHunt"
   show BoneHunt = "BoneHunt"
+  show HerbGathering = "HerbGathering"
   show LostCloak = "LostCloak"
   show DeepDescent = "DeepDescent"
   show TrollHunt = "TrollHunt"
@@ -28,7 +30,7 @@ Show Quest where
 ||| Every quest, in the order the board lists them.
 export
 allQuests : List Quest
-allQuests = [RatHunt, BoneHunt, LostCloak, DeepDescent, TrollHunt]
+allQuests = [RatHunt, BoneHunt, HerbGathering, LostCloak, DeepDescent, TrollHunt]
 
 ||| How many quests can be taken at once.
 export
@@ -40,9 +42,29 @@ export
 questGoal : Quest -> Nat
 questGoal RatHunt = 10
 questGoal BoneHunt = 8
+questGoal HerbGathering = 3
 questGoal LostCloak = 1
 questGoal DeepDescent = 1
 questGoal TrollHunt = 3
+
+||| The cheap quests come back to the board some days after they are
+||| reported; the others are done once.
+export
+repeatable : Quest -> Bool
+repeatable RatHunt = True
+repeatable BoneHunt = True
+repeatable HerbGathering = True
+repeatable _ = False
+
+||| The days before a repeatable quest is offered again.
+export
+questCooldown : Nat
+questCooldown = 7
+
+||| The days before picked herbs grow back.
+export
+regrowDays : Nat
+regrowDays = 2
 
 ||| The monster a hunt counts.
 export
@@ -57,6 +79,7 @@ export
 questPay : Quest -> (Nat, Nat)
 questPay RatHunt = (100, 60)
 questPay BoneHunt = (200, 150)
+questPay HerbGathering = (60, 30)
 questPay LostCloak = (250, 100)
 questPay DeepDescent = (300, 400)
 questPay TrollHunt = (500, 600)

@@ -54,7 +54,7 @@ level = case parseLevel "floor1" floor1 of
 dun : Dungeon
 dun = case dungeon of
         Right d => d
-        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] [] [] []
+        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] [] [] [] []
 
 ||| The Japanese names, so the notes in the tests do not depend on a catalogue.
 names : List String
@@ -1104,7 +1104,7 @@ storyTests =
       (let g = step (TakeQuest RatHunt) tavern in (g.quests, take 1 g.notes))
   , check "only at the tavern" [NotHere Tavern] (take 1 (step (TakeQuest RatHunt) start).notes)
   , check "not twice" [QuestNotOffered RatHunt] (take 1 (step (TakeQuest RatHunt) (step (TakeQuest RatHunt) tavern)).notes)
-  , check "nor once done" [QuestNotOffered RatHunt] (take 1 (step (TakeQuest RatHunt) ({ questsDone := [RatHunt] } tavern)).notes)
+  , check "nor once done" [QuestNotOffered LostCloak] (take 1 (step (TakeQuest LostCloak) ({ questsDone := [(LostCloak, 1)] } tavern)).notes)
   , check "three at a time" [QuestsFull]
       (take 1 (step (TakeQuest TrollHunt) (foldl (\g, q => step (TakeQuest q) g) tavern [RatHunt, BoneHunt, LostCloak])).notes)
   , check "a won battle counts the monsters slain" True
@@ -1116,15 +1116,15 @@ storyTests =
       (all (\s => (huntOf Slime 2 RatHunt 0 s).quests == [(RatHunt, 0)]) seeds)
   , check "reaching B5 counts" (Just 1)
       (lookup DeepDescent (step Interact ({ quests := [(DeepDescent, 0)] } (onFloor labyrinthB4 (MkPos 1 7) North))).quests)
-  , check "a quest done pays at the tavern" (100, [(BoneHunt, 3)], [RatHunt], Just 60, True)
+  , check "a quest done pays at the tavern" (100, [(BoneHunt, 3)], [(RatHunt, 1)], Just 60, True)
       (let g = step ReportQuests ({ quests := [(RatHunt, 10), (BoneHunt, 3)], gold := 0 } tavern)
        in (g.gold, g.quests, g.questsDone, map (.xp) (memberAt 0 g.party), elem (QuestDone RatHunt 100 60) g.notes))
-  , check "the cloak is handed over" (250, [Potion], [LostCloak])
+  , check "the cloak is handed over" (250, [Potion], [(LostCloak, 1)])
       (let g = step ReportQuests ({ quests := [(LostCloak, 0)], gold := 0, inventory := [Gear Cloak, Potion] } tavern)
        in (g.gold, g.inventory, g.questsDone))
   , check "nothing to report" [NoQuestDone] (take 1 (step ReportQuests ({ quests := [(RatHunt, 3)] } tavern)).notes)
-  , check "quests are saved" (Just ([(RatHunt, 4), (DeepDescent, 0)], [BoneHunt]))
-      (map (\g => (g.quests, g.questsDone)) (loadText dun (saveText ({ quests := [(RatHunt, 4), (DeepDescent, 0)], questsDone := [BoneHunt] } start))))
+  , check "quests are saved" (Just ([(RatHunt, 4), (DeepDescent, 0)], [(BoneHunt, 3)]))
+      (map (\g => (g.quests, g.questsDone)) (loadText dun (saveText ({ quests := [(RatHunt, 4), (DeepDescent, 0)], questsDone := [(BoneHunt, 3)] } start))))
   , check "a save of version 6 has none" (Just ([], []))
       (map (\g => (g.quests, g.questsDone))
            (loadText dun (unlines ("lambda-crawl save 6" :: filter (\l => not (isPrefixOf "quests " l || isPrefixOf "done " l))
@@ -1133,6 +1133,37 @@ storyTests =
       [(Nothing, QuestBoard), (Just (Core ReportQuests), TavernMenu), (Just (Core (TakeQuest BoneHunt)), QuestBoard)]
       [pick tavern TavernMenu 3, pick tavern TavernMenu 4, pick tavern QuestBoard 1]
   , check "back from the board and the log" (TavernMenu, CampMenu) (back tavern QuestBoard, back start QuestLog)
+  , check "a cheap quest comes back after 7 days" ([QuestNotOffered RatHunt], [QuestTaken RatHunt])
+      (take 1 (step (TakeQuest RatHunt) ({ questsDone := [(RatHunt, 3)], day := 9 } tavern)).notes,
+       take 1 (step (TakeQuest RatHunt) ({ questsDone := [(RatHunt, 3)], day := 10 } tavern)).notes)
+  , check "the others never do" [QuestNotOffered TrollHunt]
+      (take 1 (step (TakeQuest TrollHunt) ({ questsDone := [(TrollHunt, 1)], day := 50 } tavern)).notes)
+  , check "the board counts the days" (3, 0) (daysUntilOffered ({ questsDone := [(RatHunt, 3)], day := 7 } tavern) RatHunt,
+                                          daysUntilOffered ({ questsDone := [(TrollHunt, 1)], day := 7 } tavern) TrollHunt)
+  , check "reporting again keeps one entry, with the new day" [(RatHunt, 12)]
+      (step ReportQuests ({ quests := [(RatHunt, 10)], questsDone := [(RatHunt, 2)], day := 12 } tavern)).questsDone
+  , check "the herbs grow on cells the party can reach" True (all (\c => elem c everywhere) dun.herbs)
+  , check "herbs are pointed out and picked" ([HerbsHere], [PickedHerb], [Herb], [HerbsGone])
+      (let at = { floor := worldMap, pos := MkPos 2 4, facing := North, visited := [(worldMap, MkPos 2 4)] } start
+           g = step Interact at
+       in (take 1 (step Forward (step Backward at)).notes, take 1 g.notes, g.inventory, take 1 (step Interact g).notes))
+  , check "they grow back in 2 days" ([HerbsGone], [PickedHerb])
+      (let at = { floor := worldMap, pos := MkPos 2 4, picked := [((worldMap, MkPos 2 4), 5)] } start
+       in (take 1 (step Interact ({ day := 6 } at)).notes, take 1 (step Interact ({ day := 7 } at)).notes))
+  , check "the herb quest counts herbs carried and takes 3" (Just (60, [Herb]))
+      (let g0 = { quests := [(HerbGathering, 0)], gold := 0, inventory := [Herb, Herb, Herb, Herb] } tavern
+       in if questProgress g0 HerbGathering /= 3 then Nothing else let g = step ReportQuests g0 in Just (g.gold, g.inventory))
+  , check "a herb heals 3 to 6" True
+      (all (\s => let g = step (HerbOn 0) ({ rng := fromSeed s, inventory := [Herb], party $= updateAt 0 ({ hp := 1 }) } start)
+                  in maybe False (\c => c.hp >= 4 && c.hp <= 7) (memberAt 0 g.party) && null g.inventory) seeds)
+  , check "a herb from the items" ((Nothing, ItemTarget Herb), (Just (Core (HerbOn 2)), ItemMenu))
+      (pick ({ inventory := [Herb] } start) ItemMenu 0, pick start (ItemTarget Herb) 2)
+  , check "herbs picked and quests done are saved with their days" (Just ([(HerbGathering, 4)], [((worldMap, MkPos 6 5), 3)], [Herb]))
+      (map (\g => (g.questsDone, g.picked, g.inventory))
+           (loadText dun (saveText ({ questsDone := [(HerbGathering, 4)], picked := [((worldMap, MkPos 6 5), 3)], inventory := [Herb] } start))))
+  , check "a version 7 save's quests done date from day 1" (Just [(BoneHunt, 1)])
+      (map (.questsDone) (loadText dun (unlines (map (\l => if isPrefixOf "done " l then "done BoneHunt" else l)
+                                                     ("lambda-crawl save 7" :: filter (not . isPrefixOf "picked ") (drop 1 (lines (saveText start))))))))
   , check "progress is told" "ネズミ退治 3/10" ((catalog Japanese).noteText (QuestProgress RatHunt 3))
   ]
 

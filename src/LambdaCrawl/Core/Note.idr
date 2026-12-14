@@ -96,6 +96,10 @@ data Note
   | Talk Person Nat                  -- what they say, by how far the story has gone
   | WritingHere
   | Inscription Nat
+  | HerbsHere                        -- herbs grow on this cell
+  | PickedHerb
+  | HerbsGone                        -- picked, not grown back yet
+  | UsedHerb String Int
   | UsedPotion String Int
   | NoPotion
   | NoNeed
@@ -192,6 +196,10 @@ Show Note where
   show (Talk p n) = "Talk " ++ show p ++ " " ++ show n
   show WritingHere = "WritingHere"
   show (Inscription n) = "Inscription " ++ show n
+  show HerbsHere = "HerbsHere"
+  show PickedHerb = "PickedHerb"
+  show HerbsGone = "HerbsGone"
+  show (UsedHerb a d) = "UsedHerb " ++ a ++ " " ++ show d
   show (UsedPotion a d) = "UsedPotion " ++ a ++ " " ++ show d
   show NoPotion = "NoPotion"
   show NoNeed = "NoNeed"

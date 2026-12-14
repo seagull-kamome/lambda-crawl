@@ -227,9 +227,11 @@ pick g ItemMenu n =
   case memberAt n (stacks g.inventory) of
     Just (Potion, _) => (Nothing, ItemTarget Potion)
     Just (Antidote, _) => (Nothing, ItemTarget Antidote)
+    Just (Herb, _) => (Nothing, ItemTarget Herb)
     _ => (Nothing, ItemMenu)
 pick g (ItemTarget Potion) n = (Just (Core (PotionOn n)), ItemMenu)
 pick g (ItemTarget Antidote) n = (Just (Core (AntidoteOn n)), ItemMenu)
+pick g (ItemTarget Herb) n = (Just (Core (HerbOn n)), ItemMenu)
 pick g (ItemTarget _) _ = (Nothing, ItemMenu)
 pick g CasterMenu n =
   if not (maybe False canAct (memberAt n g.party)) || null (spellsFor g n) then (Nothing, CasterMenu) else (Nothing, SpellMenu n)

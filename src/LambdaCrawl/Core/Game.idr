@@ -22,6 +22,7 @@ data Command
   = Forward | Backward | StrafeLeft | StrafeRight | TurnLeft | TurnRight
   | Interact     -- use the stairs or open the chest underfoot
   | UsePotion          -- on the most wounded member
+  | HerbOn Nat          -- a herb for this member, from the camp
   | PotionOn Nat        -- on this member
   | AntidoteOn Nat      -- on this member
   | Buy Nat             -- the n-th item of `shopStock`, at the shop
@@ -53,6 +54,7 @@ Show Command where
   show TurnRight = "TurnRight"
   show Interact = "Interact"
   show UsePotion = "UsePotion"
+  show (HerbOn i) = "HerbOn " ++ show i
   show (PotionOn i) = "PotionOn " ++ show i
   show (AntidoteOn i) = "AntidoteOn " ++ show i
   show (Buy n) = "Buy " ++ show n
@@ -115,8 +117,10 @@ record Game where
   bonus : Nat
   ||| The quests taken, with how far each has gone.
   quests : List (Quest, Nat)
-  ||| The quests reported done.
-  questsDone : List Quest
+  ||| The quests reported done, with the day of the report.
+  questsDone : List (Quest, Nat)
+  ||| The herb patches picked, with the day.
+  picked : List ((Nat, Pos), Nat)
   ||| How many notes have been added since the game was made or loaded;
   ||| the app uses it to show a round's notes one at a time.
   told : Nat
@@ -146,7 +150,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] 0
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] 0
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -180,13 +184,26 @@ removeOne i (x :: xs) = if x == i then xs else x :: removeOne i xs
 storySoFar : Game -> Nat
 storySoFar g = if has DragonFang g then 2 else if has Orb g then 1 else 0
 
+||| Whether herbs grow on this cell now: never picked, or grown back.
+export
+herbsGrown : Game -> Bool
+herbsGrown g =
+  elem (g.floor, g.pos) g.dungeon.herbs
+  && maybe True (\d => g.day >= d + regrowDays) (lookup (g.floor, g.pos) g.picked)
+
+pickHerb : Game -> Game
+pickHerb g =
+  if not (herbsGrown g) then addNotes [HerbsGone] g else
+  addNotes [PickedHerb]
+    ({ inventory $= (++ [Herb]), picked $= (((g.floor, g.pos), g.day) ::) . filter ((/= (g.floor, g.pos)) . fst) } g)
+
 ||| On arriving, someone to talk to or words on the wall are pointed out.
 notice : Game -> Game
 notice g =
   case (personAt g.dungeon g.floor g.pos, writingAt g.dungeon g.floor g.pos) of
     (Just who, _) => addNotes [AtPerson who] g
     (_, Just _) => addNotes [WritingHere] g
-    _ => g
+    _ => if herbsGrown g then addNotes [HerbsHere] g else g
 
 setProgress : Quest -> Nat -> List (Quest, Nat) -> List (Quest, Nat)
 setProgress q n = map (\(q', m) => if q' == q then (q', n) else (q', m))
@@ -204,6 +221,7 @@ advance q n g =
 export
 questProgress : Game -> Quest -> Nat
 questProgress g LostCloak = if has (Gear Cloak) g then 1 else 0
+questProgress g HerbGathering = min (questGoal HerbGathering) (length (filter (== Herb) g.inventory))
 questProgress g q = maybe 0 id (lookup q g.quests)
 
 ||| The direction a movement command goes in.
@@ -437,7 +455,7 @@ interact g =
       case (personAt g.dungeon g.floor g.pos, writingAt g.dungeon g.floor g.pos) of
         (Just who, _) => addNotes [Talk who (storySoFar g)] g
         (_, Just n) => addNotes [Inscription n] g
-        _ => case featureAt (currentLevel g) g.pos of
+        _ => if elem (g.floor, g.pos) g.dungeon.herbs then pickHerb g else case featureAt (currentLevel g) g.pos of
                  Chest => openChest g
                  _ => addNotes [if atTown g then InTown else NothingHere] g
 
@@ -549,6 +567,19 @@ unequip i weapon g =
                      , inventory $= (++ [Gear k]) } g)
 
 ||| An antidote cures one living member of poison.
+||| A herb heals 1d4+2.
+herbOn : Nat -> Game -> Game
+herbOn i g =
+  if not (has Herb g) then g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      if not (alive c) || c.hp >= c.maxHp then addNotes [NoNeed] g else
+      let (amount, r) = roll (MkDice 1 4 2) g.rng
+          healed = min amount (c.maxHp - c.hp)
+      in addNotes [UsedHerb c.name healed]
+           ({ party $= updateAt i ({ hp $= (+ healed) }), rng := r, inventory $= removeOne Herb } g)
+
 antidoteOn : Nat -> Game -> Game
 antidoteOn i g =
   if not (has Antidote g) then g else
@@ -575,10 +606,24 @@ rollBonus g =
       (big, r2) = chance 1 10 r1
   in { bonus := 6 + n + (if big then 10 else 0), rng := r2 } g
 
+||| Whether the board offers a quest: not taken, and not done, or done
+||| long enough ago if it comes back.
+export
+offered : Game -> Quest -> Bool
+offered g q =
+  isNothing (lookup q g.quests)
+  && maybe True (\d => repeatable q && g.day >= d + questCooldown) (lookup q g.questsDone)
+
+||| The days until a repeatable quest is offered again, or 0.
+export
+daysUntilOffered : Game -> Quest -> Nat
+daysUntilOffered g q =
+  maybe 0 (\d => if repeatable q then (d + questCooldown) `minus` g.day else 0) (lookup q g.questsDone)
+
 takeQuest : Quest -> Game -> Game
 takeQuest q g =
   if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
-  if elem q g.questsDone || isJust (lookup q g.quests) then addNotes [QuestNotOffered q] g else
+  if not (offered g q) then addNotes [QuestNotOffered q] g else
   if length g.quests >= questLimit then addNotes [QuestsFull] g else
   addNotes [QuestTaken q] ({ quests $= (++ [(q, 0)]) } g)
 
@@ -604,10 +649,13 @@ reportQuests g =
     pay g q =
       let (gold, xp) = questPay q
           (party', ups, r) = foldl (award xp) (g.party, [], g.rng) (livingIndices g.party)
-          items = if q == LostCloak then removeOne (Gear Cloak) g.inventory else g.inventory
+          items = case q of
+                    LostCloak => removeOne (Gear Cloak) g.inventory
+                    HerbGathering => foldl (\is, _ => removeOne Herb is) g.inventory [1 .. questGoal q]
+                    _ => g.inventory
       in addNotes (QuestDone q gold xp :: ups)
            ({ party := party', rng := r, gold $= (+ gold), inventory := items
-            , quests $= dropQuest q, questsDone $= (++ [q]) } g)
+            , quests $= dropQuest q, questsDone $= (++ [(q, g.day)]) . filter ((/= q) . fst) } g)
 
 recruitAt : String -> Race -> Abilities -> Class -> Game -> Game
 recruitAt n r a c g =
@@ -718,6 +766,7 @@ explore TurnRight g = { facing $= turnRight } g
 explore Interact g = interact g
 explore UsePotion g = usePotion g
 explore (PotionOn i) g = potionOn i g
+explore (HerbOn i) g = herbOn i g
 explore (Buy n) g = buy n g
 explore (AntidoteOn i) g = antidoteOn i g
 explore (Sell n) g = sell n g
