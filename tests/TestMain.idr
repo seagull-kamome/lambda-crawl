@@ -1028,10 +1028,10 @@ deepTests =
                                _ => False) (roundNotes (foesOnly [MkGroup DarkMage [20, 20] []] s))) seeds)
   , check "trolls regrow, the dead do not" True
       (all (\s => map (.hp) (roundGroups (foesOnly [MkGroup Troll [0, 10] []] s)) == [[0, 13]]) seeds)
-  , check "a wraith's touch may paralyse" True
+  , check "a mummy's touch may paralyse" True
       (any (\s => any (\n => case n of
                                Paralyzed _ => True
-                               _ => False) (roundNotes (foesOnly [MkGroup Wraith [20, 20, 20] []] s))) seeds)
+                               _ => False) (roundNotes (foesOnly [MkGroup Mummy [20, 20, 20] []] s))) seeds)
   , check "the holy mace strikes the undead harder" True
       (let p = updateAt 0 ({ wielded := Just HolyMace }) start.party
            hits = concatMap (\s => let (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Skeleton [99] []] [Fight 0, Parry, Parry, Parry, Parry, Parry] 1 [] noBoons) (fromSeed s)
@@ -1381,7 +1381,7 @@ depthTests =
   , check "the new monsters have 16 by 16 pictures" True
       (all (\k => length (sprite k) == 16 && all ((== 16) . length) (sprite k)) [Lizardman, Yeti, Mummy, Golem, DeathKnight, FireGiant])
   , check "Mare's shop sells coral mail" [Gear CoralMail]
-      (step (Buy 13) ({ gold := 900 } (doorIn mareMap mareRows 's'))).inventory
+      (step (Buy 14) ({ gold := 900 } (doorIn mareMap mareRows 's'))).inventory
   , check "only a fighter wields the rune blade" [Fighter] (filter (\c => canUse c RuneBlade) [Fighter, Thief, Priest, Mage])
   , check "the rune blade lies in the deepest room of the old castle" [Just (Depth Castle 2)]
       (map (\(f, _, _) => Just (placeOf dun f)) (filter (\(_, _, c) => case c.loot of
@@ -1749,6 +1749,83 @@ appraiseTests =
       (map (.inventory) (loadText dun (saveText ({ inventory := [Unknown Katana, Gear Katana] } start))))
   ]
 
+||| The start, fighting these groups, with the party changed by `f`.
+battleWith : Bits64 -> (List Character -> List Character) -> List Group -> Game
+battleWith s f gs = { rng := fromSeed s, mode := Fighting (MkBattle gs [] 1 [] noBoons), party $= f } start
+
+ailmentTests : List Result
+ailmentTests =
+  [ check "a sleeper takes no order but the party is not lost" (False, True, [0, 1, 2, 3, 4])
+      (let p = updateAt 5 ({ asleep := True }) start.party
+       in (maybe True orderable (memberAt 5 p), maybe False canAct (memberAt 5 p), orderIndices p))
+  , check "a statue is out of the fight" (False, False)
+      (let c = { stoned := True } (plainCharacter "a" Fighter 3 10 10 0 0) in (canAct c, present c))
+  , check "a party of statues is wiped out" Lost
+      (let (_, _, _, _, o) = fightRound (map ({ stoned := True }) start.party) (MkBattle [MkGroup Slime [5] []] [] 1 [] noBoons) (fromSeed 1) in o)
+  , check "the wraith drains a level" True
+      (let p = map ({ level := 5, xp := 600, maxHp := 40, hp := 40 }) start.party
+       in any (\s => let (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Wraith [20, 20, 20] []] (replicate 6 Parry) 1 [] noBoons) (fromSeed s)
+                     in any (\n => case n of
+                                     Drained _ 4 => True
+                                     _ => False) ns) seeds)
+  , check "a drained level takes its experience and HP" (4, 300, True)
+      (let c = drain (plainCharacter "a" Fighter 5 40 40 0 600) in (c.level, c.xp, c.maxHp < 40))
+  , check "level 1 has nothing to lose" (1, 0)
+      (let c = drain (plainCharacter "a" Fighter 1 10 10 0 0) in (c.level, c.xp))
+  , check "a drained level 2 falls to 0 experience" (1, 0)
+      (let c = drain (plainCharacter "a" Fighter 2 20 20 0 100) in (c.level, c.xp))
+  , check "a bat's bite may put a member to sleep" True
+      (any (\s => any (\n => case n of
+                               FellAsleep _ => True
+                               _ => False) (roundNotes (foesOnly [MkGroup Bat [20, 20, 20] []] s))) seeds)
+  , check "the golem's gaze turns a member to stone" True
+      (any (\s => let (p, _, _, _, _) = foesOnly [MkGroup Golem [99, 99] []] s in any (.stoned) p) seeds)
+  , check "the yeti breathes frost" True
+      (any (\s => any (\n => case n of
+                               ColdBreath _ => True
+                               _ => False) (roundNotes (foesOnly [MkGroup Yeti [99, 99] []] s))) seeds)
+  , check "the death knight swings a deadly blow" True
+      (any (\s => any (\n => case n of
+                               DeadlyBlow _ => True
+                               _ => False) (roundNotes (foesOnly [MkGroup DeathKnight [99] []] s))) seeds)
+  , check "a dark mage silences or lulls" (True, True)
+      (let ns = concatMap (\s => roundNotes (foesOnly [MkGroup DarkMage [99, 99, 99] []] s)) seeds
+       in (any (\n => case n of
+                        Silenced _ => True
+                        _ => False) ns,
+           any (\n => case n of
+                        SleepMist _ => True
+                        _ => False) ns))
+  , check "a silenced caster cannot be ordered to cast" False
+      (canOrder (updateAt 5 ({ silenced := True }) start.party) 5 (Cast FireBolt (Just 0)))
+  , check "sleep and silence end with the battle" (True, True)
+      (let after = \s => foldl (flip step) (battleWith s (updateAt 4 ({ silenced := True }) . updateAt 5 ({ asleep := True })) [MkGroup Slime [1] []])
+                                 [Give (Fight 0), Give (Fight 0), Give (Fight 0), Give Parry, Give Parry]
+           ended = filter (\g => case g.mode of
+                                   Fighting _ => False
+                                   _ => True) (map after seeds)
+       in (not (null ended), all (\g => all (\c => not c.asleep && not c.silenced) g.party) ended))
+  , check "a party all asleep is not stuck" True
+      (all (\s => let g' = step (Give (Fight 0)) (battleWith s (updateAt 0 ({ asleep := False }) . map ({ asleep := True })) [MkGroup Slime [5] []])
+                   in case g'.mode of
+                        Fighting b => isJust (chooser g'.party b)
+                        _ => True) seeds)
+  , check "the gold needle and the stone cure" (False, False)
+      (let g = { party $= updateAt 1 ({ stoned := True }) . updateAt 2 ({ stoned := True }), inventory := [GoldNeedle] } start
+           g1 = step (UseOn GoldNeedle 1) g
+           g2 = step (CastOutside 4 StoneCure (Just 2)) ({ party $= updateAt 4 ({ level := 5, sp := 9 }) } g1)
+       in (maybe True (.stoned) (memberAt 1 g1.party), maybe True (.stoned) (memberAt 2 g2.party)))
+  , check "the temple turns stone back for 300 G" (Just False, 0)
+      (let g' = step (Care 0) ({ gold := 300, party $= updateAt 0 ({ stoned := True, poisoned := True }) } (atDoorOf 't'))
+       in (map (.stoned) (memberAt 0 g'.party), g'.gold))
+  , check "a statue is not healed at the inn" (Just 3)
+      (map (.hp) (memberAt 0 (map (restFor 4 True) (updateAt 0 ({ stoned := True, hp := 3 }) start.party))))
+  , check "stone is saved" (Just True)
+      (loadText dun (saveText ({ party $= updateAt 0 ({ stoned := True }) } start)) >>= \g => map (.stoned) (memberAt 0 g.party))
+  , check "Mare and Karst sell the gold needle" True
+      (elem GoldNeedle (shopStock Mare) && elem GoldNeedle (shopStock Karst) && not (elem GoldNeedle (shopStock Linden)))
+  ]
+
 main : IO ()
 main = do
   goldens <- sequence
@@ -1763,7 +1840,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

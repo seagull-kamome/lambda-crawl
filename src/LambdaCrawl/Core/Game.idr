@@ -384,7 +384,7 @@ reward : Battle -> Game -> Game
 reward b g =
   let xp = sum (map (\gr => length gr.hp * (stats gr.kind).xp) b.groups)
       gold = sum (map (\gr => length gr.hp * (stats gr.kind).gold) b.groups)
-      living = livingIndices g.party
+      living = filter (\i => maybe False present (memberAt i g.party)) (livingIndices g.party)
       share = cast {to = Nat} ((cast {to = Integer} xp) `div` cast (max 1 (length living)))
       (party', ups, rng') = foldl (award share) (g.party, [], g.rng) living
   in addNotes (Victory share gold :: ups)
@@ -416,14 +416,27 @@ hunted b g = foldl count g allQuests
                     n => advance q n g
         Nothing => g
 
+||| After a round.  While nobody can take an order but someone still
+||| stands (all asleep), the monsters go on alone, for 20 rounds at most;
+||| then the sleepers wake.  Sleep and silence end with the battle.
 settle : (List Character, Battle, Rng, List Note, Outcome) -> Game -> Game
-settle (party, b, r, ns, outcome) g =
-  let g' = addNotes ns ({ party := party, rng := r } g)
-  in case outcome of
-       Ongoing => { mode := Fighting b } g'
-       Won => hunted b (slay b (reward b g'))
-       Lost => { mode := Defeated } g'
-       Fled => { mode := Exploring } g'
+settle = go 20
+  where
+    calm : Game -> Game
+    calm g = { party $= map ({ asleep := False, silenced := False }) } g
+
+    go : Nat -> (List Character, Battle, Rng, List Note, Outcome) -> Game -> Game
+    go fuel (party, b, r, ns, outcome) g =
+      let g' = addNotes ns ({ party := party, rng := r } g)
+      in case outcome of
+           Ongoing => if not (null (orderIndices party)) then { mode := Fighting b } g' else
+                      case fuel of
+                        Z => { mode := Fighting b } ({ party $= map ({ asleep := False }) } g')
+                        S k => let (p, b2, r2, ns2, out, bag) = fightRoundWith g'.inventory party b r
+                               in go k (p, b2, r2, ns2, out) ({ inventory := bag } g')
+           Won => hunted b (slay b (reward b (calm g')))
+           Lost => { mode := Defeated } (calm g')
+           Fled => { mode := Exploring } (calm g')
 
 fight : Command -> Battle -> Game -> Game
 fight (Give (UseItem it t)) b g =
@@ -578,7 +591,12 @@ treatCost : Nat
 treatCost = 20
 
 raise : Character -> Character
-raise c = cure ({ hp := 1 } c)
+raise c = cure ({ hp := 1, stoned := False } c)
+
+||| The temple turns stone back to flesh for this much.
+export
+unstoneCost : Nat
+unstoneCost = 300
 
 ||| The temple breaks a member's cursed gear for this much.
 export
@@ -640,6 +658,9 @@ care i g =
         then let cost = reviveCost c
              in if g.gold < cost then addNotes [CannotAfford c.name cost] g
                 else addNotes [Revived c.name] ({ gold $= (`minus` cost), party $= updateAt i raise } g)
+      else if c.stoned
+        then if g.gold < unstoneCost then addNotes [TooPoor unstoneCost] g
+             else addNotes [Unpetrified c.name] ({ gold $= (`minus` unstoneCost), party $= updateAt i ({ stoned := False }) } g)
       else if c.poisoned || c.paralyzed
         then if g.gold < treatCost then addNotes [TooPoor treatCost] g
              else addNotes [Treated c.name] ({ gold $= (`minus` treatCost), party $= updateAt i cure } g)
@@ -849,7 +870,7 @@ equip k = equipAs (Gear k) k
 healOutside : Maybe Dice -> Game -> Nat -> Game
 healOutside dice g t =
   case memberAt t g.party of
-    Just c => if not (alive c) then g else
+    Just c => if not (present c) then g else
               let (amount, r) = maybe (c.maxHp, g.rng) (\d => roll d g.rng) dice
                   healed = min amount (c.maxHp - c.hp)
               in addNotes [Healed c.name healed]
@@ -876,6 +897,7 @@ useOn it i g =
            ManaPotion => let gain = min 3 (maxSp c `minus` c.sp)
                          in addNotes [SpRestored c.name gain] ({ party $= updateAt i ({ sp $= (+ gain) }) } g0)
            Restorative => addNotes [Cured c.name] ({ party $= updateAt i ({ paralyzed := False }) } g0)
+           GoldNeedle => addNotes [Unpetrified c.name] ({ party $= updateAt i ({ stoned := False }) } g0)
            Elixir => let healed = c.maxHp - c.hp
                          g1 = addNotes [Healed c.name healed] ({ party $= updateAt i ({ hp := c.maxHp }) } g0)
                      in if c.poisoned || c.paralyzed then addNotes [Cured c.name] ({ party $= updateAt i cure } g1) else g1
@@ -885,6 +907,7 @@ useOn it i g =
     needs ManaPotion c = casts c && c.sp < maxSp c
     needs Restorative c = c.paralyzed
     needs Elixir c = c.hp < c.maxHp || c.poisoned || c.paralyzed
+    needs GoldNeedle c = c.stoned
     needs _ _ = False
 
 readScroll : Game -> Game
@@ -911,6 +934,10 @@ castOutside i s t g =
                               Just (j, m) => if alive m then addNotes [Fizzled c.name] g0
                                              else addNotes [Raised m.name] ({ party $= updateAt j revive } g0)
                               Nothing => addNotes [Fizzled c.name] g0
+                   StoneCure => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
+                                  Just (j, m) => if alive m && m.stoned then addNotes [Unpetrified m.name] ({ party $= updateAt j ({ stoned := False }) } g0)
+                                                 else addNotes [Fizzled c.name] g0
+                                  Nothing => addNotes [Fizzled c.name] g0
                    Cure => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
                              Just (j, m) => if alive m then addNotes [Cured m.name] ({ party $= updateAt j cure } g0)
                                             else addNotes [Fizzled c.name] g0

@@ -66,6 +66,7 @@ itemCode (Unknown k) = "unknown:" ++ show k
 itemCode ManaPotion = "mana"
 itemCode Restorative = "salts"
 itemCode Elixir = "elixir"
+itemCode GoldNeedle = "needle"
 itemCode FireFlask = "flask"
 itemCode SmokeBall = "smoke"
 itemCode ReturnScroll = "scroll"
@@ -80,6 +81,7 @@ parseItem "fang" = Just DragonFang
 parseItem "mana" = Just ManaPotion
 parseItem "salts" = Just Restorative
 parseItem "elixir" = Just Elixir
+parseItem "needle" = Just GoldNeedle
 parseItem "flask" = Just FireFlask
 parseItem "smoke" = Just SmokeBall
 parseItem "scroll" = Just ReturnScroll
@@ -149,7 +151,8 @@ memberCode c =
              , if c.poisoned then "poisoned" else "-", if c.paralyzed then "paralyzed" else "-"
              , raceCode c.race, joinBy "," (map show (abilityList c.abilities))
              , maybe "-" show c.shield, maybe "-" show c.helm
-             , if null c.learned then "-" else joinBy "," (map show c.learned) ]
+             , if null c.learned then "-" else joinBy "," (map show c.learned)
+             , if c.stoned then "stoned" else "-" ]
 
 parseMember : String -> Maybe Character
 parseMember s =
@@ -157,23 +160,24 @@ parseMember s =
     [n, c, l, hp, m, sp, xp, w, a] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (Just False) (Just False)
-                     (Just Human) (map standard (parseClass c)) (Just []) |]
+                     (Just Human) (map standard (parseClass c)) (Just []) (Just False) (Just False) (Just False) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (flag "poisoned" p) (flag "paralyzed" z)
-                     (Just Human) (map standard (parseClass c)) (Just []) |]
+                     (Just Human) (map standard (parseClass c)) (Just []) (Just False) (Just False) (Just False) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (flag "poisoned" p) (flag "paralyzed" z)
-                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (Just []) |]
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (Just []) (Just False) (Just False) (Just False) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab, sh, he] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (gear sh) (gear he) (flag "poisoned" p) (flag "paralyzed" z)
-                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (Just []) |]
-    [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab, sh, he, ls] =>
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (Just []) (Just False) (Just False) (Just False) |]
+    [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab, sh, he, ls, st] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (gear sh) (gear he) (flag "poisoned" p) (flag "paralyzed" z)
-                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (spells ls) |]
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (spells ls)
+                     (Just False) (Just False) (flag "stoned" st) |]
     _ => Nothing
   where
     flag : String -> String -> Maybe Bool

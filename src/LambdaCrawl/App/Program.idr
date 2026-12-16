@@ -152,6 +152,8 @@ parameters (t : Catalog) (cm : ColorMode)
 
   statusMarks : Character -> String
   statusMarks c = (if c.poisoned then t.poisonMark else "") ++ (if c.paralyzed then t.paralysisMark else "")
+                  ++ (if c.asleep then t.label SleepMark else "") ++ (if c.silenced then t.label SilenceMark else "")
+                  ++ (if c.stoned then t.label StoneMark else "")
 
   ||| The colour of the HP of a living member: plain, yellow, then red.
   hpStyle : Style -> Character -> Style
@@ -228,7 +230,7 @@ parameters (t : Catalog) (cm : ColorMode)
   orderLines : Game -> Battle -> List String
   orderLines g b =
     take 2 (wrapWords 80 (zipWith (\i, o => maybe "?" (.name) (memberAt i g.party) ++ ":" ++ t.orderName o)
-                                  (actingIndices g.party) b.orders))
+                                  (orderIndices g.party) b.orders))
 
   battleGuide : Game -> Nat -> List (Node Msg)
   battleGuide g i =
@@ -322,11 +324,12 @@ parameters (t : Catalog) (cm : ColorMode)
     (t.label (TempleTitle g.gold), memberEntries needsCare careText g)
     where
       needsCare : Character -> Bool
-      needsCare c = not (alive c) || c.poisoned || c.paralyzed || bewitched c
+      needsCare c = not (alive c) || c.stoned || c.poisoned || c.paralyzed || bewitched c
 
       careText : Character -> String
       careText c =
         if not (alive c) then t.dead ++ "  " ++ t.label (ReviveFor (reviveCost c))
+        else if c.stoned then hpText c ++ statusMarks c ++ "  " ++ t.label (UnstoneFor unstoneCost)
         else if c.poisoned || c.paralyzed then hpText c ++ statusMarks c ++ "  " ++ t.label (TreatFor treatCost)
         else if bewitched c then hpText c ++ "  " ++ t.label (UncurseFor uncurseCost)
         else hpText c ++ "  " ++ t.label Healthy

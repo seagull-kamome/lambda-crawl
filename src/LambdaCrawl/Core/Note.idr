@@ -48,6 +48,16 @@ data Note
   | AppraiseFailed String
   | NoBishop
   | Uncursed String                  -- the temple broke the cursed gear
+  | FellAsleep String
+  | Silenced String
+  | Petrified String
+  | Unpetrified String
+  | Drained String Nat               -- the level left
+  | SleepMist MonsterKind
+  | Gaze MonsterKind
+  | DeadlyBlow MonsterKind
+  | ColdBreath MonsterKind
+  | Chilled String Int
   | Wiped
   | Unlocked
   | LockedDoor
@@ -167,6 +177,16 @@ Show Note where
   show (AppraiseFailed a) = "AppraiseFailed " ++ a
   show NoBishop = "NoBishop"
   show (Uncursed a) = "Uncursed " ++ a
+  show (FellAsleep a) = "FellAsleep " ++ a
+  show (Silenced a) = "Silenced " ++ a
+  show (Petrified a) = "Petrified " ++ a
+  show (Unpetrified a) = "Unpetrified " ++ a
+  show (Drained a l) = "Drained " ++ a ++ " " ++ show l
+  show (SleepMist k) = "SleepMist " ++ show k
+  show (Gaze k) = "Gaze " ++ show k
+  show (DeadlyBlow k) = "DeadlyBlow " ++ show k
+  show (ColdBreath k) = "ColdBreath " ++ show k
+  show (Chilled a d) = "Chilled " ++ a ++ " " ++ show d
   show Wiped = "Wiped"
   show Unlocked = "Unlocked"
   show LockedDoor = "LockedDoor"

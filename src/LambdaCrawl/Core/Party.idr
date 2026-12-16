@@ -34,6 +34,10 @@ record Character where
   abilities : Abilities
   ||| Spells kept from the classes this member had before.
   learned : List Spell
+  ||| Asleep and silenced last only for the battle; stone until cured.
+  asleep : Bool
+  silenced : Bool
+  stoned : Bool
 
 public export
 alive : Character -> Bool
@@ -132,7 +136,7 @@ nextLevelAt n = 2000 + 700 * (n `minus` 7)
 ||| A character with nothing equipped.
 export
 plainCharacter : String -> Class -> (level : Nat) -> (hp, maxHp : Int) -> (sp, xp : Nat) -> Character
-plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing Nothing Nothing False False Human (standard c) []
+plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing Nothing Nothing False False Human (standard c) [] False False False
 
 ||| The first class whose gear a class shares.
 kin : Class -> Class
@@ -256,10 +260,31 @@ livingIndices = go 0
     go _ [] = []
     go i (c :: cs) = if alive c then i :: go (S i) cs else go (S i) cs
 
-||| Alive and not paralysed: able to take an order.
+||| Alive and not turned to stone: there to be healed and to share the
+||| experience.
+export
+present : Character -> Bool
+present c = alive c && not c.stoned
+
+||| Present and not paralysed: still in the fight.  When nobody is, the
+||| party is wiped out.
 export
 canAct : Character -> Bool
-canAct c = alive c && not c.paralyzed
+canAct c = present c && not c.paralyzed
+
+||| Able to act and awake: given an order this round.
+export
+orderable : Character -> Bool
+orderable c = canAct c && not c.asleep
+
+||| Indices of the members who take orders, in party order.
+export
+orderIndices : List Character -> List Nat
+orderIndices = go 0
+  where
+    go : Nat -> List Character -> List Nat
+    go _ [] = []
+    go i (c :: cs) = if orderable c then i :: go (S i) cs else go (S i) cs
 
 ||| Indices of the members who can act, in party order.
 export
@@ -273,7 +298,7 @@ actingIndices = go 0
 ||| One step or round of poison: 1 HP, but never the last one.
 export
 poisonTick : Character -> Character
-poisonTick c = if alive c && c.poisoned then { hp := max 1 (c.hp - 1) } c else c
+poisonTick c = if present c && c.poisoned then { hp := max 1 (c.hp - 1) } c else c
 
 ||| Rid a member of poison and paralysis.
 export
@@ -331,7 +356,7 @@ gainXp amount c g = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
 ||| Back from the dead with 1 HP, free of poison and paralysis.
 export
 revive : Character -> Character
-revive c = { hp := 1, poisoned := False, paralyzed := False } c
+revive c = { hp := 1, poisoned := False, paralyzed := False, stoned := False } c
 
 ||| A tenth of the HP, at least 1: what a night in the open heals or,
 ||| with poison, costs.
@@ -355,7 +380,7 @@ camp c =
 export
 restFor : Nat -> Bool -> Character -> Character
 restFor q cure c =
-  if not (alive c) then c else
+  if not (present c) then c else
   { hp := min c.maxHp (c.hp + (if q == 0 then 0 else max 1 ((c.maxHp * cast q) `div` 4))), sp := maxSp c
   , poisoned := c.poisoned && not cure } c
 
@@ -418,3 +443,22 @@ changeClass k c =
       off = filter (\s => maybe False (\g => not (canUse k g) && not (cursed g)) (gearIn s c1)) allSlots
       c2 = foldl (\ch, s => setGear s Nothing ch) c1 off
   in ({ sp := min c2.sp (maxSp c2) } c2, mapMaybe (\s => gearIn s c1) off)
+
+||| A level drained away: the HP that level gave on average go, the
+||| experience falls to the least of the level below, and SP above the new
+||| most are lost.  Level 1 has nothing to lose.
+export
+drain : Character -> Character
+drain c =
+  case c.level of
+    S (S l) =>
+      let d = hpDie c.cls
+          avg = cast (d.count * ((d.sides + 1) `half` 2)) + d.bonus
+          lost = max 1 (avg + modifier c.abilities.vit)
+          m = max 1 (c.maxHp - lost)
+          c' = { level := S l, xp := (if l == 0 then 0 else nextLevelAt l), maxHp := m, hp := min c.hp m } c
+      in { sp := min c'.sp (maxSp c') } c'
+    _ => c
+  where
+    half : Nat -> Nat -> Nat
+    half a b = cast (the Integer (cast a) `div` cast b)

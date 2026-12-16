@@ -172,7 +172,7 @@ spellsFor : Game -> Nat -> List Spell
 spellsFor g i =
   case memberAt i g.party of
     Nothing => []
-    Just c => let known = spellsOf c
+    Just c => let known = if fighting g && c.silenced then [] else spellsOf c
               in filter (if fighting g then battleSpell else outsideBattle) known
 
 ||| The groups still standing, numbered from 0 on the screen in this order.
@@ -215,6 +215,7 @@ gearChoices g w = nub (filter (\i => maybe False (\k => slotOf k == w) (gearOf i
 export
 fitTarget : Spell -> Character -> Bool
 fitTarget Raise c = not (alive c)
+fitTarget StoneCure c = alive c && c.stoned
 fitTarget _ c = alive c
 
 ||| The bonus points not yet spent.
@@ -260,6 +261,7 @@ pick g ItemMenu n =
     Just (ManaPotion, _) => (Nothing, ItemTarget ManaPotion)
     Just (Restorative, _) => (Nothing, ItemTarget Restorative)
     Just (Elixir, _) => (Nothing, ItemTarget Elixir)
+    Just (GoldNeedle, _) => (Nothing, ItemTarget GoldNeedle)
     Just (ReturnScroll, _) => (Just (Core ReadScroll), NoMenu)
     _ => (Nothing, ItemMenu)
 pick g (ItemTarget Potion) n = (Just (Core (PotionOn n)), ItemMenu)
@@ -268,6 +270,7 @@ pick g (ItemTarget Herb) n = (Just (Core (HerbOn n)), ItemMenu)
 pick g (ItemTarget ManaPotion) n = (Just (Core (UseOn ManaPotion n)), ItemMenu)
 pick g (ItemTarget Restorative) n = (Just (Core (UseOn Restorative n)), ItemMenu)
 pick g (ItemTarget Elixir) n = (Just (Core (UseOn Elixir n)), ItemMenu)
+pick g (ItemTarget GoldNeedle) n = (Just (Core (UseOn GoldNeedle n)), ItemMenu)
 pick g (ItemTarget _) _ = (Nothing, ItemMenu)
 pick g CasterMenu n =
   if not (maybe False canAct (memberAt n g.party)) || null (spellsFor g n) then (Nothing, CasterMenu) else (Nothing, SpellMenu n)

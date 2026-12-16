@@ -10,7 +10,7 @@ public export
 data Spell = FireBolt | IronSkin | Sleep | Thunder | Return | Blizzard
            | Heal | Prayer | Cure | GreatHeal | Raise | HolyLight
            | DeepHeal | HealCircle | FullHeal | FullCircle | FlameLance | Inferno | Meteor
-           | Weaken | Haste | Bless | Sanctuary
+           | Weaken | Haste | Bless | Sanctuary | StoneCure
 
 public export
 Eq Spell where
@@ -37,6 +37,7 @@ Eq Spell where
   Haste == Haste = True
   Bless == Bless = True
   Sanctuary == Sanctuary = True
+  StoneCure == StoneCure = True
   _ == _ = False
 
 public export
@@ -64,6 +65,7 @@ Show Spell where
   show Haste = "Haste"
   show Bless = "Bless"
   show Sanctuary = "Sanctuary"
+  show StoneCure = "StoneCure"
 
 ||| Whom a spell is aimed at.  `OneFoe` is aimed at a group (the fire
 ||| bolt strikes one monster of it, the sleep mist the whole group);
@@ -104,6 +106,7 @@ aim Weaken = OneFoe
 aim Haste = AllAllies
 aim Bless = AllAllies
 aim Sanctuary = AllAllies
+aim StoneCure = OneAlly
 
 export
 spellClass : Spell -> Class
@@ -144,6 +147,7 @@ spellLevel FullHeal = 6
 spellLevel FullCircle = 9
 spellLevel Blizzard = 6
 spellLevel Raise = 5
+spellLevel StoneCure = 5
 spellLevel HolyLight = 6
 
 export
@@ -164,6 +168,7 @@ spellCost FullHeal = 4
 spellCost FullCircle = 9
 spellCost Blizzard = 6
 spellCost Raise = 4
+spellCost StoneCure = 3
 spellCost HolyLight = 3
 spellCost _ = 1
 
@@ -180,6 +185,7 @@ outsideBattle Cure = True
 outsideBattle Return = True
 outsideBattle Raise = True
 outsideBattle Sanctuary = True
+outsideBattle StoneCure = True
 outsideBattle _ = False
 
 ||| Whether the spell can be cast in battle.
@@ -193,7 +199,7 @@ battleSpell _ = True
 export
 allSpells : List Spell
 allSpells = [ FireBolt, IronSkin, Sleep, FlameLance, Weaken, Thunder, Haste, Return, Inferno, Blizzard, Meteor
-            , Heal, Prayer, Cure, DeepHeal, Bless, HealCircle, Sanctuary, Raise, HolyLight, FullHeal, GreatHeal, FullCircle ]
+            , Heal, Prayer, Cure, DeepHeal, Bless, HealCircle, Sanctuary, Raise, StoneCure, HolyLight, FullHeal, GreatHeal, FullCircle ]
 
 ||| The spells a member of this class and level knows, in menu order.
 export

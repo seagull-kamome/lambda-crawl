@@ -13,7 +13,7 @@ import LambdaCrawl.Core.Monster
 ||| `DragonFang` is the proof of the dragon's fall: coming home with it wins.
 public export
 data Item = Potion | Antidote | Herb | IronKey | Orb | DragonFang | Gear GearKind
-  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll
+  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll | GoldNeedle
   -- Unknown: a piece of gear not yet identified; the name shows only the slot.
   | Unknown GearKind
 
@@ -28,6 +28,7 @@ Eq Item where
   ManaPotion == ManaPotion = True
   Restorative == Restorative = True
   Elixir == Elixir = True
+  GoldNeedle == GoldNeedle = True
   FireFlask == FireFlask = True
   SmokeBall == SmokeBall = True
   ReturnScroll == ReturnScroll = True
@@ -46,6 +47,7 @@ Show Item where
   show ManaPotion = "ManaPotion"
   show Restorative = "Restorative"
   show Elixir = "Elixir"
+  show GoldNeedle = "GoldNeedle"
   show FireFlask = "FireFlask"
   show SmokeBall = "SmokeBall"
   show ReturnScroll = "ReturnScroll"
@@ -61,6 +63,7 @@ itemPrice (Gear k) = gearPrice k
 itemPrice ManaPotion = 80
 itemPrice Restorative = 40
 itemPrice Elixir = 400
+itemPrice GoldNeedle = 250
 itemPrice FireFlask = 30
 itemPrice SmokeBall = 50
 itemPrice ReturnScroll = 150
@@ -368,10 +371,10 @@ shopStock b =
   ++ map Gear [Mace, Leather, Sword, ChainMail, OakStaff, SmallShield, LeatherCap] ++ map Gear (more b)
   where
     remedies : Burg -> List Item
-    remedies Mare = [ManaPotion]
+    remedies Mare = [ManaPotion, GoldNeedle]
     remedies Nord = [ManaPotion]
     remedies Sahal = [FireFlask]
-    remedies Karst = [FireFlask]
+    remedies Karst = [FireFlask, GoldNeedle]
     remedies Linden = []
 
     more : Burg -> List GearKind

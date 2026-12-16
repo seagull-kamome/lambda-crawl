@@ -73,6 +73,10 @@ data Label
   | CampAppraise
   | BishopTitle
   | UncurseFor Nat
+  | UnstoneFor Nat
+  | SleepMark
+  | SilenceMark
+  | StoneMark
   | ChangeEntry
   | ChangeWhoTitle
   | ChangeToTitle String  -- the member's name
