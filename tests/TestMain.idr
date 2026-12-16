@@ -1335,7 +1335,7 @@ itemTests =
 
 deliveryTests : List Result
 deliveryTests =
-  [ check "each town's board has its own quests" (9, 3, 3, 2, 2)
+  [ check "each town's board has its own quests" (9, 3, 3, 2, 3)
       (length (boardOf tavern), length (boardOf (tavernIn mareMap mareRows)), length (boardOf (tavernIn sahalMap sahalRows)),
        length (boardOf (tavernIn nordMap nordRows)), length (boardOf (tavernIn karstMap karstRows)))
   , check "every quest is on one board" True
@@ -1849,6 +1849,15 @@ manorTests =
   , check "the cog door of the third floor" (MkPos 12 6, MkPos 12 5)
       ((step Forward (onFloor 40 (MkPos 12 6) North)).pos,
        (step Forward ({ inventory := [BrassCog] } (onFloor 40 (MkPos 12 6) North))).pos)
+  , check "no return scroll works in the manor, and none is spent" (38, MkPos 5 5, [ReturnJammed], [ReturnScroll])
+      (let g = step ReadScroll ({ inventory := [ReturnScroll] } (onFloor 38 (MkPos 5 5) North))
+       in (g.floor, g.pos, take 1 g.notes, g.inventory))
+  , check "nor the spell, and no SP goes" (38, [ReturnJammed])
+      (let g0 = { party $= updateAt 5 ({ learned := [Return], sp := 20 }) } (onFloor 38 (MkPos 5 5) North)
+           g = step (CastOutside 5 Return Nothing) g0
+       in (g.floor, take 1 g.notes))
+  , check "Karst asks for four automatons" (Just Automaton, 4, Karst)
+      (quarry AutomatonHunt, questGoal AutomatonHunt, questFrom AutomatonHunt)
   , check "the riddle doors of the manor: one on the second floor, two on the third" [(39, 0), (40, 1), (40, 2)]
       (sort (nub (map (\((f, _, _), (n, _)) => (f, n)) dun.riddles)))
   ]

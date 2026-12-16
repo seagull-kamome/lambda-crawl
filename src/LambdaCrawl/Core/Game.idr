@@ -1146,9 +1146,17 @@ useOn it i g =
     needs YouthPotion c = years c > startAge c.race
     needs _ _ = False
 
+||| Inside the Clockwork Manor, where Return does not work.
+export
+inManor : Game -> Bool
+inManor g = case placeOf g.dungeon g.floor of
+              Depth Manor _ => True
+              _ => False
+
 readScroll : Game -> Game
 readScroll g =
   if not (has ReturnScroll g) then addNotes [NoneLeft ReturnScroll] g
+  else if inManor g then addNotes [ReturnJammed] g
   else returnHome (addNotes [UsedItem "" ReturnScroll] ({ inventory $= removeOne ReturnScroll } g))
 
 ||| Cast a healing or curing spell, or the return, while exploring.
@@ -1160,6 +1168,7 @@ castOutside i s t g =
       if not (canAct c) || not (outsideBattle s) || not (elem s (spellsOf c))
          || c.sp < spellCost s
          then addNotes [CannotCast c.name s] g
+         else if s == Return && inManor g then addNotes [ReturnJammed] g
          else let g0 = addNotes [SpellCast c.name s]
                          ({ party $= updateAt i ({ sp $= (`minus` spellCost s) }) } g)
                   dice = join (healDice s c.level)

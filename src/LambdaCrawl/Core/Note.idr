@@ -62,6 +62,7 @@ data Note
   | PlatesReset
   | PlatesDone
   | ShutIn
+  | ReturnJammed
   | Critical String MonsterKind      -- a ninja's blow kills outright
   | ClassChanged String Class
   | CurseStruck String GearKind      -- the piece just put on is cursed
@@ -218,6 +219,7 @@ Show Note where
   show PlatesReset = "PlatesReset"
   show PlatesDone = "PlatesDone"
   show ShutIn = "ShutIn"
+  show ReturnJammed = "ReturnJammed"
   show (Critical a k) = "Critical " ++ a ++ " " ++ show k
   show (ClassChanged a c) = "ClassChanged " ++ a ++ " " ++ show c
   show (CurseStruck a k) = "CurseStruck " ++ a ++ " " ++ show k
