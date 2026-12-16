@@ -15,7 +15,7 @@
 |||     +-+-+
 |||
 ||| A cell is '.', or '<' and '>' for stairs up and down, '$' for a chest and
-||| '^' for a trap.
+||| '^' for a trap; '%' is a spinner, '&' a warp, '!' a chute and '*' darkness.
 |||
 ||| Neighbouring cells share the character of their common edge, so the
 ||| two sides of a wall can never disagree.  Opening a lock or a chest rewrites
@@ -115,7 +115,7 @@ parseLevel name rows@(first :: _) =
 
 ||| What lies on a cell.
 public export
-data Feature = Plain | UpStairs | DownStairs | Chest | Trap | Lair
+data Feature = Plain | UpStairs | DownStairs | Chest | Trap | Lair | Spinner | Warp | Chute | Dark
 
 public export
 Eq Feature where
@@ -125,6 +125,10 @@ Eq Feature where
   Chest == Chest = True
   Trap == Trap = True
   Lair == Lair = True
+  Spinner == Spinner = True
+  Warp == Warp = True
+  Chute == Chute = True
+  Dark == Dark = True
   _ == _ = False
 
 public export
@@ -135,6 +139,10 @@ Show Feature where
   show Chest = "Chest"
   show Trap = "Trap"
   show Lair = "Lair"
+  show Spinner = "Spinner"
+  show Warp = "Warp"
+  show Chute = "Chute"
+  show Dark = "Dark"
 
 featureOf : Char -> Feature
 featureOf '<' = UpStairs
@@ -142,6 +150,10 @@ featureOf '>' = DownStairs
 featureOf '$' = Chest
 featureOf '^' = Trap
 featureOf 'W' = Lair
+featureOf '%' = Spinner
+featureOf '&' = Warp
+featureOf '!' = Chute
+featureOf '*' = Dark
 featureOf _ = Plain
 
 export
@@ -191,11 +203,11 @@ findAll f lv =
     range Z = []
     range (S k) = range k ++ [k]
 
-||| Stairs the definition `orig` has where `saved` shows a plain cell, as
-||| in a save made before those stairs were added.
+||| Stairs and tricks the definition `orig` has where `saved` shows a plain
+||| cell, as in a save made before they were added.
 export
 restoreStairs : Level -> Level -> Level
-restoreStairs orig saved = foldl put saved (findAll UpStairs orig ++ findAll DownStairs orig)
+restoreStairs orig saved = foldl put saved (concatMap (\f => findAll f orig) [UpStairs, DownStairs, Spinner, Warp, Chute, Dark])
   where
     put : Level -> Pos -> Level
     put lv p =

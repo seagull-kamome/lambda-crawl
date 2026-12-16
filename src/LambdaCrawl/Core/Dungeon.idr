@@ -13,7 +13,7 @@ import LambdaCrawl.Core.Monster
 ||| `DragonFang` is the proof of the dragon's fall: coming home with it wins.
 public export
 data Item = Potion | Antidote | Herb | IronKey | Orb | DragonFang | Gear GearKind
-  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll | GoldNeedle
+  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll | GoldNeedle | MapScroll
   -- Unknown: a piece of gear not yet identified; the name shows only the slot.
   | Unknown GearKind
 
@@ -29,6 +29,7 @@ Eq Item where
   Restorative == Restorative = True
   Elixir == Elixir = True
   GoldNeedle == GoldNeedle = True
+  MapScroll == MapScroll = True
   FireFlask == FireFlask = True
   SmokeBall == SmokeBall = True
   ReturnScroll == ReturnScroll = True
@@ -48,6 +49,7 @@ Show Item where
   show Restorative = "Restorative"
   show Elixir = "Elixir"
   show GoldNeedle = "GoldNeedle"
+  show MapScroll = "MapScroll"
   show FireFlask = "FireFlask"
   show SmokeBall = "SmokeBall"
   show ReturnScroll = "ReturnScroll"
@@ -64,6 +66,7 @@ itemPrice ManaPotion = 80
 itemPrice Restorative = 40
 itemPrice Elixir = 400
 itemPrice GoldNeedle = 250
+itemPrice MapScroll = 200
 itemPrice FireFlask = 30
 itemPrice SmokeBall = 50
 itemPrice ReturnScroll = 150
@@ -306,6 +309,8 @@ record Dungeon where
   ||| Parts of a map with monsters of their own, as (map, west, north,
   ||| east, south); the first that holds the cell wins over `monsters`.
   zones : List (Nat, (Int, Int, Int, Int), List MonsterKind)
+  ||| Where a warp or a chute takes the party.
+  warps : List ((Nat, Pos), (Nat, Pos))
 
 export
 chestAt : Dungeon -> Nat -> Pos -> Maybe ChestSpec
@@ -375,7 +380,7 @@ shopStock b =
     remedies Nord = [ManaPotion]
     remedies Sahal = [FireFlask]
     remedies Karst = [FireFlask, GoldNeedle]
-    remedies Linden = []
+    remedies Linden = [MapScroll]
 
     more : Burg -> List GearKind
     more Mare = [CoralMail, LargeShield]

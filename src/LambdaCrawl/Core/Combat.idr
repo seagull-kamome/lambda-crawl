@@ -354,6 +354,7 @@ castSpell i c s t st =
        Meteor => foldl blast st0 (standing st0.pack)
        Return => st0 -- never ordered: not a battle spell
        Raise => st0 -- nor this one
+       Clairvoyance => st0 -- nor this one
        Blizzard => foldl blast st0 (standing st0.pack)
        HolyLight => foldl blast st0
                       (filter (\(j, _) => undead (kindOf j st0)) (standing st0.pack))

@@ -54,7 +54,7 @@ level = case parseLevel "floor1" floor1 of
 dun : Dungeon
 dun = case dungeon of
         Right d => d
-        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] [] [] [] [] [] []
+        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] [] [] [] [] [] [] []
 
 ||| The Japanese names, so the notes in the tests do not depend on a catalogue.
 names : List String
@@ -583,11 +583,11 @@ exploreTests =
 gearTests : List Result
 gearTests =
   [ check "buy at the shop" (Just 40, [Gear Mace])
-      (let g = step (Buy 5) ({ gold := 100 } shop) in (Just g.gold, g.inventory))
+      (let g = step (Buy 6) ({ gold := 100 } shop) in (Just g.gold, g.inventory))
   , check "no buying away from the shop" [NotHere Shop]
       (step (Buy 1) ({ gold := 100 } town)).notes
   , check "too poor" ([TooPoor 150], 100)
-      (let g = step (Buy 8) ({ gold := 100 } shop) in (g.notes, g.gold))
+      (let g = step (Buy 9) ({ gold := 100 } shop) in (g.notes, g.gold))
   , check "the shop sells antidotes" (Just 85, [Antidote])
       (let g = step (Buy 1) ({ gold := 100 } shop) in (Just g.gold, g.inventory))
   , check "the shop buys for half the price" (Just 60, [Potion])
@@ -1193,7 +1193,7 @@ worldTownTests =
   , check "each town is its own place" (map Just allBurgs) [townOf dun townMap, townOf dun mareMap, townOf dun sahalMap, townOf dun nordMap, townOf dun karstMap]
   , check "Sahal's shop sells the flame sword" [Gear FlameSword]
       (step (Buy 13) ({ gold := 900 } (doorIn sahalMap sahalRows 's'))).inventory
-  , check "Linden's shop has nothing past its twelve" [] (step (Buy 12) ({ gold := 500 } (atDoorOf 's'))).inventory
+  , check "Linden's shop has nothing past its thirteen" [] (step (Buy 13) ({ gold := 500 } (atDoorOf 's'))).inventory
   , check "a night at an inn makes that town home" (Mare, Linden)
       ((step (Lodge Stables) (doorIn mareMap mareRows 'i')).home, (step (Lodge Stables) inn).home)
   , check "Return takes the party to the gate of home" (Just (mareMap, maybe (MkPos 0 0) snd (lookup Mare dun.towns)))
@@ -1753,6 +1753,35 @@ appraiseTests =
 battleWith : Bits64 -> (List Character -> List Character) -> List Group -> Game
 battleWith s f gs = { rng := fromSeed s, mode := Fighting (MkBattle gs [] 1 [] noBoons), party $= f } start
 
+||| The feature of cell `p` on map `f` of the dungeon.
+featureOn : Nat -> Pos -> Feature
+featureOn f p = case drop f dun.floors of
+                  (lv :: _) => featureAt lv p
+                  [] => Plain
+
+trickTests : List Result
+trickTests =
+  [ check "every warp and chute stands on its trick" True
+      (all (\((f, p), _) => elem (featureOn f p) [Warp, Chute]) dun.warps)
+  , check "the castle warp carries the party" (29, MkPos 12 0, True)
+      (let g = step Forward (onFloor 29 (MkPos 3 6) West) in (g.floor, g.pos, elem Warped g.notes))
+  , check "a chute drops to the floor below" (32, MkPos 9 4, True)
+      (let g = step Forward (onFloor 31 (MkPos 8 4) East) in (g.floor, g.pos, elem FellThrough g.notes))
+  , check "a spinner turns the party around" True
+      (any (\s => (step Forward ({ rng := fromSeed s } (onFloor 25 (MkPos 7 5) East))).facing /= East) seeds)
+  , check "the dark is not mapped" (MkPos 4 7, False, True, True)
+      (let g = step Forward (onFloor 25 (MkPos 4 8) North)
+       in (g.pos, elem (25, MkPos 4 7) g.visited, inDarkness g, elem InDarkness g.notes))
+  , check "the map scroll shows the whole floor" (True, [])
+      (let g = step ReadMap ({ inventory := [MapScroll] } (onFloor 25 (MkPos 4 8) North))
+       in (length g.visited > 50, g.inventory))
+  , check "the clairvoyance shows the whole floor" (True, Just 6)
+      (let g = step (CastOutside 5 Clairvoyance Nothing)
+                 ({ party $= updateAt 5 ({ cls := Mage, level := 5, sp := 9, maxHp := 30, hp := 30 }) } (onFloor 25 (MkPos 4 8) North))
+       in (length g.visited > 50, map (.sp) (memberAt 5 g.party)))
+  , check "Linden sells the map scroll" True (elem MapScroll (shopStock Linden))
+  ]
+
 ailmentTests : List Result
 ailmentTests =
   [ check "a sleeper takes no order but the party is not lost" (False, True, [0, 1, 2, 3, 4])
@@ -1840,7 +1869,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

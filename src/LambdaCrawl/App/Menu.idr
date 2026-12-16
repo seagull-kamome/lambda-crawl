@@ -263,6 +263,7 @@ pick g ItemMenu n =
     Just (Elixir, _) => (Nothing, ItemTarget Elixir)
     Just (GoldNeedle, _) => (Nothing, ItemTarget GoldNeedle)
     Just (ReturnScroll, _) => (Just (Core ReadScroll), NoMenu)
+    Just (MapScroll, _) => (Just (Core ReadMap), NoMenu)
     _ => (Nothing, ItemMenu)
 pick g (ItemTarget Potion) n = (Just (Core (PotionOn n)), ItemMenu)
 pick g (ItemTarget Antidote) n = (Just (Core (AntidoteOn n)), ItemMenu)

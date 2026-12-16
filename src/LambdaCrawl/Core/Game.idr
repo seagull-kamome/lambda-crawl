@@ -25,6 +25,7 @@ data Command
   | HerbOn Nat          -- a herb for this member, from the camp
   | UseOn Item Nat      -- a mana potion, smelling salts or an elixir for this member
   | ReadScroll          -- the return scroll
+  | ReadMap             -- the map scroll
   | PotionOn Nat        -- on this member
   | AntidoteOn Nat      -- on this member
   | Buy Nat             -- the n-th item of `shopStock`, at the shop
@@ -63,6 +64,7 @@ Show Command where
   show (HerbOn i) = "HerbOn " ++ show i
   show (UseOn it i) = "UseOn " ++ show it ++ " " ++ show i
   show ReadScroll = "ReadScroll"
+  show ReadMap = "ReadMap"
   show (PotionOn i) = "PotionOn " ++ show i
   show (AntidoteOn i) = "AntidoteOn " ++ show i
   show (Buy n) = "Buy " ++ show n
@@ -339,7 +341,28 @@ arrive g =
   case facilityHere g of
     Just f => addNotes [AtDoor f] g
     Nothing =>
-      if featureAt (currentLevel g) g.pos == Lair then lairBattle g else
+      case featureAt (currentLevel g) g.pos of
+        Lair => lairBattle g
+        Spinner => let (n, r) = uniform 4 g.rng
+                   in afterwards ({ rng := r, facing := spin n g.facing } g)
+        Warp => afterwards (carried Warped g)
+        Chute => afterwards (carried FellThrough g)
+        _ => afterwards g
+  where
+    spin : Nat -> Dir -> Dir
+    spin Z d = d
+    spin (S k) d = spin k (turnRight d)
+
+    ||| To where the warp or chute leads; the cell there is seen if lit.
+    carried : Note -> Game -> Game
+    carried n g =
+      case lookup (g.floor, g.pos) g.dungeon.warps of
+        Nothing => g
+        Just (f, p) => let g' : Game = addNotes [n] ({ floor := f, pos := p } g)
+                       in if featureAt (currentLevel g') p == Dark then g' else { visited $= add (f, p) } g'
+
+    afterwards : Game -> Game
+    afterwards g =
       let g0 = notice g
           g' = if featureAt (currentLevel g) g.pos == Trap then springTrap g0 else g0
       in case g'.mode of
@@ -366,6 +389,10 @@ shut Locked = LockedDoor
 shut Sealed = SealedDoor
 shut _ = Bumped
 
+||| A cell walked into goes on the automap, unless it is dark.
+markSeen : Bool -> (Nat, Pos) -> List (Nat, Pos) -> List (Nat, Pos)
+markSeen dark p vs = if dark then vs else add p vs
+
 move : Dir -> Game -> Game
 move d g =
   let target = offset d g.pos
@@ -374,7 +401,9 @@ move d g =
      case passEdge d g of
        Nothing => addNotes [shut (edgeAt lv g.pos d)] g
        Just (g', ns) =>
-         let g2 = arrive (addNotes ns ({ pos := target, steps $= S, visited $= add (g.floor, target)
+         let dark = featureAt lv target == Dark
+             ns' = ns ++ (if dark && featureAt lv g.pos /= Dark then [InDarkness] else [])
+             g2 = arrive (addNotes ns' ({ pos := target, steps $= S, visited $= markSeen dark (g.floor, target)
                                        , party $= map poisonTick } g'))
          in if g2.sanctuary == 0 then g2
             else addNotes (if g2.sanctuary == 1 then [SanctuaryFaded] else []) ({ sanctuary $= (`minus` 1) } g2)
@@ -877,6 +906,24 @@ healOutside dice g t =
                    ({ party $= updateAt t ({ hp $= (+ healed) }), rng := r } g)
     Nothing => g
 
+||| Whether the party stands in the dark, where nothing is seen.
+export
+inDarkness : Game -> Bool
+inDarkness g = featureAt (currentLevel g) g.pos == Dark
+
+||| Every cell of this map that is not solid rock goes on the automap.
+reveal : Game -> Game
+reveal g =
+  let lv = currentLevel g
+      cells = [ MkPos x y | y <- [0 .. cast lv.height - 1], x <- [0 .. cast lv.width - 1]
+                         , any (\d => edgeAt lv (MkPos x y) d /= Wall) [North, East, South, West] ]
+  in addNotes [MapRevealed] ({ visited $= \vs => foldl (\acc, p => add (g.floor, p) acc) vs cells } g)
+
+readMap : Game -> Game
+readMap g =
+  if not (has MapScroll g) then addNotes [NoneLeft MapScroll] g
+  else reveal (addNotes [UsedItem "" MapScroll] ({ inventory $= removeOne MapScroll } g))
+
 ||| Back to the gate of the home town, by the spell or the scroll.
 returnHome : Game -> Game
 returnHome g =
@@ -930,6 +977,7 @@ castOutside i s t g =
               in case s of
                    Return => returnHome g0
                    Sanctuary => addNotes [Sanctified] ({ sanctuary := 100 } g0)
+                   Clairvoyance => reveal g0
                    Raise => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
                               Just (j, m) => if alive m then addNotes [Fizzled c.name] g0
                                              else addNotes [Raised m.name] ({ party $= updateAt j revive } g0)
@@ -959,6 +1007,7 @@ explore (PotionOn i) g = potionOn i g
 explore (HerbOn i) g = herbOn i g
 explore (UseOn it i) g = useOn it i g
 explore ReadScroll g = readScroll g
+explore ReadMap g = readMap g
 explore (Buy n) g = buy n g
 explore (AntidoteOn i) g = antidoteOn i g
 explore (Sell n) g = sell n g

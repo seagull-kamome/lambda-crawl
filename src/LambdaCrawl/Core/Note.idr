@@ -57,6 +57,10 @@ data Note
   | Gaze MonsterKind
   | DeadlyBlow MonsterKind
   | ColdBreath MonsterKind
+  | Warped
+  | FellThrough
+  | InDarkness
+  | MapRevealed
   | Chilled String Int
   | Wiped
   | Unlocked
@@ -186,6 +190,10 @@ Show Note where
   show (Gaze k) = "Gaze " ++ show k
   show (DeadlyBlow k) = "DeadlyBlow " ++ show k
   show (ColdBreath k) = "ColdBreath " ++ show k
+  show Warped = "Warped"
+  show FellThrough = "FellThrough"
+  show InDarkness = "InDarkness"
+  show MapRevealed = "MapRevealed"
   show (Chilled a d) = "Chilled " ++ a ++ " " ++ show d
   show Wiped = "Wiped"
   show Unlocked = "Unlocked"
