@@ -15,7 +15,10 @@
 |||     +-+-+
 |||
 ||| A cell is '.', or '<' and '>' for stairs up and down, '$' for a chest and
-||| '^' for a trap; '%' is a spinner, '&' a warp, '!' a chute and '*' darkness.
+||| '^' for a trap; '%' is a spinner, '&' a warp, '!' a chute and '*' darkness;
+||| 'f' is the fountain that changes a member's sex, 'y' the spring of youth
+||| and '@' the room of time.  An edge 'M', 'F', 'Y' or 'O' lets through only
+||| a party of men, women, the young or the old.
 |||
 ||| Neighbouring cells share the character of their common edge, so the
 ||| two sides of a wall can never disagree.  Opening a lock or a chest rewrites
@@ -28,8 +31,28 @@ import public LambdaCrawl.Core.Terrain
 
 %default total
 
+||| Who may pass a barred door: the whole party must be men, women, young
+||| or old.
 public export
-data Edge = Open | Wall | Door | Locked | Sealed
+data Bar = Men | Women | Young | Elder
+
+public export
+Eq Bar where
+  Men == Men = True
+  Women == Women = True
+  Young == Young = True
+  Elder == Elder = True
+  _ == _ = False
+
+public export
+Show Bar where
+  show Men = "Men"
+  show Women = "Women"
+  show Young = "Young"
+  show Elder = "Elder"
+
+public export
+data Edge = Open | Wall | Door | Locked | Sealed | Barred Bar
 
 public export
 Eq Edge where
@@ -38,6 +61,7 @@ Eq Edge where
   Door == Door = True
   Locked == Locked = True
   Sealed == Sealed = True
+  Barred a == Barred b = a == b
   _ == _ = False
 
 public export
@@ -47,6 +71,7 @@ Show Edge where
   show Door = "Door"
   show Locked = "Locked"
   show Sealed = "Sealed"
+  show (Barred b) = "Barred " ++ show b
 
 public export
 record Level where
@@ -88,6 +113,10 @@ edgeOf ' ' = Open
 edgeOf 'D' = Door
 edgeOf 'L' = Locked
 edgeOf 'S' = Sealed
+edgeOf 'M' = Barred Men
+edgeOf 'F' = Barred Women
+edgeOf 'Y' = Barred Young
+edgeOf 'O' = Barred Elder
 edgeOf _ = Wall
 
 ||| The edge of cell `p` on side `d`.  Everything outside the level is
@@ -116,6 +145,7 @@ parseLevel name rows@(first :: _) =
 ||| What lies on a cell.
 public export
 data Feature = Plain | UpStairs | DownStairs | Chest | Trap | Lair | Spinner | Warp | Chute | Dark
+  | SexFountain | YouthSpring | TimeRoom
 
 public export
 Eq Feature where
@@ -129,6 +159,9 @@ Eq Feature where
   Warp == Warp = True
   Chute == Chute = True
   Dark == Dark = True
+  SexFountain == SexFountain = True
+  YouthSpring == YouthSpring = True
+  TimeRoom == TimeRoom = True
   _ == _ = False
 
 public export
@@ -143,6 +176,9 @@ Show Feature where
   show Warp = "Warp"
   show Chute = "Chute"
   show Dark = "Dark"
+  show SexFountain = "SexFountain"
+  show YouthSpring = "YouthSpring"
+  show TimeRoom = "TimeRoom"
 
 featureOf : Char -> Feature
 featureOf '<' = UpStairs
@@ -154,6 +190,9 @@ featureOf '%' = Spinner
 featureOf '&' = Warp
 featureOf '!' = Chute
 featureOf '*' = Dark
+featureOf 'f' = SexFountain
+featureOf 'y' = YouthSpring
+featureOf '@' = TimeRoom
 featureOf _ = Plain
 
 export
@@ -207,7 +246,7 @@ findAll f lv =
 ||| cell, as in a save made before they were added.
 export
 restoreStairs : Level -> Level -> Level
-restoreStairs orig saved = foldl put saved (concatMap (\f => findAll f orig) [UpStairs, DownStairs, Spinner, Warp, Chute, Dark])
+restoreStairs orig saved = foldl put saved (concatMap (\f => findAll f orig) [UpStairs, DownStairs, Spinner, Warp, Chute, Dark, SexFountain, YouthSpring, TimeRoom])
   where
     put : Level -> Pos -> Level
     put lv p =

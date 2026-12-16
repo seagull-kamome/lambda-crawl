@@ -7,6 +7,20 @@ import LambdaCrawl.Core.Class
 %default total
 
 public export
+data Sex = Male | Female
+
+public export
+Eq Sex where
+  Male == Male = True
+  Female == Female = True
+  _ == _ = False
+
+public export
+Show Sex where
+  show Male = "Male"
+  show Female = "Female"
+
+public export
 data Race = Human | Elf | Dwarf | Gnome | Hobbit
 
 public export
@@ -130,3 +144,40 @@ raise n a = maybe a id (fromList (bump n (abilityList a)))
     bump _ [] = []
     bump Z (v :: vs) = min abilityMax (v + 1) :: vs
     bump (S k) (v :: vs) = v :: bump k vs
+
+||| Take a point from ability `n` (in screen order), down to 3.
+export
+lower : Nat -> Abilities -> Abilities
+lower n a = maybe a id (fromList (drop1 n (abilityList a)))
+  where
+    drop1 : Nat -> List Int -> List Int
+    drop1 _ [] = []
+    drop1 Z (v :: vs) = max 3 (v - 1) :: vs
+    drop1 (S k) (v :: vs) = v :: drop1 k vs
+
+||| The age, in years, a new member of this race starts at.
+export
+startAge : Race -> Nat
+startAge Human = 18
+startAge Elf = 40
+startAge Dwarf = 30
+startAge Gnome = 30
+startAge Hobbit = 20
+
+||| The age from which the years take their toll.
+export
+oldAge : Race -> Nat
+oldAge Human = 50
+oldAge Elf = 200
+oldAge Dwarf = 100
+oldAge Gnome = 80
+oldAge Hobbit = 60
+
+||| The age past which old age may take a member.
+export
+lifespan : Race -> Nat
+lifespan Human = 70
+lifespan Elf = 300
+lifespan Dwarf = 150
+lifespan Gnome = 120
+lifespan Hobbit = 90

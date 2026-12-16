@@ -1,6 +1,7 @@
 ||| The English catalogue.
 module LambdaCrawl.App.Text.En
 
+import LambdaCrawl.Core.Level
 import Data.String
 import LambdaCrawl.App.Config
 import LambdaCrawl.App.Label
@@ -29,6 +30,7 @@ monsterName Bat = "Giant Bat"
 monsterName Zombie = "Zombie"
 monsterName Ogre = "Ogre"
 monsterName Wraith = "Wraith"
+monsterName TimeWraith = "Time Wraith"
 monsterName Troll = "Troll"
 monsterName Salamander = "Salamander"
 monsterName DarkMage = "Dark Mage"
@@ -89,6 +91,7 @@ itemName Restorative = "Smelling salts"
 itemName Elixir = "Elixir"
 itemName GoldNeedle = "Gold needle"
 itemName MapScroll = "Map scroll"
+itemName YouthPotion = "Youth potion"
 itemName FireFlask = "Fire flask"
 itemName SmokeBall = "Smoke ball"
 itemName ReturnScroll = "Return scroll"
@@ -106,6 +109,7 @@ siteName Shrine = "Marsh Shrine"
 siteName FrostKeep = "Frost Keep"
 siteName Castle = "Old Castle"
 siteName Volcano = "Volcano"
+siteName Spring = "Spring Cave"
 
 export
 facilityName : Facility -> String
@@ -161,6 +165,8 @@ burgName Mare = "Mare"
 burgName Sahal = "Sahal"
 burgName Nord = "Nord"
 burgName Karst = "Karst"
+burgName Garm = "Garm"
+burgName Selene = "Selene"
 
 shortEn : Quest -> String
 shortEn RatHunt = "10 rats"
@@ -191,6 +197,8 @@ questEn FursToLinden = "Fur run"
 questEn HunterMedicine = "Hunter's cure"
 questEn OreToSahal = "Ore run"
 questEn MithrilSample = "Mithril sample"
+questEn WineToSelene = "Wine run"
+questEn SilkToGarm = "Silk run"
 
 goalEn : Quest -> String
 goalEn RatHunt = "Slay 10 giant rats"
@@ -212,6 +220,8 @@ goalEn FursToLinden = "Deliver to the tavern of Linden"
 goalEn HunterMedicine = "Deliver to the tavern of Sahal"
 goalEn OreToSahal = "Deliver to the tavern of Sahal"
 goalEn MithrilSample = "Deliver to the tavern of Mare"
+goalEn WineToSelene = "Deliver to the tavern of Selene"
+goalEn SilkToGarm = "Deliver to the tavern of Garm"
 
 personEn : Person -> String
 personEn Elder = "elder"
@@ -322,6 +332,17 @@ label DoneMark = " (done)"
 label (EpilogueLine n) = epilogueEn n
 label RaceTitle = "Which race?"
 label (RaceName r) = show r
+label SexTitle = "Which sex?"
+label FountainTitle = "Who steps in? (the sex changes)"
+label YouthTitle = "Who drinks? (10 years younger, Lv-1)"
+label RetireEntry = "Retire"
+label RetireWhoTitle = "Who retires? (past old age)"
+label (HeirTitle a) = "The class of " ++ a ++ "'s heir?"
+label (SexName Male) = "male"
+label (SexName Female) = "female"
+label (SexMark Male) = "M"
+label (SexMark Female) = "F"
+label (AgeYears n) = show n ++ "y"
 label (StatsTitle r n) = show r ++ "  bonus points left " ++ show n
 label (AbilityName n) = abilityEn n
 label ResetPoints = "Undo the points"
@@ -448,6 +469,15 @@ noteText NoEscape = "No escape!"
 noteText (Victory x g) = "Victory! XP " ++ show x ++ " Gold " ++ show g
 noteText (LevelUp a l) = a ++ " reaches Lv" ++ show l ++ "!"
 noteText (Grew a n) = a ++ "'s " ++ abilityEn n ++ " goes up."
+noteText (Withered a n) = a ++ "'s " ++ abilityEn n ++ " fades with age."
+noteText (DiedOfAge a) = a ++ " dies of old age..."
+noteText (GoneForGood a) = a ++ " lived a full life and will not come back."
+noteText TimeFlows = "An hourglass turns: everyone is a year older."
+noteText (Retired a b) = a ++ " retires; " ++ b ++ " carries on."
+noteText (NotOldEnough a) = a ++ " is not old enough to retire."
+noteText (Rejuvenated a n) = a ++ " grows young again! (age " ++ show n ++ ")"
+noteText (NoLevelToGive a) = a ++ " has no level to give the spring."
+noteText (AgedByTouch a) = "The Time Wraith's touch ages " ++ a ++ " a year!"
 noteText (Critical a k) = a ++ " strikes the " ++ monsterName k ++ " in a vital spot!"
 noteText (ClassChanged a c) = a ++ " becomes a " ++ show c ++ "."
 noteText (CurseStruck a k) = "The " ++ gearName k ++ " is cursed! " ++ a ++ " cannot take it off."
@@ -460,6 +490,15 @@ noteText Wiped = "The party is wiped out..."
 noteText Unlocked = "The iron key opens the door."
 noteText LockedDoor = "The door is locked."
 noteText SealedDoor = "A strange seal holds the door shut."
+noteText (BarredDoor Men) = "\"Men only\" is carved on the door; it will not open."
+noteText (BarredDoor Women) = "\"Women only\" is carved on the door; it will not open."
+noteText (BarredDoor Young) = "\"The young only\" is carved on the door; it will not open."
+noteText (BarredDoor Elder) = "\"The old only\" is carved on the door; it will not open."
+noteText (GateBarred Garm) = "Gatekeeper: \"Garm is a town of men. No women pass.\""
+noteText (GateBarred Selene) = "Gatekeeper: \"Selene is a town of women. Good day, sirs.\""
+noteText (GateBarred b) = "The gate of " ++ burgName b ++ " is shut."
+noteText (Bathed a Male) = a ++ " steps into the fountain... and comes out a man!"
+noteText (Bathed a Female) = a ++ " steps into the fountain... and comes out a woman!"
 noteText Unsealed = "The Ancient Orb shines and the seal breaks."
 noteText DragonRoars = "The dragon wakes in its lair!"
 noteText NoFleeing = "There is no running from the dragon!"

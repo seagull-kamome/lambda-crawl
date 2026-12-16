@@ -430,8 +430,8 @@ sameSet xs ys = all (\x => elem x ys) xs && all (\y => elem y xs) ys && length x
 dungeonTests : List Result
 dungeonTests =
   [ check "the dungeon parses" True (isRight dungeon)
-  , check "34 maps: the labyrinth, the world, the temple, five towns, the deep floors, the nine new dungeons" 34 (length dun.floors)
-  , check "every map has its place and its monsters" (34, 34) (length dun.places, length dun.monsters)
+  , check "38 maps: the labyrinth, the world, the temple, seven towns, the deep floors, the ten new dungeons" 38 (length dun.floors)
+  , check "every map has its place and its monsters" (38, 38) (length dun.places, length dun.monsters)
   , check "every floor is fully reachable" [True, True, True, True, True]
       (map (\f => let lv = floorAt f
                       from = maybe (MkPos 0 0) id (head' (findAll UpStairs lv))
@@ -448,7 +448,7 @@ dungeonTests =
        in [ p | p <- reachable lv (MkPos 9 0), not (elem p free) ])
   , check "the orb chest is reachable" True (elem (MkPos 9 0) (reachable (floorAt 2) (MkPos 0 9)))
   , check "chest cells match the chest table" True
-      (sameSet (concatMap chestCells ([0, 1, 2, 4, 5, labyrinthB4, labyrinthB5] ++ [13 .. 33])) (map (\(f, p, _) => (f, p)) dun.chests))
+      (sameSet (concatMap chestCells ([0, 1, 2, 4, 5, labyrinthB4, labyrinthB5] ++ [13 .. 33] ++ [36, 37])) (map (\(f, p, _) => (f, p)) dun.chests))
   ]
 
 ||| Every map and cell the party can walk to from the town, through
@@ -474,7 +474,7 @@ linkTests =
       (map (\f => length (filter (\((g, _), (h, _)) => g == worldMap && h == f) dun.links)) [labyrinthB1, templeB1])
   , check "every chest can be reached from the town" True
       (all (\(f, p, _) => elem (f, p) everywhere) dun.chests)
-  , check "every map can be reached from the town" [0 .. 33]
+  , check "every map can be reached from the town" [0 .. 37]
       (sort (nub (map fst everywhere)))
   , check "the town is paved and has no monsters" (townMap, Cobble, Town Linden, [])
       (fst dun.town, groundAt (floorAt townMap) (snd dun.town), placeOf dun townMap, monstersOn dun townMap)
@@ -811,7 +811,7 @@ statusTests =
       (let v2 = unlines (map (\l => if isPrefixOf "lambda-crawl save" l then "lambda-crawl save 2"
                                     else if isPrefixOf "member " l then joinBy "|" (take 9 (forget (split (== '|') l))) else l)
                             (lines (saveText start)))
-       in map saveText (loadText dun v2) == Just (saveText start))
+       in map saveText (loadText dun v2) == Just (saveText ({ party $= map ({ sex := Male }) } start)))
   , check "the party panel marks poison" " 毒" (catalog Japanese).poisonMark
   , check "a paralysed caster cannot be chosen" (Nothing, CasterMenu) (pick (paralyse 2 start) CasterMenu 2)
   , check "a level 4 mage knows the return" [FireBolt, IronSkin, Sleep, FlameLance, Weaken, Thunder, Haste, Return] (knownSpells Mage 4)
@@ -1067,7 +1067,7 @@ deepTests =
       , canUse Thief Mithril, canUse Mage Mithril ]
   , check "the deep gear and the fang are saved" (Just [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang])
       (map (.inventory) (loadText dun (saveText ({ inventory := [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang] } start))))
-  , check "a save from before the deep floors gets them fresh" (Just (34, True))
+  , check "a save from before the deep floors gets them fresh" (Just (38, True))
       (map (\g => (length g.floors, map (.grid) (getAt labyrinthB5 g.floors) == Just (floorAt labyrinthB5).grid))
            (loadText dun (unlines (takeWhile (/= "map 7") (lines (saveText start))))))
   , check "an older save's B3 gets the new stair down" DownStairs
@@ -1120,28 +1120,28 @@ raceTests =
       (map (pick (withBonus 3) (StatsMenu Human ({ str := 9 } (raceBase Human)))) [6, 7, 8])
   , check "with every point spent, the classes" (Nothing, ClassMenu Human ({ str := 11 } (raceBase Human)))
       (pick (withBonus 3) (StatsMenu Human ({ str := 11 } (raceBase Human))) 8)
-  , check "only a class the abilities allow" ((Nothing, NameEntry Human ({ str := 11 } (raceBase Human)) Fighter ""), (Nothing, ClassMenu Human ({ str := 11 } (raceBase Human))))
+  , check "only a class the abilities allow" ((Nothing, SexMenu Human ({ str := 11 } (raceBase Human)) Fighter), (Nothing, ClassMenu Human ({ str := 11 } (raceBase Human))))
       (pick start (ClassMenu Human ({ str := 11 } (raceBase Human))) 0, pick start (ClassMenu Human ({ str := 11 } (raceBase Human))) 3)
-  , check "back goes a step at a time" [TavernMenu, RaceMenu, StatsMenu Elf (raceBase Elf), ClassMenu Elf (raceBase Elf)]
-      [back start RaceMenu, back start (StatsMenu Elf (raceBase Elf)), back start (ClassMenu Elf (raceBase Elf)), back start (NameEntry Elf (raceBase Elf) Mage "a")]
+  , check "back goes a step at a time" [TavernMenu, RaceMenu, StatsMenu Elf (raceBase Elf), ClassMenu Elf (raceBase Elf), SexMenu Elf (raceBase Elf) Mage]
+      [back start RaceMenu, back start (StatsMenu Elf (raceBase Elf)), back start (ClassMenu Elf (raceBase Elf)), back start (SexMenu Elf (raceBase Elf) Mage), back start (NameEntry Elf (raceBase Elf) Mage Female "a")]
   , check "the tavern makes the member of that race" (Just (Elf, MkAbilities 7 14 10 6 9 6, 3))
-      (map (\c => (c.race, c.abilities, c.sp)) (head' (step (Recruit "リナ" Elf (MkAbilities 7 14 10 6 9 6) Mage) tavern).roster))
+      (map (\c => (c.race, c.abilities, c.sp)) (head' (step (Recruit Male "リナ" Elf (MkAbilities 7 14 10 6 9 6) Mage) tavern).roster))
   , check "but not a class the abilities forbid" [NotQualified Mage]
-      (take 1 (step (Recruit "リナ" Elf (raceBase Elf) Mage) tavern).notes)
+      (take 1 (step (Recruit Male "リナ" Elf (raceBase Elf) Mage) tavern).notes)
   , check "nor more points than were rolled" [NotQualified Fighter]
-      (take 1 (step (Recruit "リナ" Human (MkAbilities 18 18 18 18 18 18) Fighter) tavern).notes)
-  , check "the points are gone once spent" 0 (step (Recruit "リナ" Elf (MkAbilities 7 14 10 6 9 6) Mage) tavern).bonus
+      (take 1 (step (Recruit Male "リナ" Human (MkAbilities 18 18 18 18 18 18) Fighter) tavern).notes)
+  , check "the points are gone once spent" 0 (step (Recruit Male "リナ" Elf (MkAbilities 7 14 10 6 9 6) Mage) tavern).bonus
   , check "a save with an ability past 18 is refused" Nothing
       (map (const ()) (loadText dun (unlines (map (\l => if isPrefixOf "member アルド" l then "member アルド|fighter|1|12|12|0|0|-|-|-|-|human|19,8,8,12,10,9" else l)
                                                 (lines (saveText start))))))
   , check "nor abilities the race could not have" [NotQualified Fighter]
-      (take 1 (step (Recruit "リナ" Hobbit (MkAbilities 11 7 7 6 10 19) Fighter) tavern).notes)
+      (take 1 (step (Recruit Male "リナ" Hobbit (MkAbilities 11 7 7 6 10 19) Fighter) tavern).notes)
   , check "races and abilities are saved" (Just [(Elf, MkAbilities 7 14 10 6 9 6)])
-      (map (map (\c => (c.race, c.abilities)) . (.roster)) (loadText dun (saveText (step (Recruit "リナ" Elf (MkAbilities 7 14 10 6 9 6) Mage) tavern))))
+      (map (map (\c => (c.race, c.abilities)) . (.roster)) (loadText dun (saveText (step (Recruit Male "リナ" Elf (MkAbilities 7 14 10 6 9 6) Mage) tavern))))
   , check "a member of an older save is a standard human" (Just [(Human, standard Priest)])
       (map (map (\c => (c.race, c.abilities)) . (.roster))
            (loadText dun (unlines (map (\l => if isPrefixOf "reserve " l then "reserve リナ|priest|1|8|8|2|0|-|-|-|-" else l)
-                                      ("lambda-crawl save 5" :: drop 1 (lines (saveText (step (Recruit "リナ" Human (standard Priest) Priest) tavern))))))))
+                                      ("lambda-crawl save 5" :: drop 1 (lines (saveText (step (Recruit Male "リナ" Human (standard Priest) Priest) tavern))))))))
   , check "luck turns poison aside some of the time" True
       (any (\s => any (\n => case n of
                                Resisted _ => True
@@ -1186,11 +1186,11 @@ asVersion8 put g =
 worldTownTests : List Result
 worldTownTests =
   [ check "the world is 74 by 50" (Just (74, 50)) (map (\l => (l.width, l.height)) (getAt worldMap dun.floors))
-  , check "five towns, each with four doors and a gate on the world" [4, 4, 4, 4, 4]
+  , check "seven towns, each with four doors and a gate on the world" [4, 4, 4, 4, 4, 4, 4]
       (map (\b => length (filter (\((f, _), _) => Just f == map fst (lookup b dun.towns)) dun.facilities)) allBurgs)
-  , check "every town's gate leads out to the world" [True, True, True, True, True]
+  , check "every town's gate leads out to the world" [True, True, True, True, True, True, True]
       (map (\b => maybe False (\c => any (\(from, (to, _)) => from == c && to == worldMap) dun.links) (lookup b dun.towns)) allBurgs)
-  , check "each town is its own place" (map Just allBurgs) [townOf dun townMap, townOf dun mareMap, townOf dun sahalMap, townOf dun nordMap, townOf dun karstMap]
+  , check "each town is its own place" (map Just allBurgs) [townOf dun townMap, townOf dun mareMap, townOf dun sahalMap, townOf dun nordMap, townOf dun karstMap, townOf dun garmMap, townOf dun seleneMap]
   , check "Sahal's shop sells the flame sword" [Gear FlameSword]
       (step (Buy 13) ({ gold := 900 } (doorIn sahalMap sahalRows 's'))).inventory
   , check "Linden's shop has nothing past its thirteen" [] (step (Buy 13) ({ gold := 500 } (atDoorOf 's'))).inventory
@@ -1340,7 +1340,7 @@ deliveryTests =
        length (boardOf (tavernIn nordMap nordRows)), length (boardOf (tavernIn karstMap karstRows)))
   , check "every quest is on one board" True
       (sort (map show (concatMap (\(m, r) => boardOf (tavernIn m r))
-                         [(townMap, townRows), (mareMap, mareRows), (sahalMap, sahalRows), (nordMap, nordRows), (karstMap, karstRows)]))
+                         [(townMap, townRows), (mareMap, mareRows), (sahalMap, sahalRows), (nordMap, nordRows), (karstMap, karstRows), (garmMap, garmRows), (seleneMap, seleneRows)]))
        == sort (map show allQuests))
   , check "another town's quest is not taken here" [QuestNotOffered FishToLinden]
       (take 1 (step (TakeQuest FishToLinden) tavern).notes)
@@ -1365,7 +1365,7 @@ deliveryTests =
 
 depthTests : List Result
 depthTests =
-  [ check "eleven dungeons" 11 (length (nub (mapMaybe siteOf dun.places)))
+  [ check "twelve dungeons" 12 (length (nub (mapMaybe siteOf dun.places)))
   , check "each town has a dungeon below it" [True, True, True, True, True]
       (map belowTown
            [(townMap, townRows), (mareMap, mareRows), (sahalMap, sahalRows), (nordMap, nordRows), (karstMap, karstRows)])
@@ -1510,17 +1510,17 @@ campTests =
 tavernTests : List Result
 tavernTests =
   [ check "a new character waits at the tavern" (6, ["リナ"], [Recruited "リナ"])
-      (let g = step (Recruit "リナ" Human (standard Mage) Mage) tavern in (length g.party, map (.name) g.roster, take 1 g.notes))
+      (let g = step (Recruit Male "リナ" Human (standard Mage) Mage) tavern in (length g.party, map (.name) g.roster, take 1 g.notes))
   , check "a new character is level 1 with the HP of the class" (Just (1, 11, 11, 0))
-      (map (\c => (c.level, c.hp, c.maxHp, c.sp)) (head' (step (Recruit "ガイ" Human (standard Fighter) Fighter) tavern).roster))
+      (map (\c => (c.level, c.hp, c.maxHp, c.sp)) (head' (step (Recruit Male "ガイ" Human (standard Fighter) Fighter) tavern).roster))
   , check "a new mage has spell points" (Just True)
-      (map (\c => c.sp > 0) (head' (step (Recruit "リナ" Human (standard Mage) Mage) tavern).roster))
-  , check "only at the tavern" [NotHere Tavern] (take 1 (step (Recruit "リナ" Human (standard Mage) Mage) town).notes)
+      (map (\c => c.sp > 0) (head' (step (Recruit Male "リナ" Human (standard Mage) Mage) tavern).roster))
+  , check "only at the tavern" [NotHere Tavern] (take 1 (step (Recruit Male "リナ" Human (standard Mage) Mage) town).notes)
   , check "names must be good" [[BadName], [BadName], [BadName], [BadName], [Recruited "abcdef"]]
-      (map (\n => take 1 (step (Recruit n Human (standard Mage) Mage) tavern).notes) ["", "a|b", " ab", "abcdefg", "abcdef"])
-  , check "names are not used twice" [NameTaken "アルド"] (take 1 (step (Recruit "アルド" Human (standard Thief) Thief) tavern).notes)
+      (map (\n => take 1 (step (Recruit Male n Human (standard Mage) Mage) tavern).notes) ["", "a|b", " ab", "abcdefg", "abcdef"])
+  , check "names are not used twice" [NameTaken "アルド"] (take 1 (step (Recruit Male "アルド" Human (standard Thief) Thief) tavern).notes)
   , check "the tavern holds 12" [TavernFull]
-      (take 1 (step (Recruit "x" Human (standard Mage) Mage) ({ roster := map (\n => recruit n Thief) ["a", "b", "c", "d", "e", "f"] } tavern)).notes)
+      (take 1 (step (Recruit Male "x" Human (standard Mage) Mage) ({ roster := map (\n => recruit n Thief) ["a", "b", "c", "d", "e", "f"] } tavern)).notes)
   , check "the party is full at 6" [PartyFull]
       (take 1 (step (Join 0) ({ roster := [recruit "リナ" Mage] } tavern)).notes)
   , check "leaving and joining move a member" (["ベルカ", "ゴウ", "シオン", "ミラ", "ネロ", "アルド"], [])
@@ -1530,20 +1530,20 @@ tavernTests =
   , check "a party of one can explore" (1, True)
       (let g = step Forward ({ party := take 1 (startingParty names) } start) in (length g.party, not (isDefeated g)))
   , check "the waiting characters are saved" (Just ["リナ"])
-      (map (map (.name) . (.roster)) (loadText dun (saveText (step (Recruit "リナ" Human (standard Mage) Mage) tavern))))
+      (map (map (.name) . (.roster)) (loadText dun (saveText (step (Recruit Male "リナ" Human (standard Mage) Mage) tavern))))
   , check "a save of version 3 loads with nobody waiting" (Just 0)
       (map (length . (.roster)) (loadText dun (unlines ("lambda-crawl save 3" :: drop 1 (lines (saveText start))))))
   , check "the tavern menu leads to the races, which roll the bonus" ((Nothing, RaceMenu), (Just (Core RollBonus), StatsMenu Elf (raceBase Elf)))
       (pick start TavernMenu 0, pick start RaceMenu 1)
-  , check "the name is typed and accepted" (Just (Core (Recruit "ab" Human (standard Thief) Thief)), TavernMenu)
-      (pick start (typeChar (const True) 'b' (typeChar (const True) 'a' (NameEntry Human (standard Thief) Thief ""))) 0)
-  , check "spaces at the ends are dropped" (Just (Core (Recruit "ab" Human (standard Thief) Thief)), TavernMenu)
-      (pick start (NameEntry Human (standard Thief) Thief " ab ") 0)
-  , check "a name that would not fit is not typed" (NameEntry Human (standard Thief) Thief "ab")
-      (typeChar (\s => length s <= 2) 'c' (NameEntry Human (standard Thief) Thief "ab"))
-  , check "erasing a letter, then back to the classes" (NameEntry Human (standard Thief) Thief "a", ClassMenu Human (standard Thief))
-      (erase (NameEntry Human (standard Thief) Thief "ab"), erase (NameEntry Human (standard Thief) Thief ""))
-  , check "DEL is not a letter of a name" [BadName] (take 1 (step (Recruit "a\DEL" Human (standard Mage) Mage) tavern).notes)
+  , check "the name is typed and accepted" (Just (Core (Recruit Male "ab" Human (standard Thief) Thief)), TavernMenu)
+      (pick start (typeChar (const True) 'b' (typeChar (const True) 'a' (NameEntry Human (standard Thief) Thief Male ""))) 0)
+  , check "spaces at the ends are dropped" (Just (Core (Recruit Male "ab" Human (standard Thief) Thief)), TavernMenu)
+      (pick start (NameEntry Human (standard Thief) Thief Male " ab ") 0)
+  , check "a name that would not fit is not typed" (NameEntry Human (standard Thief) Thief Male "ab")
+      (typeChar (\s => length s <= 2) 'c' (NameEntry Human (standard Thief) Thief Male "ab"))
+  , check "erasing a letter, then back to the sexes" (NameEntry Human (standard Thief) Thief Male "a", SexMenu Human (standard Thief) Thief)
+      (erase (NameEntry Human (standard Thief) Thief Male "ab"), erase (NameEntry Human (standard Thief) Thief Male ""))
+  , check "DEL is not a letter of a name" [BadName] (take 1 (step (Recruit Male "a\DEL" Human (standard Mage) Mage) tavern).notes)
   , check "menu keys go on past 9 with letters" ["1", "9", "a", "c"] (map pickKey [0, 8, 9, 11])
   , check "who may leave: someone able to act must stay" [False, True]
       (map (\i => canLeave i (kill 1 (take 2 (startingParty names)))) [0, 1])
@@ -1765,6 +1765,157 @@ cellsOf ks f = case drop f dun.floors of
                  (lv :: _) => concatMap (\k => findAll k lv) ks
                  [] => []
 
+||| On the world map, on the cell that leads into this town.
+outsideOf : Nat -> Game
+outsideOf m =
+  let p = maybe (MkPos 0 0) id (head' [q | ((f, q), (to, _)) <- dun.links, f == worldMap, to == m])
+  in { floor := worldMap, pos := p, visited := [(worldMap, p)] } start
+
+||| The party, all of this sex.
+allOf : Sex -> Game -> Game
+allOf x = { party $= map ({ sex := x }) }
+
+||| At the tavern, with member 0 this old.
+oldAtTavern : Nat -> Game
+oldAtTavern y = { party $= updateAt 0 ({ age := 12 * y }) } tavern
+
+successionTests : List Result
+successionTests =
+  [ check "the heir's abilities: three quarters of the way from the race's to the parent's" (MkAbilities 15 9 8 15 12 12)
+      (heirAbilities ({ abilities := MkAbilities 18 10 10 18 14 14 } (recruit "a" Fighter)))
+  , check "an heir always qualifies for the parent's class" True
+      (all (\k => qualifies k (heirAbilities ({ abilities := requirement k } (recruit "a" k)))) allClasses)
+  , check "an old member retires and the heir takes the place" (Just ("ガイ", 1, 216, Female), [Retired "アルド" "ガイ"])
+      (let g = step (Retire 0 "ガイ" Female Fighter) (oldAtTavern 55)
+       in (map (\c => (c.name, c.level, c.age, c.sex)) (memberAt 0 g.party), take 1 g.notes))
+  , check "the retiring member's gear goes to the inventory" [Gear Mace]
+      (let g = step (Retire 0 "ガイ" Male Fighter) ({ party $= updateAt 0 ({ wielded := Just Mace }) } (oldAtTavern 55))
+       in filter (== Gear Mace) g.inventory)
+  , check "too young to retire" [NotOldEnough "アルド"] (take 1 (step (Retire 0 "ガイ" Male Fighter) (oldAtTavern 30)).notes)
+  , check "the heir keeps the spells up to the third step" (Just [Heal, Prayer, Cure, DeepHeal, Bless])
+      (let g = step (Retire 2 "ガイ" Male Priest) ({ party $= updateAt 2 ({ age := 12 * 55, level := 13 }) } tavern)
+       in map (.learned) (memberAt 2 g.party))
+      -- a priest's heir, a priest again
+  , check "the retire menu: only the old, then class, sex and name" (RetireWho, HeirClass 0, HeirSex 0 Fighter, HeirName 0 Fighter Male "")
+      (snd (pick (oldAtTavern 30) RetireWho 0), snd (pick (oldAtTavern 55) RetireWho 0),
+       snd (pick (oldAtTavern 55) (HeirClass 0) 0), snd (pick (oldAtTavern 55) (HeirSex 0 Fighter) 0))
+  , check "the youth potion: five years younger, not below the start" (Just 540, Just 216)
+      (map (.age) (memberAt 0 (step (UseOn YouthPotion 0) ({ inventory := [YouthPotion], party $= updateAt 0 ({ age := 600 }) } start)).party),
+       map (.age) (memberAt 0 (step (UseOn YouthPotion 0) ({ inventory := [YouthPotion], party $= updateAt 0 ({ age := 250 }) } start)).party))
+  , check "a youth potion is not wasted on the young" [NoNeed] (take 1 (step (UseOn YouthPotion 0) ({ inventory := [YouthPotion] } start)).notes)
+  , check "Selene sells the youth potion" True (elem YouthPotion (shopStock Selene))
+  , check "the spring of youth: ten years for a level" (Just (480, 4))
+      (map (\c => (c.age, c.level)) (memberAt 0 (step (DrinkYouth 0)
+         ({ party $= updateAt 0 ({ age := 600, level := 5, xp := 600 }) } (onFloor 37 (MkPos 0 8) North))).party))
+  , check "level 1 has nothing to give the spring" [NoLevelToGive "アルド"]
+      (take 1 (step (DrinkYouth 0) (onFloor 37 (MkPos 0 8) North)).notes)
+  , check "the youth potion is saved" (Just [YouthPotion])
+      (map (.inventory) (loadText dun (saveText ({ inventory := [YouthPotion] } start))))
+  ]
+
+ageTests : List Result
+ageTests =
+  [ check "a night in camp is a month older" (Just 217) (map (.age) (memberAt 0 (step Bivouac start).party))
+  , check "a night at the inn is a month older" (Just 217) (map (.age) (memberAt 0 (step (Lodge Stables) ({ gold := 100 } inn)).party))
+  , check "a level is half a year older" 222
+      (let (c, _, _) = ageBy 6 (recruit "a" Fighter) (fromSeed 1) in c.age)
+  , check "a level from experience is half a year older" (2, 222)
+      (let (c, _, _) = gainXp 100 (recruit "a" Fighter) (fromSeed 1) in (c.level, c.age))
+  , check "one who dies of age after the last battle ends the game" True
+      (all (\s => let g' = foldl (flip step) (battleWith s (const [{ age := 12 * 75 + 6, xp := 99 } (recruit "a" Fighter)]) [MkGroup Slime [1] []])
+                                  [Give (Fight 0), Give (Fight 0), Give (Fight 0)]
+                   in case g'.mode of
+                        Exploring => any alive g'.party
+                        _ => True) seeds)
+  , check "restarting makes everyone young again, even the ones old age took" (Just (216, False, Female))
+      (let g = step Restart ({ mode := Defeated, party $= updateAt 1 ({ hp := 0, age := 900, expired := True }) } start)
+       in map (\c => (c.age, c.expired, c.sex)) (memberAt 1 g.party))
+  , check "the dead do not grow older" 216
+      (let (c, _, _) = ageBy 120 ({ hp := 0 } (recruit "a" Fighter)) (fromSeed 1) in c.age)
+  , check "no toll before old age" True
+      (all (\s => let (_, ns, _) = ageBy 12 ({ age := 12 * 40 } (recruit "a" Fighter)) (fromSeed s) in null ns) seeds)
+  , check "past old age the abilities may wither" True
+      (any (\s => let (_, ns, _) = ageBy 12 ({ age := 12 * 55 } (recruit "a" Fighter)) (fromSeed s)
+                  in any (\n => case n of
+                                  Withered _ _ => True
+                                  _ => False) ns) seeds)
+  , check "past the lifespan old age may take a member for good" True
+      (any (\s => let (c, _, _) = ageBy 12 ({ age := 12 * 75 } (recruit "a" Fighter)) (fromSeed s)
+                  in c.expired && not (alive c)) seeds)
+  , check "an elf lives long" True
+      (all (\s => let (c, ns, _) = ageBy 12 ({ age := 12 * 75 } (recruitAs "a" Elf (raceBase Elf) Fighter)) (fromSeed s)
+                  in alive c && null ns) seeds)
+  , check "the temple cannot bring back one taken by old age" ([GoneForGood "アルド"], 1000)
+      (let g' = step (Care 0) ({ gold := 1000, party $= updateAt 0 ({ hp := 0, expired := True }) } chapel)
+       in (take 1 g'.notes, g'.gold))
+  , check "the room of time: a year for everyone" (Just 228, True)
+      (let g = step Forward (onFloor 37 (MkPos 6 3) North)
+       in (map (.age) (memberAt 0 g.party), elem TimeFlows g.notes))
+  , check "the time wraith's touch ages" True
+      (any (\s => any (\n => case n of
+                               AgedByTouch _ => True
+                               _ => False) (roundNotes (foesOnly [MkGroup TimeWraith [99, 99, 99] []] s))) seeds)
+  , check "the young's door in the Spring" (MkPos 12 0, MkPos 12 1)
+      ((step Forward (onFloor 37 (MkPos 12 1) North)).pos,
+       (step Forward ({ party $= map ({ age := 12 * 60 }) } (onFloor 37 (MkPos 12 1) North))).pos)
+  , check "the warp under the spring of youth leads out past the elder's door" (37, MkPos 4 8)
+      (let g = step Forward (onFloor 37 (MkPos 0 8) South) in (g.floor, g.pos))
+  , check "the elder's door lets the old through" (True, False)
+      (admits Elder [{ age := 12 * 50 } (recruit "a" Fighter)], admits Young [{ age := 12 * 50 } (recruit "a" Fighter)])
+  ]
+
+townsTests : List Result
+townsTests =
+  [ check "Garm turns away a party with women" (worldMap, [GateBarred Garm])
+      (let g = step Interact (outsideOf garmMap) in (g.floor, take 1 g.notes))
+  , check "Garm lets in a party of men" garmMap ((step Interact (allOf Male (outsideOf garmMap))).floor)
+  , check "Selene lets in a party of women, not of men" (seleneMap, worldMap)
+      ((step Interact (allOf Female (outsideOf seleneMap))).floor, (step Interact (allOf Male (outsideOf seleneMap))).floor)
+  , check "the fountain turns a man into a woman and back" (Just Female, Just Male, [Bathed "アルド" Female])
+      (let g1 = step (Bathe 0) (onFloor 36 (MkPos 4 6) North)
+           g2 = step (Bathe 0) g1
+       in (map (.sex) (memberAt 0 g1.party), map (.sex) (memberAt 0 g2.party), take 1 g1.notes))
+  , check "no fountain, no change" (Just Male) (map (.sex) (memberAt 0 (step (Bathe 0) (onFloor 36 (MkPos 3 6) North)).party))
+  , check "the women's door stops men and lets women through" ((MkPos 4 10, [BarredDoor Women]), MkPos 5 10)
+      (let g = step Forward (allOf Male (onFloor 36 (MkPos 4 10) East))
+       in ((g.pos, take 1 g.notes), (step Forward (allOf Female (onFloor 36 (MkPos 4 10) East))).pos))
+  , check "the Spring leads up into Selene" seleneMap
+      ((step Interact (allOf Female (onFloor 37 (MkPos 0 0) North))).floor)
+  , check "men from the Spring are stopped at Selene" 37
+      ((step Interact (allOf Male (onFloor 37 (MkPos 0 0) North))).floor)
+  , check "a woman who joined in Garm cannot go down into the Spring" (garmMap, [BarredDoor Men])
+      (let g = step Interact (doorIn garmMap garmRows 'D') in (g.floor, take 1 g.notes))
+  , check "a party of men goes down from Garm into the Spring" 36
+      ((step Interact (allOf Male (doorIn garmMap garmRows 'D'))).floor)
+  , check "B2 has a fountain too, by the men's door" SexFountain (featureOn 37 (MkPos 5 6))
+  , check "Garm's shop sells the katana" True (elem (Gear Katana) (shopStock Garm))
+  , check "the deliveries between the two towns" (Just Selene, Just Garm) (deliverTo WineToSelene, deliverTo SilkToGarm)
+  , check "the Spring's cells" (SexFountain, YouthSpring, TimeRoom)
+      (featureOn 36 (MkPos 4 6), featureOn 37 (MkPos 0 8), featureOn 37 (MkPos 6 2))
+  , check "the barred doors pass by sex and by age" (True, False, True, False)
+      (admits Men [recruit "a" Fighter], admits Women [recruit "a" Fighter],
+       admits Young [recruit "a" Fighter], admits Elder [recruit "a" Fighter])
+  ]
+
+genderTests : List Result
+genderTests =
+  [ check "the starting party: three men, three women" [Male, Female, Male, Female, Female, Male] (map (.sex) start.party)
+  , check "the tavern makes a woman" (Just (Female, 480))
+      (map (\c => (c.sex, c.age)) (head' (step (Recruit Female "リナ" Elf (MkAbilities 7 14 10 6 9 6) Mage) tavern).roster))
+  , check "a new member starts at the race's age" [18, 40, 30, 30, 20]
+      (map (\r => years (recruitAs "a" r (raceBase r) Fighter)) allRaces)
+  , check "sex, age and old age are saved" (Just (Female, 300, True))
+      (loadText dun (saveText ({ party $= updateAt 0 ({ sex := Female, age := 300, expired := True }) } start))
+         >>= \g => map (\c => (c.sex, c.age, c.expired)) (memberAt 0 g.party))
+  , check "a version 11 save is read as men of their race's age" (Just [(Male, 216), (Male, 216)])
+      (let v11 = unlines (map (\l => if isPrefixOf "lambda-crawl save" l then "lambda-crawl save 11"
+                                     else if isPrefixOf "member " l then joinBy "|" (take 17 (forget (split (== '|') l))) else l)
+                             (lines (saveText start)))
+       in map (map (\c => (c.sex, c.age)) . take 2 . (.party)) (loadText dun v11))
+  , check "the sex comes after the class" (Nothing, NameEntry Human (standard Thief) Thief Female "")
+      (pick start (SexMenu Human (standard Thief) Thief) 1)
+  ]
+
 trickTests : List Result
 trickTests =
   [ check "every warp and chute stands on its trick" True
@@ -1786,11 +1937,11 @@ trickTests =
                  ({ party $= updateAt 5 ({ cls := Mage, level := 5, sp := 9, maxHp := 30, hp := 30 }) } (onFloor 25 (MkPos 4 8) North))
        in (length g.visited > 50, map (.sp) (memberAt 5 g.party)))
   , check "Linden sells the map scroll" True (elem MapScroll (shopStock Linden))
-  , check "no tricks outside the frost keep, the castle and the volcano" []
+  , check "no tricks outside the frost keep, the castle and the volcano, but the Spring's way out" [37]
       (filter (\f => length (cellsOf [Spinner, Warp, Chute, Dark] f) > 0)
               (filter (\f => f < 25 || f > 33) [0 .. length dun.floors `minus` 1]))
   , check "every warp and chute leads somewhere" True
-      (all (\f => all (\p => isJust (lookup (f, p) dun.warps)) (cellsOf [Warp, Chute] f)) [25 .. 33])
+      (all (\f => all (\p => isJust (lookup (f, p) dun.warps)) (cellsOf [Warp, Chute] f)) ([25 .. 33] ++ [37]))
   , check "unknown gear lies only in the far dungeons" True
       (all (\(f, _, c) => case c.loot of
                             Found (Unknown _) => case placeOf dun f of
@@ -1896,7 +2047,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = successionTests ++ ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

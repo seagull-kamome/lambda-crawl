@@ -54,6 +54,15 @@ data Label
   | DoneMark
   | EpilogueLine Nat      -- the ending, a line of the map panel at a time
   | RaceName Race
+  | SexTitle
+  | FountainTitle
+  | YouthTitle
+  | RetireEntry
+  | RetireWhoTitle
+  | HeirTitle String
+  | SexName Sex
+  | SexMark Sex
+  | AgeYears Nat
   | StatsTitle Race Int   -- the race, the bonus points left
   | AbilityName Nat       -- in screen order
   | ResetPoints

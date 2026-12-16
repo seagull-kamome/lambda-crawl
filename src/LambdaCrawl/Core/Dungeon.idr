@@ -13,7 +13,7 @@ import LambdaCrawl.Core.Monster
 ||| `DragonFang` is the proof of the dragon's fall: coming home with it wins.
 public export
 data Item = Potion | Antidote | Herb | IronKey | Orb | DragonFang | Gear GearKind
-  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll | GoldNeedle | MapScroll
+  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll | GoldNeedle | MapScroll | YouthPotion
   -- Unknown: a piece of gear not yet identified; the name shows only the slot.
   | Unknown GearKind
 
@@ -30,6 +30,7 @@ Eq Item where
   Elixir == Elixir = True
   GoldNeedle == GoldNeedle = True
   MapScroll == MapScroll = True
+  YouthPotion == YouthPotion = True
   FireFlask == FireFlask = True
   SmokeBall == SmokeBall = True
   ReturnScroll == ReturnScroll = True
@@ -50,6 +51,7 @@ Show Item where
   show Elixir = "Elixir"
   show GoldNeedle = "GoldNeedle"
   show MapScroll = "MapScroll"
+  show YouthPotion = "YouthPotion"
   show FireFlask = "FireFlask"
   show SmokeBall = "SmokeBall"
   show ReturnScroll = "ReturnScroll"
@@ -67,6 +69,7 @@ itemPrice Restorative = 40
 itemPrice Elixir = 400
 itemPrice GoldNeedle = 250
 itemPrice MapScroll = 200
+itemPrice YouthPotion = 3000
 itemPrice FireFlask = 30
 itemPrice SmokeBall = 50
 itemPrice ReturnScroll = 150
@@ -103,7 +106,7 @@ record ChestSpec where
   trapped : Bool
 
 public export
-data Site = Labyrinth | Temple | Sewer | Wreck | Tomb | IceCave | Mine | Shrine | FrostKeep | Castle | Volcano
+data Site = Labyrinth | Temple | Sewer | Wreck | Tomb | IceCave | Mine | Shrine | FrostKeep | Castle | Volcano | Spring
 
 public export
 Eq Site where
@@ -118,6 +121,7 @@ Eq Site where
   FrostKeep == FrostKeep = True
   Castle == Castle = True
   Volcano == Volcano = True
+  Spring == Spring = True
   _ == _ = False
 
 public export
@@ -133,10 +137,11 @@ Show Site where
   show FrostKeep = "FrostKeep"
   show Castle = "Castle"
   show Volcano = "Volcano"
+  show Spring = "Spring"
 
 ||| The towns of the world.
 public export
-data Burg = Linden | Mare | Sahal | Nord | Karst
+data Burg = Linden | Mare | Sahal | Nord | Karst | Garm | Selene
 
 public export
 Eq Burg where
@@ -145,6 +150,8 @@ Eq Burg where
   Sahal == Sahal = True
   Nord == Nord = True
   Karst == Karst = True
+  Garm == Garm = True
+  Selene == Selene = True
   _ == _ = False
 
 public export
@@ -154,10 +161,12 @@ Show Burg where
   show Sahal = "Sahal"
   show Nord = "Nord"
   show Karst = "Karst"
+  show Garm = "Garm"
+  show Selene = "Selene"
 
 export
 allBurgs : List Burg
-allBurgs = [Linden, Mare, Sahal, Nord, Karst]
+allBurgs = [Linden, Mare, Sahal, Nord, Karst, Garm, Selene]
 
 ||| Where a map is: the outside world, a town, or a floor of a dungeon
 ||| (0 = the first floor below ground).
@@ -381,11 +390,15 @@ shopStock b =
     remedies Sahal = [FireFlask]
     remedies Karst = [FireFlask, GoldNeedle]
     remedies Linden = [MapScroll]
+    remedies Garm = []
+    remedies Selene = [YouthPotion]
 
     more : Burg -> List GearKind
     more Mare = [CoralMail, LargeShield]
     more Sahal = [FlameSword, IronHelm, ThiefDagger]
     more Nord = [HolyMace, IronHelm, MageStaff]
     more Karst = [Mithril, LargeShield]
+    more Garm = [Katana, LargeShield]
+    more Selene = [LargeShield]
     more Linden = []
 

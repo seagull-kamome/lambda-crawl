@@ -1,6 +1,7 @@
 ||| The state of a run and the commands that change it.
 module LambdaCrawl.Core.Game
 
+import LambdaCrawl.Core.Race
 import Data.List
 import Data.Maybe
 import LambdaCrawl.Core.Combat
@@ -26,6 +27,9 @@ data Command
   | UseOn Item Nat      -- a mana potion, smelling salts or an elixir for this member
   | ReadScroll          -- the return scroll
   | ReadMap             -- the map scroll
+  | Bathe Nat           -- this member steps into the fountain of the Spring
+  | DrinkYouth Nat          -- this member drinks from the spring of youth
+  | Retire Nat String Sex Class  -- at the tavern: this member hands over to an heir
   | PotionOn Nat        -- on this member
   | AntidoteOn Nat      -- on this member
   | Buy Nat             -- the n-th item of `shopStock`, at the shop
@@ -33,7 +37,7 @@ data Command
   | Lodge Room          -- a night at the inn
   | Care Nat            -- the temple raises or cures this member
   | Unequip Nat Slot    -- take off what this member has in the slot
-  | Recruit String Race Abilities Class  -- the tavern makes a new character, who waits there
+  | Recruit Sex String Race Abilities Class  -- the tavern makes a new character, who waits there
   | RollBonus           -- the bonus points of a new character
   | TakeQuest Quest     -- from the tavern's board
   | ReportQuests        -- at the tavern, for the quests done
@@ -65,6 +69,9 @@ Show Command where
   show (UseOn it i) = "UseOn " ++ show it ++ " " ++ show i
   show ReadScroll = "ReadScroll"
   show ReadMap = "ReadMap"
+  show (Bathe i) = "Bathe " ++ show i
+  show (DrinkYouth i) = "DrinkYouth " ++ show i
+  show (Retire i n x k) = "Retire " ++ show i ++ " " ++ show n ++ " " ++ show x ++ " " ++ show k
   show (PotionOn i) = "PotionOn " ++ show i
   show (AntidoteOn i) = "AntidoteOn " ++ show i
   show (Buy n) = "Buy " ++ show n
@@ -72,7 +79,7 @@ Show Command where
   show (Lodge r) = "Lodge " ++ show r
   show (Care i) = "Care " ++ show i
   show (Unequip i s) = "Unequip " ++ show i ++ " " ++ show s
-  show (Recruit n r a c) = "Recruit " ++ show n ++ " " ++ show r ++ " " ++ show a ++ " " ++ show c
+  show (Recruit x n r a c) = "Recruit " ++ show x ++ " " ++ show n ++ " " ++ show r ++ " " ++ show a ++ " " ++ show c
   show RollBonus = "RollBonus"
   show (TakeQuest q) = "TakeQuest " ++ show q
   show ReportQuests = "ReportQuests"
@@ -311,9 +318,19 @@ maybeEncounter g =
          (b, g7) = startBattle (first :: extra) g6
      in addNotes [Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)] ({ rng := g7, mode := Fighting b } g)
 
+||| `months` pass for every member of the party.
+ageParty : Nat -> Game -> Game
+ageParty months g =
+  let (cs, ns, r) = foldl one ([], [], g.rng) g.party
+  in addNotes ns ({ party := cs, rng := r } g)
+  where
+    one : (List Character, List Note, Rng) -> Character -> (List Character, List Note, Rng)
+    one (acc, ns, r) c = let (c', ns', r') = ageBy months c r in (acc ++ [c'], ns ++ ns', r')
+
 ||| A night in the open.  Outside the town, monsters come one night in
 ||| four (unless encounters are off) and there is no rest; otherwise a day
-||| passes and every member who can act sleeps (see `camp`).
+||| passes and every member who can act sleeps (see `camp`).  A night is a
+||| month older.
 bivouac : Game -> Game
 bivouac g =
   let (attacked, r) = chance 1 4 g.rng
@@ -321,7 +338,7 @@ bivouac g =
        then maybeEncounter ({ encounterRate := 1, sanctuary := 0, rng := r } (addNotes [Ambushed] g))
               |> { encounterRate := g.encounterRate, sanctuary := g.sanctuary }
        else let aches = map (\c => PoisonAche c.name) (filter (\c => canAct c && c.poisoned) g.party)
-            in addNotes (Camped (S g.day) :: aches) ({ party $= map camp, day $= S, rng := r } g)
+            in checkWipe (ageParty 1 (addNotes (Camped (S g.day) :: aches) ({ party $= map camp, day $= S, rng := r } g)))
   where
     (|>) : Game -> (Game -> Game) -> Game
     x |> f = f x
@@ -347,6 +364,10 @@ arrive g =
                    in afterwards ({ rng := r, facing := spin n g.facing } g)
         Warp => afterwards (carried Warped g)
         Chute => afterwards (carried FellThrough g)
+        TimeRoom => case (checkWipe (ageParty 12 (addNotes [TimeFlows] g))) of
+                      g' => case g'.mode of
+                                Defeated => g'
+                                _ => afterwards g'
         _ => afterwards g
   where
     spin : Nat -> Dir -> Dir
@@ -369,6 +390,16 @@ arrive g =
            Exploring => maybeEncounter g'
            _ => g'
 
+||| Whether every member of the party may pass a door barred to all but
+||| these: men, women, the young (under a third of the race's lifespan) or
+||| the old (two thirds of it or more).
+export
+admits : Bar -> List Character -> Bool
+admits Men cs = all (\c => c.sex == Male) cs
+admits Women cs = all (\c => c.sex == Female) cs
+admits Young cs = all (\c => 3 * years c < lifespan c.race) cs
+admits Elder cs = all (\c => 3 * years c >= 2 * lifespan c.race) cs
+
 ||| Through a locked edge only with the key, which opens it for good.
 passEdge : Dir -> Game -> Maybe (Game, List Note)
 passEdge d g =
@@ -380,6 +411,7 @@ passEdge d g =
     Sealed => if has Orb g
                  then Just (updateLevel (unseal g.pos d) g, [Unsealed])
                  else Nothing
+    Barred b => if admits b g.party then Just (g, [ThroughDoor]) else Nothing
     Door => Just (g, [ThroughDoor])
     Open => Just (g, [])
 
@@ -387,6 +419,7 @@ passEdge d g =
 shut : Edge -> Note
 shut Locked = LockedDoor
 shut Sealed = SealedDoor
+shut (Barred b) = BarredDoor b
 shut _ = Bumped
 
 ||| A cell walked into goes on the automap, unless it is dark.
@@ -463,7 +496,7 @@ settle = go 20
                         Z => { mode := Fighting b } ({ party $= map ({ asleep := False }) } g')
                         S k => let (p, b2, r2, ns2, out, bag) = fightRoundWith g'.inventory party b r
                                in go k (p, b2, r2, ns2, out) ({ inventory := bag } g')
-           Won => hunted b (slay b (reward b (calm g')))
+           Won => checkWipe (hunted b (slay b (reward b (calm g'))))
            Lost => { mode := Defeated } (calm g')
            Fled => { mode := Exploring } (calm g')
 
@@ -529,10 +562,58 @@ openChest g =
     takeLoot (Found i) g = addNotes [FoundItem i] ({ inventory $= (++ [i]) } g)
 
 ||| Take the stairs or the entrance on this cell, keeping the facing.
+||| The towns that let in only a party of men, or of women.
+export
+townBar : Burg -> Maybe Bar
+townBar Garm = Just Men
+townBar Selene = Just Women
+townBar _ = Nothing
+
 travel : (Nat, Pos) -> Game -> Game
 travel (f, p) g =
-  let g' = addNotes [Entered (placeOf g.dungeon f)] ({ floor := f, pos := p, visited $= add (f, p) } g)
-  in homecoming (if placeOf g.dungeon f == Depth Labyrinth 4 then advance DeepDescent 1 g' else g')
+  case townOf g.dungeon f of
+    Just b => case townBar b of
+                Just bar => if admits bar g.party then go else addNotes [GateBarred b] g
+                Nothing => go
+    Nothing =>
+      -- the way down from either town into the Spring is barred alike
+      case (townOf g.dungeon g.floor >>= townBar, placeOf g.dungeon f) of
+        (Just bar, Depth Spring _) => if admits bar g.party then go else addNotes [BarredDoor bar] g
+        _ => go
+  where
+    go : Game
+    go = let g' = addNotes [Entered (placeOf g.dungeon f)] ({ floor := f, pos := p, visited $= add (f, p) } g)
+         in homecoming (if placeOf g.dungeon f == Depth Labyrinth 4 then advance DeepDescent 1 g' else g')
+
+||| At the fountain that changes a member's sex.
+export
+atFountain : Game -> Bool
+atFountain g = featureAt (currentLevel g) g.pos == SexFountain
+
+||| At the spring of youth.
+export
+atYouthSpring : Game -> Bool
+atYouthSpring g = featureAt (currentLevel g) g.pos == YouthSpring
+
+||| Member `i` drinks from the spring of youth: ten years younger, a level
+||| lower.  Level 1 has none to give.
+drinkYouth : Nat -> Game -> Game
+drinkYouth i g =
+  if not (atYouthSpring g) then addNotes [NothingHere] g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c => if not (present c) || c.level <= 1 then addNotes [NoLevelToGive c.name] g else
+              let c' = younger 120 (drain c)
+              in addNotes [Rejuvenated c.name (years c')] ({ party $= updateAt i (const c') } g)
+
+||| Member `i` steps into the fountain and comes out the other sex.
+bathe : Nat -> Game -> Game
+bathe i g =
+  if not (atFountain g) then addNotes [NothingHere] g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c => let x = if c.sex == Male then Female else Male
+              in addNotes [Bathed c.name x] ({ party $= updateAt i ({ sex := x }) } g)
 
 interact : Game -> Game
 interact g =
@@ -608,6 +689,10 @@ lodge r g =
      else addNotes [Lodged r cost]
             ({ gold $= (`minus` cost), party $= map (restFor (roomQuarters r) (r == Suite)), day $= S
              , home := townHere g } g)
+            |> ageParty 1 |> checkWipe
+  where
+    (|>) : Game -> (Game -> Game) -> Game
+    x |> f = f x
 
 ||| The temple raises the dead for 50 G a level, back to 1 HP.
 export
@@ -683,7 +768,8 @@ care i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (alive c)
+      if c.expired then addNotes [GoneForGood c.name] g
+      else if not (alive c)
         then let cost = reviveCost c
              in if g.gold < cost then addNotes [CannotAfford c.name cost] g
                 else addNotes [Revived c.name] ({ gold $= (`minus` cost), party $= updateAt i raise } g)
@@ -790,7 +876,7 @@ reportQuests g =
   if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
   case filter (\q => questProgress g q >= questGoal q) (map fst g.quests) of
     [] => addNotes [NoQuestDone] g
-    qs => foldl pay g qs
+    qs => checkWipe (foldl pay g qs)
   where
     award : Nat -> (List Character, List Note, Rng) -> Nat -> (List Character, List Note, Rng)
     award xp (cs, ns, r) i =
@@ -810,14 +896,30 @@ reportQuests g =
            ({ party := party', rng := r, gold $= (+ gold), inventory := items
             , quests $= dropQuest q, questsDone $= (++ [(q, g.day)]) . filter ((/= q) . fst) } g)
 
-recruitAt : String -> Race -> Abilities -> Class -> Game -> Game
-recruitAt n r a c g =
+recruitAt : Sex -> String -> Race -> Abilities -> Class -> Game -> Game
+recruitAt x n r a c g =
   if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
   if not (goodName n) then addNotes [BadName] g else
   if any (\m => m.name == n) (g.party ++ g.roster) then addNotes [NameTaken n] g else
   if length g.party + length g.roster >= tavernLimit then addNotes [TavernFull] g else
   if not (withinRace r a && qualifies c a && spent r a <= cast g.bonus) then addNotes [NotQualified c] g else
-  addNotes [Recruited n] ({ roster $= (++ [recruitAs n r a c]), bonus := 0 } g)
+  addNotes [Recruited n] ({ roster $= (++ [{ sex := x } (recruitAs n r a c)]), bonus := 0 } g)
+
+||| Member `i`, past old age (fallen or not), retires at the tavern and an
+||| heir of sex `x` and class `k` named `n` takes the place.  The gear the
+||| member wore goes to the inventory; cursed pieces are lost with it.
+retire : Nat -> String -> Sex -> Class -> Game -> Game
+retire i n x k g =
+  if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      if not (canRetire c) then addNotes [NotOldEnough c.name] g else
+      if not (goodName n) then addNotes [BadName] g else
+      if any (\m => m.name == n && m.name /= c.name) (g.party ++ g.roster) then addNotes [NameTaken n] g else
+      if not (qualifies k (heirAbilities c)) then addNotes [NotQualified k] g else
+      let kept = map Gear (filter (not . cursed) (catMaybes [c.wielded, c.worn, c.shield, c.helm]))
+      in addNotes [Retired c.name n] ({ party $= updateAt i (const (heirOf c n x k)), inventory $= (++ kept) } g)
 
 ||| Member `i` takes up class `k` at the tavern, if the abilities allow it.
 changeClassAt : Nat -> Class -> Game -> Game
@@ -945,6 +1047,7 @@ useOn it i g =
                          in addNotes [SpRestored c.name gain] ({ party $= updateAt i ({ sp $= (+ gain) }) } g0)
            Restorative => addNotes [Cured c.name] ({ party $= updateAt i ({ paralyzed := False }) } g0)
            GoldNeedle => addNotes [Unpetrified c.name] ({ party $= updateAt i ({ stoned := False }) } g0)
+           YouthPotion => let c' = younger 60 c in addNotes [Rejuvenated c.name (years c')] ({ party $= updateAt i (const c') } g0)
            Elixir => let healed = c.maxHp - c.hp
                          g1 = addNotes [Healed c.name healed] ({ party $= updateAt i ({ hp := c.maxHp }) } g0)
                      in if c.poisoned || c.paralyzed then addNotes [Cured c.name] ({ party $= updateAt i cure } g1) else g1
@@ -955,6 +1058,7 @@ useOn it i g =
     needs Restorative c = c.paralyzed
     needs Elixir c = c.hp < c.maxHp || c.poisoned || c.paralyzed
     needs GoldNeedle c = c.stoned
+    needs YouthPotion c = years c > startAge c.race
     needs _ _ = False
 
 readScroll : Game -> Game
@@ -980,6 +1084,7 @@ castOutside i s t g =
                    Clairvoyance => reveal g0
                    Raise => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
                               Just (j, m) => if alive m then addNotes [Fizzled c.name] g0
+                                             else if m.expired then addNotes [GoneForGood m.name] g0
                                              else addNotes [Raised m.name] ({ party $= updateAt j revive } g0)
                               Nothing => addNotes [Fizzled c.name] g0
                    StoneCure => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
@@ -1008,13 +1113,16 @@ explore (HerbOn i) g = herbOn i g
 explore (UseOn it i) g = useOn it i g
 explore ReadScroll g = readScroll g
 explore ReadMap g = readMap g
+explore (Bathe i) g = bathe i g
+explore (DrinkYouth i) g = drinkYouth i g
+explore (Retire i n x k) g = retire i n x k g
 explore (Buy n) g = buy n g
 explore (AntidoteOn i) g = antidoteOn i g
 explore (Sell n) g = sell n g
 explore (Lodge r) g = lodge r g
 explore (Care i) g = care i g
 explore (Unequip i s) g = unequip i s g
-explore (Recruit n r a c) g = recruitAt n r a c g
+explore (Recruit x n r a c) g = recruitAt x n r a c g
 explore RollBonus g = rollBonus g
 explore (TakeQuest q) g = takeQuest q g
 explore ReportQuests g = reportQuests g
@@ -1039,7 +1147,7 @@ restart g =
        (newGame g.dungeon [] 0)
   where
     again : Character -> Character
-    again c = recruitAs c.name c.race c.abilities c.cls
+    again c = { sex := c.sex } (recruitAs c.name c.race c.abilities c.cls)
 
 export
 step : Command -> Game -> Game

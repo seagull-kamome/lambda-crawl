@@ -386,7 +386,8 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g TavernMenu =
     ( t.label (TavernTitle (length g.party) (length g.roster))
     , [ entry 0 True (t.label RecruitEntry), entry 1 True (t.label JoinEntry), entry 2 True (t.label LeaveEntry)
-      , entry 3 True (t.label QuestBoardEntry), entry 4 True (t.label ReportEntry), entry 5 True (t.label ChangeEntry) ] )
+      , entry 3 True (t.label QuestBoardEntry), entry 4 True (t.label ReportEntry), entry 5 True (t.label ChangeEntry)
+      , entry 6 (any canRetire g.party) (t.label RetireEntry) ] )
   menuLines g RaceMenu =
     ( t.label RaceTitle
     , map (\(n, r) => entry n True (padTo 10 (t.label (RaceName r)) ++ t.label (AbilitiesLine (raceBase r)))) (numbered allRaces) )
@@ -405,8 +406,12 @@ parameters (t : Catalog) (cm : ColorMode)
       :: map (\(n, c) => entry n (qualifies c a)
                             (padTo 8 (t.label (ClassFull c)) ++ padTo 6 ("HP" ++ show (max 1 (startHp c + modifier a.vit)))
                              ++ t.label (ClassNeed c))) (numbered allClasses) )
-  menuLines g (NameEntry r _ c s) =
-    (t.label NameTitle, [text (t.label (RaceName r) ++ " " ++ t.label (ClassFull c)), text ("> " ++ s ++ "_")])
+  menuLines g (SexMenu r _ c) =
+    ( t.label SexTitle
+    , [ text (t.label (RaceName r) ++ " " ++ t.label (ClassFull c))
+      , entry 0 True (t.label (SexName Male)), entry 1 True (t.label (SexName Female)) ] )
+  menuLines g (NameEntry r _ c x s) =
+    (t.label NameTitle, [text (t.label (RaceName r) ++ " " ++ t.label (SexName x) ++ " " ++ t.label (ClassFull c)), text ("> " ++ s ++ "_")])
   menuLines g ChangeWho = (t.label ChangeWhoTitle, memberEntries alive (\c => t.className c.cls ++ " L" ++ show c.level) g)
   menuLines g (ChangeTo i) =
     case memberAt i g.party of
@@ -421,12 +426,28 @@ parameters (t : Catalog) (cm : ColorMode)
     , case g.roster of
         [] => [styled dim (t.label NobodyWaiting)]
         cs => map (\(n, c) => entry n (length g.party < partyLimit)
-                                 (padTo 7 c.name ++ t.className c.cls ++ " L" ++ show c.level ++ " " ++ hpText c))
+                                 (padTo 7 c.name ++ t.label (SexMark c.sex) ++ " " ++ t.className c.cls ++ " L" ++ show c.level ++ " " ++ hpText c))
                   (numbered cs) )
   menuLines g LeaveMenu =
     ( t.label LeaveTitle
-    , map (\(i, c) => entry i (canLeave i g.party) (padTo 7 c.name ++ t.className c.cls ++ " " ++ hpText c))
+    , map (\(i, c) => entry i (canLeave i g.party) (padTo 7 c.name ++ t.label (SexMark c.sex) ++ " " ++ t.className c.cls ++ " " ++ hpText c))
           (numbered g.party) )
+  menuLines g FountainMenu = (t.label FountainTitle, memberEntries (const True) (\c => t.label (SexName c.sex)) g)
+  menuLines g YouthMenu = (t.label YouthTitle, memberEntries (\c => present c && c.level > 1) (\c => "L" ++ show c.level ++ " " ++ t.label (AgeYears (years c))) g)
+  menuLines g RetireWho = (t.label RetireWhoTitle, memberEntries canRetire (\c => t.label (AgeYears (years c))) g)
+  menuLines g (HeirClass i) =
+    case memberAt i g.party of
+      Nothing => ("", [])
+      Just c =>
+        let a = heirAbilities c in
+        ( t.label (HeirTitle c.name)
+        , text (t.label (RaceName c.race) ++ "  " ++ t.label (AbilitiesLine a))
+          :: map (\(n, k) => entry n (qualifies k a) (padTo 8 (t.label (ClassFull k)) ++ t.label (ClassNeed k))) (numbered allClasses) )
+  menuLines g (HeirSex i k) =
+    ( t.label SexTitle
+    , [ text (t.label (ClassFull k)), entry 0 True (t.label (SexName Male)), entry 1 True (t.label (SexName Female)) ] )
+  menuLines g (HeirName i k x s) =
+    (t.label NameTitle, [text (t.label (SexName x) ++ " " ++ t.label (ClassFull k)), text ("> " ++ s ++ "_")])
   menuLines g (History n) =
     ( t.label HistoryTitle
     , case g.notes of
@@ -443,7 +464,8 @@ parameters (t : Catalog) (cm : ColorMode)
             spells = map t.spellName (spellsOf c)
         in ( c.name
            , [ text (t.label (DetailHead c.cls c.level))
-             , text (t.label (RaceName c.race) ++ "  " ++ t.label (AbilitiesLine c.abilities))
+             , text (t.label (RaceName c.race) ++ " " ++ t.label (SexName c.sex) ++ " " ++ t.label (AgeYears (years c))
+                     ++ "  " ++ t.label (AbilitiesLine c.abilities))
              , text (hpText c ++ sp)
              , text (t.label (DetailFight (armourClass c) (attackBonus c) dice))
              , text (t.label (DetailXp c.xp (nextLevelAt c.level)))
@@ -504,7 +526,8 @@ parameters (t : Catalog) (cm : ColorMode)
   menuBox g menu =
     let (title, entries) = menuLines g menu
         guide = case menu of
-                  NameEntry _ _ _ _ => t.label NameGuide
+                  NameEntry _ _ _ _ _ => t.label NameGuide
+                  HeirName _ _ _ _ => t.label NameGuide
                   Detail _ => if camping g then t.menuGuide else t.label DetailGuide
                   History _ => t.label HistoryGuide
                   _ => t.menuGuide
@@ -619,6 +642,13 @@ defeatKey : Input -> Maybe Command
 defeatKey (Press (KChar 'n') _) = Just Restart
 defeatKey _ = Nothing
 
+||| Enter away from a door: at a spring of the Spring Cave its menu opens.
+springOr : Game -> Msg
+springOr g =
+  if atFountain g then Open FountainMenu
+  else if atYouthSpring g then Open YouthMenu
+  else Act Interact
+
 ||| Enter at a facility's door.
 facilityMsg : Facility -> Maybe Msg
 facilityMsg Shop = Just (Open ShopMenu)
@@ -640,6 +670,8 @@ keyMsg m i =
              case (i, facilityHere m.game) of
                (Press KEnter _, Just f) => facilityMsg f
                (Press (KChar 'x') _, Just f) => facilityMsg f
+               (Press KEnter _, Nothing) => Just (springOr m.game)
+               (Press (KChar 'x') _, Nothing) => Just (springOr m.game)
                _ => maybe (map Act (exploreKey i)) (Just . Open) (exploreMenu i)
            Fighting b =>
              case (i, chooser m.game.party b) of

@@ -38,6 +38,11 @@ record Character where
   asleep : Bool
   silenced : Bool
   stoned : Bool
+  sex : Sex
+  ||| The age in months.
+  age : Nat
+  ||| Taken by old age: no temple or spell brings the member back.
+  expired : Bool
 
 public export
 alive : Character -> Bool
@@ -136,7 +141,7 @@ nextLevelAt n = 2000 + 700 * (n `minus` 7)
 ||| A character with nothing equipped.
 export
 plainCharacter : String -> Class -> (level : Nat) -> (hp, maxHp : Int) -> (sp, xp : Nat) -> Character
-plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing Nothing Nothing False False Human (standard c) [] False False False
+plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing Nothing Nothing False False Human (standard c) [] False False False Male (12 * startAge Human) False
 
 ||| The first class whose gear a class shares.
 kin : Class -> Class
@@ -218,7 +223,7 @@ export
 recruitAs : String -> Race -> Abilities -> Class -> Character
 recruitAs n r a c =
   let hp = max 1 (startHp c + modifier a.vit)
-      ch = { race := r, abilities := a } (plainCharacter n c 1 hp hp 0 0)
+      ch = { race := r, abilities := a, age := 12 * startAge r } (plainCharacter n c 1 hp hp 0 0)
   in { sp := maxSp ch } ch
 
 ||| A new level 1 human with the class's standard abilities.
@@ -248,8 +253,8 @@ goodName n =
 export
 startingParty : (names : List String) -> List Character
 startingParty names =
-  zipWith (\n, (c, hp) => mkCharacter n c hp) (names ++ replicate 6 "?")
-    [(Fighter, 12), (Fighter, 11), (Priest, 9), (Thief, 7), (Priest, 8), (Mage, 5)]
+  zipWith (\n, (c, hp, x) => { sex := x } (mkCharacter n c hp)) (names ++ replicate 6 "?")
+    [(Fighter, 12, Male), (Fighter, 11, Female), (Priest, 9, Male), (Thief, 7, Female), (Priest, 8, Female), (Mage, 5, Male)]
 
 ||| Indices of the living members, in party order.
 export
@@ -328,11 +333,49 @@ memberAt _ [] = Nothing
 memberAt Z (x :: _) = Just x
 memberAt (S k) (_ :: xs) = memberAt k xs
 
+||| The age in whole years.
+export
+years : Character -> Nat
+years c = cast (the Integer (cast c.age) `div` 12)
+||| `months` pass for a member.  Past the race's old age each birthday may
+||| take a point from each ability (one time in 3, down to 3); past its
+||| lifespan each birthday may be the last (one time in 2), and old age
+||| lets nobody back.  The dead do not grow older.
+export
+ageBy : Nat -> Character -> Rng -> (Character, List Note, Rng)
+ageBy months c g =
+  if not (alive c) then (c, [], g) else
+  let c1 = { age $= (+ months) } c
+  in birthdays (years c1 `minus` years c) (S (years c)) c1 [] g
+  where
+    decline : Character -> Rng -> (Character, List Note, Rng)
+    decline c g = foldl down (c, [], g) [0 .. 5]
+      where
+        down : (Character, List Note, Rng) -> Nat -> (Character, List Note, Rng)
+        down (c, ns, g) n =
+          let (yes, g') = chance 1 3 g
+          in if yes && maybe False (> 3) (getAt n (abilityList c.abilities))
+                then ({ abilities $= lower n } c, ns ++ [Withered c.name n], g')
+                else (c, ns, g')
+
+    birthdays : Nat -> Nat -> Character -> List Note -> Rng -> (Character, List Note, Rng)
+    birthdays Z _ c ns g = (c, ns, g)
+    birthdays (S k) y c ns g =
+      if not (alive c) then (c, ns, g) else
+      let (c2, ns2, g2) = if y > oldAge c.race then decline c g else (c, [], g)
+          (dies, g3) = if y > lifespan c.race then chance 1 2 g2 else (False, g2)
+          c3 = if dies then { hp := 0, expired := True } c2 else c2
+      in birthdays k (S y) c3 (ns ++ ns2 ++ (if dies then [DiedOfAge c.name] else [])) g3
+
 ||| Add experience and take every level it pays for.  A level is gained at
-||| most once per point of experience, which bounds the loop.
+||| most once per point of experience, which bounds the loop.  Each level
+||| is half a year older, and old age may come with it.
 export
 gainXp : Nat -> Character -> Rng -> (Character, List Note, Rng)
-gainXp amount c g = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
+gainXp amount c g =
+  let (c1, ns1, g1) = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
+      (c2, ns2, g2) = ageBy (6 * (c1.level `minus` c.level)) c1 g1
+  in (c2, ns1 ++ ns2, g2)
   where
     ||| Each ability below 18 goes up by 1 one time in 5.
     grow : Character -> Rng -> (Character, List Nat, Rng)
@@ -467,3 +510,29 @@ drain c =
   where
     half : Nat -> Nat -> Nat
     half a b = cast (the Integer (cast a) `div` cast b)
+
+||| A successor's abilities: the race's own, plus three quarters of how far
+||| the parent's stood above (or below) them, within 3 to 18, and never
+||| short of what the parent's class asks.
+export
+heirAbilities : Character -> Abilities
+heirAbilities c =
+  maybe (raceBase c.race) id
+    (fromList (zipWith3 (\b, p, r => max r (max 3 (min abilityMax (b + (3 * (p - b)) `div` 4))))
+                        (abilityList (raceBase c.race)) (abilityList c.abilities) (abilityList (requirement c.cls))))
+
+||| The successor of member `c`, of sex `x` and class `k`: level 1, the
+||| race's starting age, and the spells of the parent up to the third step.
+export
+heirOf : Character -> String -> Sex -> Class -> Character
+heirOf c n x k = { sex := x, learned := filter (\s => spellLevel s <= 3) (spellsOf c) } (recruitAs n c.race (heirAbilities c) k)
+
+||| Past the race's old age: free to retire.
+export
+canRetire : Character -> Bool
+canRetire c = years c >= oldAge c.race
+
+||| Younger by `months`, but never below the race's starting age.
+export
+younger : Nat -> Character -> Character
+younger months c = { age := max (12 * startAge c.race) (c.age `minus` months) } c

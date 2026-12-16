@@ -1,6 +1,7 @@
 ||| The Japanese catalogue.
 module LambdaCrawl.App.Text.Ja
 
+import LambdaCrawl.Core.Level
 import Data.String
 import LambdaCrawl.App.Config
 import LambdaCrawl.App.Label
@@ -29,6 +30,7 @@ monsterName Bat = "大コウモリ"
 monsterName Zombie = "屍人"
 monsterName Ogre = "オーガ"
 monsterName Wraith = "亡霊"
+monsterName TimeWraith = "時の亡者"
 monsterName Troll = "トロル"
 monsterName Salamander = "火蜥蜴"
 monsterName DarkMage = "闇の魔術師"
@@ -89,6 +91,7 @@ itemName Restorative = "気付け薬"
 itemName Elixir = "万能薬"
 itemName GoldNeedle = "金の針"
 itemName MapScroll = "地図の巻物"
+itemName YouthPotion = "若返りの薬"
 itemName FireFlask = "火炎瓶"
 itemName SmokeBall = "煙玉"
 itemName ReturnScroll = "帰還の巻物"
@@ -106,6 +109,7 @@ siteName Shrine = "沼の祠"
 siteName FrostKeep = "霜の砦"
 siteName Castle = "古城"
 siteName Volcano = "火山洞"
+siteName Spring = "泉の洞窟"
 
 export
 facilityName : Facility -> String
@@ -178,6 +182,8 @@ burgName Mare = "マーレ"
 burgName Sahal = "サハル"
 burgName Nord = "ノルド"
 burgName Karst = "カルスト"
+burgName Garm = "ガルム"
+burgName Selene = "セレネ"
 
 shortJa : Quest -> String
 shortJa RatHunt = "大ネズミ×10"
@@ -208,6 +214,8 @@ questJa FursToLinden = "毛皮の荷運び"
 questJa HunterMedicine = "狩人の薬"
 questJa OreToSahal = "鉱石の荷運び"
 questJa MithrilSample = "ミスリルの見本"
+questJa WineToSelene = "葡萄酒の荷運び"
+questJa SilkToGarm = "絹の荷運び"
 
 goalJa : Quest -> String
 goalJa RatHunt = "大ネズミを 10 匹倒す"
@@ -229,6 +237,8 @@ goalJa FursToLinden = "リンデンの酒場に届ける"
 goalJa HunterMedicine = "サハルの酒場に届ける"
 goalJa OreToSahal = "サハルの酒場に届ける"
 goalJa MithrilSample = "マーレの酒場に届ける"
+goalJa WineToSelene = "セレネの酒場に届ける"
+goalJa SilkToGarm = "ガルムの酒場に届ける"
 
 personJa : Person -> String
 personJa Elder = "長老"
@@ -340,6 +350,17 @@ label DoneMark = "（済み）"
 label (EpilogueLine n) = epilogueJa n
 label RaceTitle = "種族は？"
 label (RaceName r) = raceJa r
+label SexTitle = "性別は？"
+label FountainTitle = "誰が泉に入る？（性別が入れ替わる）"
+label YouthTitle = "若返りの泉を飲むのは？（-10 歳・Lv-1）"
+label RetireEntry = "引退"
+label RetireWhoTitle = "引退するのは？（老い始めを過ぎた者）"
+label (HeirTitle a) = a ++ "の跡継ぎの職業は？"
+label (SexName Male) = "男性"
+label (SexName Female) = "女性"
+label (SexMark Male) = "男"
+label (SexMark Female) = "女"
+label (AgeYears n) = show n ++ "歳"
 label (StatsTitle r n) = raceJa r ++ "  ボーナス残り " ++ show n ++ " 点"
 label (AbilityName n) = abilityJa n
 label ResetPoints = "割り振りを戻す"
@@ -466,6 +487,15 @@ noteText NoEscape = "逃げられなかった！"
 noteText (Victory x g) = "勝利！ 経験 " ++ show x ++ " 金 " ++ show g
 noteText (LevelUp a l) = a ++ "は Lv" ++ show l ++ " になった！"
 noteText (Grew a n) = a ++ "の" ++ abilityJa n ++ "が上がった。"
+noteText (Withered a n) = a ++ "は老いて" ++ abilityJa n ++ "が衰えた。"
+noteText (DiedOfAge a) = a ++ "は老衰で静かに息を引き取った……"
+noteText (GoneForGood a) = a ++ "は天寿を全うした。もう戻らない。"
+noteText TimeFlows = "部屋の砂時計が回り、皆が一年ぶん歳をとった。"
+noteText (Retired a b) = a ++ "は引退し、" ++ b ++ "が跡を継いだ。"
+noteText (NotOldEnough a) = a ++ "はまだ引退する歳ではない。"
+noteText (Rejuvenated a n) = a ++ "は若返った！（" ++ show n ++ "歳）"
+noteText (NoLevelToGive a) = a ++ "には泉に捧げるレベルがない。"
+noteText (AgedByTouch a) = a ++ "は時の亡者に触れられ、一年ぶん老けた！"
 noteText (Critical a k) = a ++ "は" ++ monsterName k ++ "の急所を突いた！"
 noteText (ClassChanged a c) = a ++ "は" ++ classFull c ++ "になった。"
 noteText (CurseStruck a k) = gearName k ++ "は呪われていた！ " ++ a ++ "は外せなくなった。"
@@ -478,6 +508,15 @@ noteText Wiped = "パーティは全滅した…"
 noteText Unlocked = "鉄の鍵で扉を開けた。"
 noteText LockedDoor = "鍵が掛かっている。"
 noteText SealedDoor = "不思議な封印が扉を閉ざしている。"
+noteText (BarredDoor Men) = "「男のみ通るべし」と刻まれた扉は開かない。"
+noteText (BarredDoor Women) = "「女のみ通るべし」と刻まれた扉は開かない。"
+noteText (BarredDoor Young) = "「若き者のみ通るべし」と刻まれた扉は開かない。"
+noteText (BarredDoor Elder) = "「老いた者のみ通るべし」と刻まれた扉は開かない。"
+noteText (GateBarred Garm) = "門番「ここガルムは男の町だ。女連れは通せん」"
+noteText (GateBarred Selene) = "門番「ここセレネは女の町。殿方はお引き取りを」"
+noteText (GateBarred b) = burgName b ++ "の門は閉ざされている。"
+noteText (Bathed a Male) = a ++ "は泉に身を沈め……男になって上がってきた！"
+noteText (Bathed a Female) = a ++ "は泉に身を沈め……女になって上がってきた！"
 noteText Unsealed = "古の宝珠が輝き、封印が解けた。"
 noteText DragonRoars = "巣の奥で魔竜が目を覚ました！"
 noteText NoFleeing = "魔竜からは逃げられない！"

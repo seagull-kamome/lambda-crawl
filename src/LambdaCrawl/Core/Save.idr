@@ -21,7 +21,7 @@ import LambdaCrawl.Core.Spell
 
 export
 header : String
-header = "lambda-crawl save 11"
+header = "lambda-crawl save 12"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -68,6 +68,7 @@ itemCode Restorative = "salts"
 itemCode Elixir = "elixir"
 itemCode GoldNeedle = "needle"
 itemCode MapScroll = "map"
+itemCode YouthPotion = "youth"
 itemCode FireFlask = "flask"
 itemCode SmokeBall = "smoke"
 itemCode ReturnScroll = "scroll"
@@ -84,6 +85,7 @@ parseItem "salts" = Just Restorative
 parseItem "elixir" = Just Elixir
 parseItem "needle" = Just GoldNeedle
 parseItem "map" = Just MapScroll
+parseItem "youth" = Just YouthPotion
 parseItem "flask" = Just FireFlask
 parseItem "smoke" = Just SmokeBall
 parseItem "scroll" = Just ReturnScroll
@@ -154,7 +156,8 @@ memberCode c =
              , raceCode c.race, joinBy "," (map show (abilityList c.abilities))
              , maybe "-" show c.shield, maybe "-" show c.helm
              , if null c.learned then "-" else joinBy "," (map show c.learned)
-             , if c.stoned then "stoned" else "-" ]
+             , if c.stoned then "stoned" else "-"
+             , if c.sex == Female then "female" else "male", show c.age, if c.expired then "expired" else "-" ]
 
 parseMember : String -> Maybe Character
 parseMember s =
@@ -162,26 +165,38 @@ parseMember s =
     [n, c, l, hp, m, sp, xp, w, a] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (Just False) (Just False)
-                     (Just Human) (map standard (parseClass c)) (Just []) (Just False) (Just False) (Just False) |]
+                     (Just Human) (map standard (parseClass c)) (Just []) (Just False) (Just False) (Just False) (Just Male) (Just (12 * startAge Human)) (Just False) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (flag "poisoned" p) (flag "paralyzed" z)
-                     (Just Human) (map standard (parseClass c)) (Just []) (Just False) (Just False) (Just False) |]
+                     (Just Human) (map standard (parseClass c)) (Just []) (Just False) (Just False) (Just False) (Just Male) (Just (12 * startAge Human)) (Just False) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (flag "poisoned" p) (flag "paralyzed" z)
-                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (Just []) (Just False) (Just False) (Just False) |]
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (Just []) (Just False) (Just False) (Just False)
+                     (Just Male) (map (\x => 12 * startAge x) (parseRace r)) (Just False) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab, sh, he] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (gear sh) (gear he) (flag "poisoned" p) (flag "paralyzed" z)
-                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (Just []) (Just False) (Just False) (Just False) |]
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (Just []) (Just False) (Just False) (Just False)
+                     (Just Male) (map (\x => 12 * startAge x) (parseRace r)) (Just False) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab, sh, he, ls, st] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (gear sh) (gear he) (flag "poisoned" p) (flag "paralyzed" z)
                      (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (spells ls)
-                     (Just False) (Just False) (flag "stoned" st) |]
+                     (Just False) (Just False) (flag "stoned" st) (Just Male) (map (\x => 12 * startAge x) (parseRace r)) (Just False) |]
+    [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab, sh, he, ls, st, sx, ag, ex] =>
+      [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
+                     (parseNat sp) (parseNat xp) (gear w) (gear a) (gear sh) (gear he) (flag "poisoned" p) (flag "paralyzed" z)
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (spells ls)
+                     (Just False) (Just False) (flag "stoned" st) (sexOf sx) (parseNat ag) (flag "expired" ex) |]
     _ => Nothing
   where
+    sexOf : String -> Maybe Sex
+    sexOf "male" = Just Male
+    sexOf "female" = Just Female
+    sexOf _ = Nothing
+
     flag : String -> String -> Maybe Bool
     flag word v = if v == word then Just True else if v == "-" then Just False else Nothing
 
@@ -269,7 +284,7 @@ loadText d text = do
   -- version 6 has no quests; version 5 also has no races or abilities; version 4 also counts no days;
   -- version 3 also has nobody waiting at the tavern; version 2 also has
   -- no poison or paralysis.
-  if not (elem h [header, "lambda-crawl save 10", "lambda-crawl save 9", "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
+  if not (elem h [header, "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9", "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
   let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
@@ -299,7 +314,7 @@ loadText d text = do
   if null party then Nothing else Just ()
   -- Before version 9 the world was the region at (18, 12) of today's:
   -- cells outside move there, and a party in the town starts at its gate.
-  let wide = elem h [header, "lambda-crawl save 10", "lambda-crawl save 9"]
+  let wide = elem h [header, "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9"]
       moved : (Nat, Pos) -> Maybe (Nat, Pos)
       moved (f, p) =
         if wide then Just (f, p) else

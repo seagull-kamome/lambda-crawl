@@ -3,6 +3,8 @@
 ||| any language.
 module LambdaCrawl.Core.Note
 
+import LambdaCrawl.Core.Race
+import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Quest
@@ -40,6 +42,15 @@ data Note
   | Victory Nat Nat                   -- experience for each survivor, gold
   | LevelUp String Nat
   | Grew String Nat                  -- an ability (in screen order) went up
+  | Withered String Nat              -- old age took a point of this ability
+  | DiedOfAge String
+  | GoneForGood String               -- old age took this member: no coming back
+  | TimeFlows                        -- the room of time: a year for everyone
+  | AgedByTouch String
+  | Retired String String            -- the old member, the heir
+  | NotOldEnough String
+  | Rejuvenated String Nat           -- the age now
+  | NoLevelToGive String             -- the spring of youth asks a level
   | Critical String MonsterKind      -- a ninja's blow kills outright
   | ClassChanged String Class
   | CurseStruck String GearKind      -- the piece just put on is cursed
@@ -96,6 +107,9 @@ data Note
   | PoisonAche String                -- poison worked through the night
   | Ambushed                         -- monsters came in the night
   | SealedDoor                       -- the seal holds without the orb
+  | BarredDoor Bar                   -- only a party of these passes
+  | GateBarred Burg                  -- the town lets in only men, or women
+  | Bathed String Sex                -- the fountain changed this member into this sex
   | Unsealed                         -- the orb opens the seal
   | DragonRoars                      -- the dragon wakes in its lair
   | NoFleeing                        -- there is no running from the dragon
@@ -173,6 +187,15 @@ Show Note where
   show (Victory x g) = "Victory " ++ show x ++ " " ++ show g
   show (LevelUp a l) = "LevelUp " ++ a ++ " " ++ show l
   show (Grew a n) = "Grew " ++ a ++ " " ++ show n
+  show (Withered a n) = "Withered " ++ a ++ " " ++ show n
+  show (DiedOfAge a) = "DiedOfAge " ++ a
+  show (GoneForGood a) = "GoneForGood " ++ a
+  show TimeFlows = "TimeFlows"
+  show (AgedByTouch a) = "AgedByTouch " ++ a
+  show (Retired a b) = "Retired " ++ a ++ " " ++ b
+  show (NotOldEnough a) = "NotOldEnough " ++ a
+  show (Rejuvenated a n) = "Rejuvenated " ++ a ++ " " ++ show n
+  show (NoLevelToGive a) = "NoLevelToGive " ++ a
   show (Critical a k) = "Critical " ++ a ++ " " ++ show k
   show (ClassChanged a c) = "ClassChanged " ++ a ++ " " ++ show c
   show (CurseStruck a k) = "CurseStruck " ++ a ++ " " ++ show k
@@ -229,6 +252,9 @@ Show Note where
   show (PoisonAche a) = "PoisonAche " ++ a
   show Ambushed = "Ambushed"
   show SealedDoor = "SealedDoor"
+  show (BarredDoor b) = "BarredDoor " ++ show b
+  show (GateBarred b) = "GateBarred " ++ show b
+  show (Bathed a x) = "Bathed " ++ a ++ " " ++ show x
   show Unsealed = "Unsealed"
   show DragonRoars = "DragonRoars"
   show NoFleeing = "NoFleeing"
