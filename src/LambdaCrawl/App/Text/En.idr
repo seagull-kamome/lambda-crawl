@@ -1,6 +1,7 @@
 ||| The English catalogue.
 module LambdaCrawl.App.Text.En
 
+import LambdaCrawl.Core.Level
 import Data.String
 import LambdaCrawl.App.Config
 import LambdaCrawl.App.Label
@@ -106,6 +107,7 @@ siteName Shrine = "Marsh Shrine"
 siteName FrostKeep = "Frost Keep"
 siteName Castle = "Old Castle"
 siteName Volcano = "Volcano"
+siteName Spring = "Spring Cave"
 
 export
 facilityName : Facility -> String
@@ -161,6 +163,8 @@ burgName Mare = "Mare"
 burgName Sahal = "Sahal"
 burgName Nord = "Nord"
 burgName Karst = "Karst"
+burgName Garm = "Garm"
+burgName Selene = "Selene"
 
 shortEn : Quest -> String
 shortEn RatHunt = "10 rats"
@@ -191,6 +195,8 @@ questEn FursToLinden = "Fur run"
 questEn HunterMedicine = "Hunter's cure"
 questEn OreToSahal = "Ore run"
 questEn MithrilSample = "Mithril sample"
+questEn WineToSelene = "Wine run"
+questEn SilkToGarm = "Silk run"
 
 goalEn : Quest -> String
 goalEn RatHunt = "Slay 10 giant rats"
@@ -212,6 +218,8 @@ goalEn FursToLinden = "Deliver to the tavern of Linden"
 goalEn HunterMedicine = "Deliver to the tavern of Sahal"
 goalEn OreToSahal = "Deliver to the tavern of Sahal"
 goalEn MithrilSample = "Deliver to the tavern of Mare"
+goalEn WineToSelene = "Deliver to the tavern of Selene"
+goalEn SilkToGarm = "Deliver to the tavern of Garm"
 
 personEn : Person -> String
 personEn Elder = "elder"
@@ -323,6 +331,7 @@ label (EpilogueLine n) = epilogueEn n
 label RaceTitle = "Which race?"
 label (RaceName r) = show r
 label SexTitle = "Which sex?"
+label FountainTitle = "Who steps into the fountain? (the sex changes)"
 label (SexName Male) = "male"
 label (SexName Female) = "female"
 label (SexMark Male) = "M"
@@ -466,6 +475,15 @@ noteText Wiped = "The party is wiped out..."
 noteText Unlocked = "The iron key opens the door."
 noteText LockedDoor = "The door is locked."
 noteText SealedDoor = "A strange seal holds the door shut."
+noteText (BarredDoor Men) = "\"Men only\" is carved on the door; it will not open."
+noteText (BarredDoor Women) = "\"Women only\" is carved on the door; it will not open."
+noteText (BarredDoor Young) = "\"The young only\" is carved on the door; it will not open."
+noteText (BarredDoor Elder) = "\"The old only\" is carved on the door; it will not open."
+noteText (GateBarred Garm) = "Gatekeeper: \"Garm is a town of men. No women pass.\""
+noteText (GateBarred Selene) = "Gatekeeper: \"Selene is a town of women. Good day, sirs.\""
+noteText (GateBarred b) = "The gate of " ++ burgName b ++ " is shut."
+noteText (Bathed a Male) = a ++ " steps into the fountain... and comes out a man!"
+noteText (Bathed a Female) = a ++ " steps into the fountain... and comes out a woman!"
 noteText Unsealed = "The Ancient Orb shines and the seal breaks."
 noteText DragonRoars = "The dragon wakes in its lair!"
 noteText NoFleeing = "There is no running from the dragon!"

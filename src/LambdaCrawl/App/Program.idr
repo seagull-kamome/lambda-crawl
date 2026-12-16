@@ -431,6 +431,7 @@ parameters (t : Catalog) (cm : ColorMode)
     ( t.label LeaveTitle
     , map (\(i, c) => entry i (canLeave i g.party) (padTo 7 c.name ++ t.label (SexMark c.sex) ++ " " ++ t.className c.cls ++ " " ++ hpText c))
           (numbered g.party) )
+  menuLines g FountainMenu = (t.label FountainTitle, memberEntries (const True) (\c => t.label (SexName c.sex)) g)
   menuLines g (History n) =
     ( t.label HistoryTitle
     , case g.notes of
@@ -645,6 +646,8 @@ keyMsg m i =
              case (i, facilityHere m.game) of
                (Press KEnter _, Just f) => facilityMsg f
                (Press (KChar 'x') _, Just f) => facilityMsg f
+               (Press KEnter _, Nothing) => Just (if atFountain m.game then Open FountainMenu else Act Interact)
+               (Press (KChar 'x') _, Nothing) => Just (if atFountain m.game then Open FountainMenu else Act Interact)
                _ => maybe (map Act (exploreKey i)) (Just . Open) (exploreMenu i)
            Fighting b =>
              case (i, chooser m.game.party b) of

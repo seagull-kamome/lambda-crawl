@@ -1,6 +1,7 @@
 ||| The Japanese catalogue.
 module LambdaCrawl.App.Text.Ja
 
+import LambdaCrawl.Core.Level
 import Data.String
 import LambdaCrawl.App.Config
 import LambdaCrawl.App.Label
@@ -106,6 +107,7 @@ siteName Shrine = "沼の祠"
 siteName FrostKeep = "霜の砦"
 siteName Castle = "古城"
 siteName Volcano = "火山洞"
+siteName Spring = "泉の洞窟"
 
 export
 facilityName : Facility -> String
@@ -178,6 +180,8 @@ burgName Mare = "マーレ"
 burgName Sahal = "サハル"
 burgName Nord = "ノルド"
 burgName Karst = "カルスト"
+burgName Garm = "ガルム"
+burgName Selene = "セレネ"
 
 shortJa : Quest -> String
 shortJa RatHunt = "大ネズミ×10"
@@ -208,6 +212,8 @@ questJa FursToLinden = "毛皮の荷運び"
 questJa HunterMedicine = "狩人の薬"
 questJa OreToSahal = "鉱石の荷運び"
 questJa MithrilSample = "ミスリルの見本"
+questJa WineToSelene = "葡萄酒の荷運び"
+questJa SilkToGarm = "絹の荷運び"
 
 goalJa : Quest -> String
 goalJa RatHunt = "大ネズミを 10 匹倒す"
@@ -229,6 +235,8 @@ goalJa FursToLinden = "リンデンの酒場に届ける"
 goalJa HunterMedicine = "サハルの酒場に届ける"
 goalJa OreToSahal = "サハルの酒場に届ける"
 goalJa MithrilSample = "マーレの酒場に届ける"
+goalJa WineToSelene = "セレネの酒場に届ける"
+goalJa SilkToGarm = "ガルムの酒場に届ける"
 
 personJa : Person -> String
 personJa Elder = "長老"
@@ -341,6 +349,7 @@ label (EpilogueLine n) = epilogueJa n
 label RaceTitle = "種族は？"
 label (RaceName r) = raceJa r
 label SexTitle = "性別は？"
+label FountainTitle = "誰が泉に入る？（性別が入れ替わる）"
 label (SexName Male) = "男性"
 label (SexName Female) = "女性"
 label (SexMark Male) = "男"
@@ -484,6 +493,15 @@ noteText Wiped = "パーティは全滅した…"
 noteText Unlocked = "鉄の鍵で扉を開けた。"
 noteText LockedDoor = "鍵が掛かっている。"
 noteText SealedDoor = "不思議な封印が扉を閉ざしている。"
+noteText (BarredDoor Men) = "「男のみ通るべし」と刻まれた扉は開かない。"
+noteText (BarredDoor Women) = "「女のみ通るべし」と刻まれた扉は開かない。"
+noteText (BarredDoor Young) = "「若き者のみ通るべし」と刻まれた扉は開かない。"
+noteText (BarredDoor Elder) = "「老いた者のみ通るべし」と刻まれた扉は開かない。"
+noteText (GateBarred Garm) = "門番「ここガルムは男の町だ。女連れは通せん」"
+noteText (GateBarred Selene) = "門番「ここセレネは女の町。殿方はお引き取りを」"
+noteText (GateBarred b) = burgName b ++ "の門は閉ざされている。"
+noteText (Bathed a Male) = a ++ "は泉に身を沈め……男になって上がってきた！"
+noteText (Bathed a Female) = a ++ "は泉に身を沈め……女になって上がってきた！"
 noteText Unsealed = "古の宝珠が輝き、封印が解けた。"
 noteText DragonRoars = "巣の奥で魔竜が目を覚ました！"
 noteText NoFleeing = "魔竜からは逃げられない！"

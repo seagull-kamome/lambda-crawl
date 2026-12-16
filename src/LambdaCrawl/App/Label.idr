@@ -55,6 +55,7 @@ data Label
   | EpilogueLine Nat      -- the ending, a line of the map panel at a time
   | RaceName Race
   | SexTitle
+  | FountainTitle
   | SexName Sex
   | SexMark Sex
   | AgeYears Nat

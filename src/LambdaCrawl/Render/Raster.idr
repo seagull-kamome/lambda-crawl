@@ -75,12 +75,14 @@ isDoor : Edge -> Bool
 isDoor Door = True
 isDoor Locked = True
 isDoor Sealed = True
+isDoor (Barred _) = True
 isDoor _ = False
 
 ||| The panel of a door: wood, iron for a locked one, and the seal.
 panel : Edge -> Part
 panel Locked = LockPanel
 panel Sealed = SealPanel
+panel (Barred _) = LockPanel
 panel _ = DoorPanel
 
 horizon : Int

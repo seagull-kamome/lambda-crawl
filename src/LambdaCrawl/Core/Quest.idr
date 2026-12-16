@@ -12,7 +12,7 @@ data Quest = RatHunt | BoneHunt | HerbGathering | LostCloak | DeepDescent | Trol
   | GoodsToMare | BlanketsToNord | ElderLetter | FishToLinden
   | SaltToKarst | FisherNews | SpiceToLinden | FruitToKarst
   | StarChart | FursToLinden | HunterMedicine | OreToSahal
-  | MithrilSample
+  | MithrilSample | WineToSelene | SilkToGarm
 
 public export
 Eq Quest where
@@ -35,6 +35,8 @@ Eq Quest where
   HunterMedicine == HunterMedicine = True
   OreToSahal == OreToSahal = True
   MithrilSample == MithrilSample = True
+  WineToSelene == WineToSelene = True
+  SilkToGarm == SilkToGarm = True
   _ == _ = False
 
 public export
@@ -58,12 +60,14 @@ Show Quest where
   show HunterMedicine = "HunterMedicine"
   show OreToSahal = "OreToSahal"
   show MithrilSample = "MithrilSample"
+  show WineToSelene = "WineToSelene"
+  show SilkToGarm = "SilkToGarm"
 
 ||| Every quest, in the order the board lists them.
 export
 allQuests : List Quest
 allQuests = [RatHunt, BoneHunt, HerbGathering, LostCloak, DeepDescent, TrollHunt
-            , GoodsToMare, BlanketsToNord, ElderLetter, FishToLinden, SaltToKarst, FisherNews, SpiceToLinden, FruitToKarst, StarChart, FursToLinden, HunterMedicine, OreToSahal, MithrilSample]
+            , GoodsToMare, BlanketsToNord, ElderLetter, FishToLinden, SaltToKarst, FisherNews, SpiceToLinden, FruitToKarst, StarChart, FursToLinden, HunterMedicine, OreToSahal, MithrilSample, WineToSelene, SilkToGarm]
 
 ||| How many quests can be taken at once.
 export
@@ -92,6 +96,8 @@ repeatable GoodsToMare = True
 repeatable BlanketsToNord = True
 repeatable FishToLinden = True
 repeatable SaltToKarst = True
+repeatable WineToSelene = True
+repeatable SilkToGarm = True
 repeatable SpiceToLinden = True
 repeatable FruitToKarst = True
 repeatable FursToLinden = True
@@ -138,6 +144,8 @@ questPay FursToLinden = (250, 150)
 questPay HunterMedicine = (600, 400)
 questPay OreToSahal = (300, 200)
 questPay MithrilSample = (800, 600)
+questPay WineToSelene = (400, 250)
+questPay SilkToGarm = (400, 250)
 
 ||| The town whose tavern offers a quest.
 export
@@ -155,6 +163,8 @@ questFrom FursToLinden = Nord
 questFrom HunterMedicine = Nord
 questFrom OreToSahal = Karst
 questFrom MithrilSample = Karst
+questFrom WineToSelene = Garm
+questFrom SilkToGarm = Selene
 questFrom _ = Linden
 
 ||| Where a delivery goes: it is done on reaching that town's tavern.
@@ -173,4 +183,6 @@ deliverTo FursToLinden = Just Linden
 deliverTo HunterMedicine = Just Sahal
 deliverTo OreToSahal = Just Sahal
 deliverTo MithrilSample = Just Mare
+deliverTo WineToSelene = Just Selene
+deliverTo SilkToGarm = Just Garm
 deliverTo _ = Nothing

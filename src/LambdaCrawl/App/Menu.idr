@@ -49,6 +49,7 @@ data Menu
   | ChangeTo Nat          -- the class this member takes up
   | History Nat           -- the messages, this many back from the newest
   | HelpMenu
+  | FountainMenu          -- who steps into the fountain of the Spring
   | DetailPick            -- whose details to show
   | Detail Nat            -- the details of this member
   | CampMenu              -- items, spells, members, quests and sleep, outside battle
@@ -88,6 +89,7 @@ Eq Menu where
   ChangeTo a == ChangeTo b = a == b
   History a == History b = a == b
   HelpMenu == HelpMenu = True
+  FountainMenu == FountainMenu = True
   DetailPick == DetailPick = True
   Detail a == Detail b = a == b
   CampMenu == CampMenu = True
@@ -128,6 +130,7 @@ Show Menu where
   show (ChangeTo i) = "ChangeTo " ++ show i
   show (History n) = "History " ++ show n
   show HelpMenu = "HelpMenu"
+  show FountainMenu = "FountainMenu"
   show DetailPick = "DetailPick"
   show (Detail i) = "Detail " ++ show i
   show CampMenu = "CampMenu"
@@ -347,6 +350,7 @@ pick g (ChangeTo i) n =
     Nothing => (Nothing, ChangeTo i)
 pick g (History n) _ = (Nothing, History n)
 pick g HelpMenu _ = (Nothing, HelpMenu)
+pick g FountainMenu n = if n < length g.party then (Just (Core (Bathe n)), FountainMenu) else (Nothing, FountainMenu)
 pick g DetailPick n = (Nothing, if n < length g.party then Detail n else DetailPick)
 pick g (Detail i) n =
   if not (camping g) then (Nothing, Detail i) else

@@ -181,7 +181,7 @@ world =
   , "MwPMPPPMMPwwwwPPwMwwwwwwwwwwwPPPwwwPPPwwwwwPwwwwwwwwwPwwMwwPMMwPwwwPwwwwwM"
   , "MwPPPPPPPwwMwwPPMMPwwwwwwMwwwPwPwwwwPwwPwPwwwwwwwPwwPPwwwPwwPwwwwwwwPwwwwM"
   , "MwwPMMwwMMPwMwPMwMMwwwwwwwwPwwwwwwwwwwwPwwPwwwPwwPPwwwwMwPwwwMMP4wwwwwPPwM"
-  , "MwMwwMwwwwPwMwwwwwwwMwMwwwwMwPU##################################wMwwwwMwM"
+  , "MwMwwMwwwwPwMwwwwwwwMwMwwwwMwPU##################################wMwYwwMwM"
   , "MwwwMwwwMwPwPwPwMwMwwwwPwwwwwP#wwPPwPwPwwwwPPwwwPwwwwwwPwwwPwMwwwwPwwwwwMM"
   , "MwwPMwwwMwwwwwwwwwMMPwPwwwPwww#MwPwwwwPwwwwwPwwwwPwwwPwwwwPPwPwwwwwwwwwPPM"
   , "MwwwwwwwwwwwwwPwPwMwwwPPwPPwPw#PwwwPwwwwwPwwwPwwwPwwwwwMw~PwwwMwPwwMwwPwPM"
@@ -210,7 +210,7 @@ world =
   , "Mmmmmmmmrrmmmmrm~rm::::::A:::::::::::::A::::::=~~~~::::..T....#..MM......M"
   , "Mmmmmrmmmmmr~mrmmmr::A::::::::AA:::::::A::::A:#:~::::::....MM.#...MM.M...M"
   , "Mm~mm~mrmmmmmmmmrmm:::::A::A::::::A:::::::::AA#::::::::.MMT.M.#.M......MMM"
-  , "Mm~rm~mr~mmmmmmmmmm:::::::::::::::::::::::::::###########T...M#....MM....M"
+  , "Mm~rm~mr~mXmmmmmmmm:::::::::::::::::::::::::::###########T...M#....MM....M"
   , "Mmmmmm~~~~~mmmmmmmr:::::::A::AA:A::A::::::::A:::::#::::.#...M.#..........M"
   , "Mmrmm~~~~~~~mmmmmmm:::A::::A::A:::::::::::A:::::::#::::.#..M..#T.M.M.MMM.M"
   , "Mm~mmr~~~~~mrmmmmmm::::A:::::::AAA:::M...........M#MMMM.#....T#..MT..MM..M"
@@ -371,6 +371,48 @@ karstRows =
   , "MMMMMMMMMMEMMMMMMMMMM"
   ]
 
+||| Garm, 21 by 15: only men are let in.
+export
+garmRows : List String
+garmRows =
+  [ "TTTTTTTTTTTTTTTTTTTTT"
+  , "TTBBiBBTTTDTTTBBsBBTT"
+  , "TT_________________TT"
+  , "T__BBBB_T___T_BBBB__T"
+  , "T__BBBt_T___T_pBBB__T"
+  , "T___________________T"
+  , "T_BB_TTT_____TTT_BB_T"
+  , "T_BB_T_________T_BB_T"
+  , "T____T_________T____T"
+  , "TT___TTT_____TTT___TT"
+  , "TTT_BBB_______BBB_TTT"
+  , "TTT_BBB___T___BBB_TTT"
+  , "TTTT______T______TTTT"
+  , "TTTTTTTTT___TTTTTTTTT"
+  , "TTTTTTTTTTETTTTTTTTTT"
+  ]
+
+||| Selene, 21 by 15: only women are let in.
+export
+seleneRows : List String
+seleneRows =
+  [ "hhhhhhhhhhhhhhhhhhhhh"
+  , "hhBBsBBhhhhhhhBBiBBhh"
+  , "hh_________________hh"
+  , "h__BBBB_h___h_BBBB__h"
+  , "h__BBBp_h_D_h_tBBB__h"
+  , "h___________________h"
+  , "h_BB_hhh_____hhh_BB_h"
+  , "h_BB_h_________h_BB_h"
+  , "h____h_________h____h"
+  , "hh___hhh_____hhh___hh"
+  , "hhh_BBB_______BBB_hhh"
+  , "hhh_BBB___h___BBB_hhh"
+  , "hhhh______h______hhhh"
+  , "hhhhhhhhh___hhhhhhhhh"
+  , "hhhhhhhhhhEhhhhhhhhhh"
+  ]
+
 ||| The numbers of the maps.
 public export
 labyrinthB1, worldMap, templeB1, townMap, labyrinthB4, labyrinthB5 : Nat
@@ -383,17 +425,22 @@ labyrinthB5 = 8
 
 ||| The maps of the towns after the first.
 public export
-mareMap, sahalMap, nordMap, karstMap : Nat
+mareMap, sahalMap, nordMap, karstMap, garmMap, seleneMap : Nat
 mareMap = 9
 sahalMap = 10
 nordMap = 11
 karstMap = 12
+garmMap = 34
+seleneMap = 35
 
 ||| The chests of the M15 dungeons.
 export
 depthChests : List (Nat, Pos, ChestSpec)
 depthChests =
-  [ (13, MkPos 10 1, MkChest (Gold 60) False)
+  [ (36, MkPos 10 8, MkChest (Gold 600) False)
+  , (37, MkPos 12 0, MkChest (Gold 800) True)
+  , (37, MkPos 0 6, MkChest (Found Elixir) False)
+  , (13, MkPos 10 1, MkChest (Gold 60) False)
   , (13, MkPos 2 6, MkChest (Found Potion) False)
   , (14, MkPos 0 0, MkChest (Found Antidote) False)
   , (14, MkPos 4 6, MkChest (Gold 120) True)
@@ -541,6 +588,8 @@ dungeon = do
   sahal <- parseWorld "Sahal" sahalRows
   nord <- parseWorld "Nord" nordRows
   karst <- parseWorld "Karst" karstRows
+  garm <- parseWorld "Garm" garmRows
+  selene <- parseWorld "Selene" seleneRows
   f4 <- parseLevel "B4" floor4
   f5 <- parseLevel "B5" floor5
   townGate <- worldCell 'H'
@@ -549,10 +598,14 @@ dungeon = do
   (sahalGate, sahalDoors) <- townDoors "Sahal" sahalMap sahalRows
   (nordGate, nordDoors) <- townDoors "Nord" nordMap nordRows
   (karstGate, karstDoors) <- townDoors "Karst" karstMap karstRows
+  (garmGate, garmDoors) <- townDoors "Garm" garmMap garmRows
+  (seleneGate, seleneDoors) <- townDoors "Selene" seleneMap seleneRows
   mareCell <- worldCell 'Q'
   sahalCell <- worldCell 'R'
   nordCell <- worldCell 'U'
   karstCell <- worldCell 'V'
+  garmCell <- worldCell 'X'
+  seleneCell <- worldCell 'Y'
   gate1 <- worldCell '1'
   gate2 <- worldCell '2'
   in1 <- upStair "B1" f1
@@ -578,6 +631,8 @@ dungeon = do
   lVolcano1 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "Volcano B1" volcano1)
   lVolcano2 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "Volcano B2" volcano2)
   lVolcano3 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "Volcano B3" volcano3)
+  lSpring1 <- map ({ look := rock }) (parseLevel "Spring B1" spring1)
+  lSpring2 <- map ({ look := rock }) (parseLevel "Spring B2" spring2)
   inSewer <- upStair "Sewer B1" lSewer1
   inWreck <- upStair "Wreck B1" lWreck1
   inTomb <- upStair "Tomb B1" lTomb1
@@ -587,6 +642,12 @@ dungeon = do
   inFrostKeep <- upStair "FrostKeep B1" lFrostKeep1
   inCastle <- upStair "Castle B1" lCastle1
   inVolcano <- upStair "Volcano B1" lVolcano1
+  inSpring <- upStair "Spring B1" lSpring1
+  outSpring <- case filter (\p => not (elem p (findAll DownStairs lSpring1))) (findAll UpStairs lSpring2) of
+                 [p] => Right p
+                 _ => Left "Spring B2: needs one up stair to Selene"
+  doorSpringGarm <- cellIn "Spring" garmRows 'D'
+  doorSpringSelene <- cellIn "Spring" seleneRows 'D'
   doorSewer <- cellIn "Sewer" townRows 'D'
   doorWreck <- cellIn "Wreck" mareRows 'D'
   doorTomb <- cellIn "Tomb" sahalRows 'D'
@@ -597,12 +658,16 @@ dungeon = do
   doorCastle <- cellIn "Castle" world '5'
   doorVolcano <- cellIn "Volcano" world '6'
   let floors = [f1, f2, f3, w, t1, t2, tw, f4, f5, mare, sahal, nord, karst
-                , lSewer1, lSewer2, lWreck1, lWreck2, lTomb1, lTomb2, lIceCave1, lIceCave2, lMine1, lMine2, lShrine1, lShrine2, lFrostKeep1, lFrostKeep2, lFrostKeep3, lCastle1, lCastle2, lCastle3, lVolcano1, lVolcano2, lVolcano3]
+                , lSewer1, lSewer2, lWreck1, lWreck2, lTomb1, lTomb2, lIceCave1, lIceCave2, lMine1, lMine2, lShrine1, lShrine2, lFrostKeep1, lFrostKeep2, lFrostKeep3, lCastle1, lCastle2, lCastle3, lVolcano1, lVolcano2, lVolcano3
+                , garm, selene, lSpring1, lSpring2]
       gate = snd lindenGate
       links = both (worldMap, gate1) (labyrinthB1, in1) ++ both (worldMap, gate2) (templeB1, in2)
               ++ both (worldMap, townGate) lindenGate ++ both (worldMap, mareCell) mareGate
               ++ both (worldMap, sahalCell) sahalGate ++ both (worldMap, nordCell) nordGate
               ++ both (worldMap, karstCell) karstGate
+              ++ both (worldMap, garmCell) garmGate ++ both (worldMap, seleneCell) seleneGate
+              ++ both (garmMap, doorSpringGarm) (36, inSpring) ++ both (seleneMap, doorSpringSelene) (37, outSpring)
+              ++ stairs floors 36 37
               ++ both (townMap, doorSewer) (13, inSewer)
               ++ both (mareMap, doorWreck) (15, inWreck)
               ++ both (sahalMap, doorTomb) (17, inTomb)
@@ -615,11 +680,12 @@ dungeon = do
               ++ stairs floors 13 14 ++ stairs floors 15 16 ++ stairs floors 17 18 ++ stairs floors 19 20 ++ stairs floors 21 22 ++ stairs floors 23 24 ++ stairs floors 25 26 ++ stairs floors 26 27 ++ stairs floors 28 29 ++ stairs floors 29 30 ++ stairs floors 31 32 ++ stairs floors 32 33
               ++ stairs floors 0 1 ++ stairs floors 1 2 ++ stairs floors 2 labyrinthB4
               ++ stairs floors labyrinthB4 labyrinthB5 ++ stairs floors 4 5
-      doors = lindenDoors ++ mareDoors ++ sahalDoors ++ nordDoors ++ karstDoors
+      doors = lindenDoors ++ mareDoors ++ sahalDoors ++ nordDoors ++ karstDoors ++ garmDoors ++ seleneDoors
   pure (MkDungeon floors (chestTable ++ templeChests ++ depthChests) (townMap, gate, North) (townMap, gate) doors links
           [ Depth Labyrinth 0, Depth Labyrinth 1, Depth Labyrinth 2, Overworld, Depth Temple 0, Depth Temple 1, Town Linden
           , Depth Labyrinth 3, Depth Labyrinth 4, Town Mare, Town Sahal, Town Nord, Town Karst
-          , Depth Sewer 0, Depth Sewer 1, Depth Wreck 0, Depth Wreck 1, Depth Tomb 0, Depth Tomb 1, Depth IceCave 0, Depth IceCave 1, Depth Mine 0, Depth Mine 1, Depth Shrine 0, Depth Shrine 1, Depth FrostKeep 0, Depth FrostKeep 1, Depth FrostKeep 2, Depth Castle 0, Depth Castle 1, Depth Castle 2, Depth Volcano 0, Depth Volcano 1, Depth Volcano 2 ]
+          , Depth Sewer 0, Depth Sewer 1, Depth Wreck 0, Depth Wreck 1, Depth Tomb 0, Depth Tomb 1, Depth IceCave 0, Depth IceCave 1, Depth Mine 0, Depth Mine 1, Depth Shrine 0, Depth Shrine 1, Depth FrostKeep 0, Depth FrostKeep 1, Depth FrostKeep 2, Depth Castle 0, Depth Castle 1, Depth Castle 2, Depth Volcano 0, Depth Volcano 1, Depth Volcano 2
+          , Town Garm, Town Selene, Depth Spring 0, Depth Spring 1 ]
           [ [Slime, GiantRat, Kobold, Skeleton]
           , [Kobold, Skeleton, Bat, Zombie]
           , [Skeleton, Bat, Zombie, Ogre]
@@ -650,7 +716,10 @@ dungeon = do
           , [DeathKnight, Golem, DarkMage]
           , [Salamander, Ogre, Troll]
           , [Salamander, FireGiant, Troll]
-          , [FireGiant, Salamander, DarkMage] ]
+          , [FireGiant, Salamander, DarkMage]
+          , [], []
+          , [Lizardman, Mummy, Wraith]
+          , [Mummy, Wraith, DarkMage] ]
           [ ((townMap, MkPos 2 6), Elder), ((townMap, MkPos 18 6), Guard)
           , ((townMap, MkPos 7 2), Traveler), ((townMap, MkPos 13 10), Scholar)
           , ((mareMap, MkPos 10 4), Fisher), ((mareMap, MkPos 4 9), Sailor)
@@ -661,5 +730,5 @@ dungeon = do
           , ((labyrinthB4, MkPos 3 7), 3), ((labyrinthB5, MkPos 6 4), 4), ((5, MkPos 2 1), 5)
           , ((13, MkPos 1 0), 6), ((15, MkPos 9 0), 7), ((17, MkPos 6 8), 8), ((19, MkPos 6 8), 9), ((21, MkPos 1 0), 10), ((23, MkPos 1 10), 11), ((25, MkPos 6 9), 12), ((28, MkPos 1 10), 13), ((31, MkPos 6 9), 14) ]
           [ (worldMap, MkPos 20 16), (worldMap, MkPos 24 17), (worldMap, MkPos 30 20), (worldMap, MkPos 35 21) ]
-          [ (Linden, lindenGate), (Mare, mareGate), (Sahal, sahalGate), (Nord, nordGate), (Karst, karstGate) ]
+          [ (Linden, lindenGate), (Mare, mareGate), (Sahal, sahalGate), (Nord, nordGate), (Karst, karstGate), (Garm, garmGate), (Selene, seleneGate) ]
           zonesOf depthWarps)

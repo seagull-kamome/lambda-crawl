@@ -1,6 +1,7 @@
 ||| The state of a run and the commands that change it.
 module LambdaCrawl.Core.Game
 
+import LambdaCrawl.Core.Race
 import Data.List
 import Data.Maybe
 import LambdaCrawl.Core.Combat
@@ -26,6 +27,7 @@ data Command
   | UseOn Item Nat      -- a mana potion, smelling salts or an elixir for this member
   | ReadScroll          -- the return scroll
   | ReadMap             -- the map scroll
+  | Bathe Nat           -- this member steps into the fountain of the Spring
   | PotionOn Nat        -- on this member
   | AntidoteOn Nat      -- on this member
   | Buy Nat             -- the n-th item of `shopStock`, at the shop
@@ -65,6 +67,7 @@ Show Command where
   show (UseOn it i) = "UseOn " ++ show it ++ " " ++ show i
   show ReadScroll = "ReadScroll"
   show ReadMap = "ReadMap"
+  show (Bathe i) = "Bathe " ++ show i
   show (PotionOn i) = "PotionOn " ++ show i
   show (AntidoteOn i) = "AntidoteOn " ++ show i
   show (Buy n) = "Buy " ++ show n
@@ -369,6 +372,16 @@ arrive g =
            Exploring => maybeEncounter g'
            _ => g'
 
+||| Whether every member of the party may pass a door barred to all but
+||| these: men, women, the young (under a third of the race's lifespan) or
+||| the old (two thirds of it or more).
+export
+admits : Bar -> List Character -> Bool
+admits Men cs = all (\c => c.sex == Male) cs
+admits Women cs = all (\c => c.sex == Female) cs
+admits Young cs = all (\c => 3 * years c < lifespan c.race) cs
+admits Elder cs = all (\c => 3 * years c >= 2 * lifespan c.race) cs
+
 ||| Through a locked edge only with the key, which opens it for good.
 passEdge : Dir -> Game -> Maybe (Game, List Note)
 passEdge d g =
@@ -380,6 +393,7 @@ passEdge d g =
     Sealed => if has Orb g
                  then Just (updateLevel (unseal g.pos d) g, [Unsealed])
                  else Nothing
+    Barred b => if admits b g.party then Just (g, [ThroughDoor]) else Nothing
     Door => Just (g, [ThroughDoor])
     Open => Just (g, [])
 
@@ -387,6 +401,7 @@ passEdge d g =
 shut : Edge -> Note
 shut Locked = LockedDoor
 shut Sealed = SealedDoor
+shut (Barred b) = BarredDoor b
 shut _ = Bumped
 
 ||| A cell walked into goes on the automap, unless it is dark.
@@ -529,10 +544,38 @@ openChest g =
     takeLoot (Found i) g = addNotes [FoundItem i] ({ inventory $= (++ [i]) } g)
 
 ||| Take the stairs or the entrance on this cell, keeping the facing.
+||| The towns that let in only a party of men, or of women.
+export
+townBar : Burg -> Maybe Bar
+townBar Garm = Just Men
+townBar Selene = Just Women
+townBar _ = Nothing
+
 travel : (Nat, Pos) -> Game -> Game
 travel (f, p) g =
-  let g' = addNotes [Entered (placeOf g.dungeon f)] ({ floor := f, pos := p, visited $= add (f, p) } g)
-  in homecoming (if placeOf g.dungeon f == Depth Labyrinth 4 then advance DeepDescent 1 g' else g')
+  case townOf g.dungeon f of
+    Just b => case townBar b of
+                Just bar => if admits bar g.party then go else addNotes [GateBarred b] g
+                Nothing => go
+    Nothing => go
+  where
+    go : Game
+    go = let g' = addNotes [Entered (placeOf g.dungeon f)] ({ floor := f, pos := p, visited $= add (f, p) } g)
+         in homecoming (if placeOf g.dungeon f == Depth Labyrinth 4 then advance DeepDescent 1 g' else g')
+
+||| At the fountain that changes a member's sex.
+export
+atFountain : Game -> Bool
+atFountain g = featureAt (currentLevel g) g.pos == SexFountain
+
+||| Member `i` steps into the fountain and comes out the other sex.
+bathe : Nat -> Game -> Game
+bathe i g =
+  if not (atFountain g) then addNotes [NothingHere] g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c => let x = if c.sex == Male then Female else Male
+              in addNotes [Bathed c.name x] ({ party $= updateAt i ({ sex := x }) } g)
 
 interact : Game -> Game
 interact g =
@@ -1008,6 +1051,7 @@ explore (HerbOn i) g = herbOn i g
 explore (UseOn it i) g = useOn it i g
 explore ReadScroll g = readScroll g
 explore ReadMap g = readMap g
+explore (Bathe i) g = bathe i g
 explore (Buy n) g = buy n g
 explore (AntidoteOn i) g = antidoteOn i g
 explore (Sell n) g = sell n g

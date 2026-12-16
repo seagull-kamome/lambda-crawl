@@ -3,6 +3,8 @@
 ||| any language.
 module LambdaCrawl.Core.Note
 
+import LambdaCrawl.Core.Race
+import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Quest
@@ -96,6 +98,9 @@ data Note
   | PoisonAche String                -- poison worked through the night
   | Ambushed                         -- monsters came in the night
   | SealedDoor                       -- the seal holds without the orb
+  | BarredDoor Bar                   -- only a party of these passes
+  | GateBarred Burg                  -- the town lets in only men, or women
+  | Bathed String Sex                -- the fountain changed this member into this sex
   | Unsealed                         -- the orb opens the seal
   | DragonRoars                      -- the dragon wakes in its lair
   | NoFleeing                        -- there is no running from the dragon
@@ -229,6 +234,9 @@ Show Note where
   show (PoisonAche a) = "PoisonAche " ++ a
   show Ambushed = "Ambushed"
   show SealedDoor = "SealedDoor"
+  show (BarredDoor b) = "BarredDoor " ++ show b
+  show (GateBarred b) = "GateBarred " ++ show b
+  show (Bathed a x) = "Bathed " ++ a ++ " " ++ show x
   show Unsealed = "Unsealed"
   show DragonRoars = "DragonRoars"
   show NoFleeing = "NoFleeing"

@@ -430,8 +430,8 @@ sameSet xs ys = all (\x => elem x ys) xs && all (\y => elem y xs) ys && length x
 dungeonTests : List Result
 dungeonTests =
   [ check "the dungeon parses" True (isRight dungeon)
-  , check "34 maps: the labyrinth, the world, the temple, five towns, the deep floors, the nine new dungeons" 34 (length dun.floors)
-  , check "every map has its place and its monsters" (34, 34) (length dun.places, length dun.monsters)
+  , check "38 maps: the labyrinth, the world, the temple, seven towns, the deep floors, the ten new dungeons" 38 (length dun.floors)
+  , check "every map has its place and its monsters" (38, 38) (length dun.places, length dun.monsters)
   , check "every floor is fully reachable" [True, True, True, True, True]
       (map (\f => let lv = floorAt f
                       from = maybe (MkPos 0 0) id (head' (findAll UpStairs lv))
@@ -448,7 +448,7 @@ dungeonTests =
        in [ p | p <- reachable lv (MkPos 9 0), not (elem p free) ])
   , check "the orb chest is reachable" True (elem (MkPos 9 0) (reachable (floorAt 2) (MkPos 0 9)))
   , check "chest cells match the chest table" True
-      (sameSet (concatMap chestCells ([0, 1, 2, 4, 5, labyrinthB4, labyrinthB5] ++ [13 .. 33])) (map (\(f, p, _) => (f, p)) dun.chests))
+      (sameSet (concatMap chestCells ([0, 1, 2, 4, 5, labyrinthB4, labyrinthB5] ++ [13 .. 33] ++ [36, 37])) (map (\(f, p, _) => (f, p)) dun.chests))
   ]
 
 ||| Every map and cell the party can walk to from the town, through
@@ -474,7 +474,7 @@ linkTests =
       (map (\f => length (filter (\((g, _), (h, _)) => g == worldMap && h == f) dun.links)) [labyrinthB1, templeB1])
   , check "every chest can be reached from the town" True
       (all (\(f, p, _) => elem (f, p) everywhere) dun.chests)
-  , check "every map can be reached from the town" [0 .. 33]
+  , check "every map can be reached from the town" [0 .. 37]
       (sort (nub (map fst everywhere)))
   , check "the town is paved and has no monsters" (townMap, Cobble, Town Linden, [])
       (fst dun.town, groundAt (floorAt townMap) (snd dun.town), placeOf dun townMap, monstersOn dun townMap)
@@ -1067,7 +1067,7 @@ deepTests =
       , canUse Thief Mithril, canUse Mage Mithril ]
   , check "the deep gear and the fang are saved" (Just [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang])
       (map (.inventory) (loadText dun (saveText ({ inventory := [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang] } start))))
-  , check "a save from before the deep floors gets them fresh" (Just (34, True))
+  , check "a save from before the deep floors gets them fresh" (Just (38, True))
       (map (\g => (length g.floors, map (.grid) (getAt labyrinthB5 g.floors) == Just (floorAt labyrinthB5).grid))
            (loadText dun (unlines (takeWhile (/= "map 7") (lines (saveText start))))))
   , check "an older save's B3 gets the new stair down" DownStairs
@@ -1186,11 +1186,11 @@ asVersion8 put g =
 worldTownTests : List Result
 worldTownTests =
   [ check "the world is 74 by 50" (Just (74, 50)) (map (\l => (l.width, l.height)) (getAt worldMap dun.floors))
-  , check "five towns, each with four doors and a gate on the world" [4, 4, 4, 4, 4]
+  , check "seven towns, each with four doors and a gate on the world" [4, 4, 4, 4, 4, 4, 4]
       (map (\b => length (filter (\((f, _), _) => Just f == map fst (lookup b dun.towns)) dun.facilities)) allBurgs)
-  , check "every town's gate leads out to the world" [True, True, True, True, True]
+  , check "every town's gate leads out to the world" [True, True, True, True, True, True, True]
       (map (\b => maybe False (\c => any (\(from, (to, _)) => from == c && to == worldMap) dun.links) (lookup b dun.towns)) allBurgs)
-  , check "each town is its own place" (map Just allBurgs) [townOf dun townMap, townOf dun mareMap, townOf dun sahalMap, townOf dun nordMap, townOf dun karstMap]
+  , check "each town is its own place" (map Just allBurgs) [townOf dun townMap, townOf dun mareMap, townOf dun sahalMap, townOf dun nordMap, townOf dun karstMap, townOf dun garmMap, townOf dun seleneMap]
   , check "Sahal's shop sells the flame sword" [Gear FlameSword]
       (step (Buy 13) ({ gold := 900 } (doorIn sahalMap sahalRows 's'))).inventory
   , check "Linden's shop has nothing past its thirteen" [] (step (Buy 13) ({ gold := 500 } (atDoorOf 's'))).inventory
@@ -1340,7 +1340,7 @@ deliveryTests =
        length (boardOf (tavernIn nordMap nordRows)), length (boardOf (tavernIn karstMap karstRows)))
   , check "every quest is on one board" True
       (sort (map show (concatMap (\(m, r) => boardOf (tavernIn m r))
-                         [(townMap, townRows), (mareMap, mareRows), (sahalMap, sahalRows), (nordMap, nordRows), (karstMap, karstRows)]))
+                         [(townMap, townRows), (mareMap, mareRows), (sahalMap, sahalRows), (nordMap, nordRows), (karstMap, karstRows), (garmMap, garmRows), (seleneMap, seleneRows)]))
        == sort (map show allQuests))
   , check "another town's quest is not taken here" [QuestNotOffered FishToLinden]
       (take 1 (step (TakeQuest FishToLinden) tavern).notes)
@@ -1365,7 +1365,7 @@ deliveryTests =
 
 depthTests : List Result
 depthTests =
-  [ check "eleven dungeons" 11 (length (nub (mapMaybe siteOf dun.places)))
+  [ check "twelve dungeons" 12 (length (nub (mapMaybe siteOf dun.places)))
   , check "each town has a dungeon below it" [True, True, True, True, True]
       (map belowTown
            [(townMap, townRows), (mareMap, mareRows), (sahalMap, sahalRows), (nordMap, nordRows), (karstMap, karstRows)])
@@ -1765,6 +1765,44 @@ cellsOf ks f = case drop f dun.floors of
                  (lv :: _) => concatMap (\k => findAll k lv) ks
                  [] => []
 
+||| On the world map, on the cell that leads into this town.
+outsideOf : Nat -> Game
+outsideOf m =
+  let p = maybe (MkPos 0 0) id (head' [q | ((f, q), (to, _)) <- dun.links, f == worldMap, to == m])
+  in { floor := worldMap, pos := p, visited := [(worldMap, p)] } start
+
+||| The party, all of this sex.
+allOf : Sex -> Game -> Game
+allOf x = { party $= map ({ sex := x }) }
+
+townsTests : List Result
+townsTests =
+  [ check "Garm turns away a party with women" (worldMap, [GateBarred Garm])
+      (let g = step Interact (outsideOf garmMap) in (g.floor, take 1 g.notes))
+  , check "Garm lets in a party of men" garmMap ((step Interact (allOf Male (outsideOf garmMap))).floor)
+  , check "Selene lets in a party of women, not of men" (seleneMap, worldMap)
+      ((step Interact (allOf Female (outsideOf seleneMap))).floor, (step Interact (allOf Male (outsideOf seleneMap))).floor)
+  , check "the fountain turns a man into a woman and back" (Just Female, Just Male, [Bathed "アルド" Female])
+      (let g1 = step (Bathe 0) (onFloor 36 (MkPos 4 6) North)
+           g2 = step (Bathe 0) g1
+       in (map (.sex) (memberAt 0 g1.party), map (.sex) (memberAt 0 g2.party), take 1 g1.notes))
+  , check "no fountain, no change" (Just Male) (map (.sex) (memberAt 0 (step (Bathe 0) (onFloor 36 (MkPos 3 6) North)).party))
+  , check "the women's door stops men and lets women through" ((MkPos 4 10, [BarredDoor Women]), MkPos 5 10)
+      (let g = step Forward (allOf Male (onFloor 36 (MkPos 4 10) East))
+       in ((g.pos, take 1 g.notes), (step Forward (allOf Female (onFloor 36 (MkPos 4 10) East))).pos))
+  , check "the Spring leads up into Selene" seleneMap
+      ((step Interact (allOf Female (onFloor 37 (MkPos 0 0) North))).floor)
+  , check "men from the Spring are stopped at Selene" 37
+      ((step Interact (allOf Male (onFloor 37 (MkPos 0 0) North))).floor)
+  , check "Garm's shop sells the katana" True (elem (Gear Katana) (shopStock Garm))
+  , check "the deliveries between the two towns" (Just Selene, Just Garm) (deliverTo WineToSelene, deliverTo SilkToGarm)
+  , check "the Spring's cells" (SexFountain, YouthSpring, TimeRoom)
+      (featureOn 36 (MkPos 4 6), featureOn 37 (MkPos 0 8), featureOn 37 (MkPos 6 2))
+  , check "the barred doors pass by sex and by age" (True, False, True, False)
+      (admits Men [recruit "a" Fighter], admits Women [recruit "a" Fighter],
+       admits Young [recruit "a" Fighter], admits Elder [recruit "a" Fighter])
+  ]
+
 genderTests : List Result
 genderTests =
   [ check "the starting party: three men, three women" [Male, Female, Male, Female, Female, Male] (map (.sex) start.party)
@@ -1915,7 +1953,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

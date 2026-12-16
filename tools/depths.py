@@ -3,7 +3,11 @@ grid of Core.Level.  A '#' tile becomes a closed-off cell; 'D' and 'L'
 are floor tiles with a door or a lock on their west side (or north, or
 whichever side has floor).  The tricks of M18 are floor tiles too: '%' a
 spinner, '*' darkness, '&' a warp (to the cell WARPS gives) and '!' a chute
-(to the same cell of the floor below).  Checks that every floor tile is
+(to the same cell of the floor below).  In M19, 'M', 'F', 'Y' and 'O' are
+doors that let through only men, women, the young or the old (like 'D'),
+'f' is the fountain that changes a member's sex, 'y' the spring of youth and
+'@' the room of time.  The bottom of the Spring has a second '<', up to
+Selene.  Checks that every floor tile is
 reachable from the up stair (through doors and locks, and carried by warps
 and chutes), that every tile reached leads back to it, that each floor has
 one '<', and that each '>' sits on the '<' of the floor below."""
@@ -273,9 +277,40 @@ DUNGEONS = [
    "#.###.#.#.###.#",
    "#.....#.#....<#",
    "###############"]]),
+ ('Spring', 'rock', [
+  ["###############",
+   "#<....#.......#",
+   "#####.#.#####.#",
+   "#.....#.#...#.#",
+   "#.#####.#.#.#.#",
+   "#.#.....M.#...#",
+   "#.#.#####.#####",
+   "#...#f..#.....#",
+   "###.#.#.#.#####",
+   "#...#.#...#$###",
+   "#.###.#####.###",
+   "#.....F......>#",
+   "###############"],
+  ["###############",
+   "#<..#.....#..$#",
+   "#.#.#.###.#.#.#",
+   "#.#...#@#...#.#",
+   "#.#####.#####.#",
+   "#.....#.#.....#",
+   "#####.#.#.#####",
+   "#$..M...#.....#",
+   "#####.#####.#.#",
+   "#y..O.#.....#.#",
+   "#####.#.#####.#",
+   "#.......#....<#",
+   "###############"]]),
 ]
 
-FLOOR = set('.<>$^DL%*&!')
+FLOOR = set('.<>$^DL%*&!MFYOfy@')
+DOORS = 'DLMFYO'
+
+# Floors with more than one up stair: (site, floor from 1) -> how many.
+UPS = {('Spring', 2): 2}
 
 # Where each warp leads, on its own floor: (site, floor from 1) -> {tile: tile}.
 WARPS = {('Castle', 2): {(2, 6): (12, 0)}}
@@ -309,15 +344,15 @@ def convert(rows):
                 g[gy][gx] = '+'
             elif gx % 2 == 1 and gy % 2 == 1:
                 c = t[gy // 2][gx // 2]
-                g[gy][gx] = c if c in '.<>$^%*&!' else '.'
+                g[gy][gx] = c if c in '.<>$^%*&!fy@' else '.'
             elif gx % 2 == 0:  # between (x-1, y) and (x, y)
                 x, y = gx // 2, gy // 2
                 a, b = tile(t, x - 1, y), tile(t, x, y)
                 if a not in FLOOR or b not in FLOOR:
                     g[gy][gx] = '|'
-                elif b in 'DL' and door_side(t, x, y) == 'W':
+                elif b in DOORS and door_side(t, x, y) == 'W':
                     g[gy][gx] = b
-                elif a in 'DL' and door_side(t, x - 1, y) == 'E':
+                elif a in DOORS and door_side(t, x - 1, y) == 'E':
                     g[gy][gx] = a
                 else:
                     g[gy][gx] = ' '
@@ -326,9 +361,9 @@ def convert(rows):
                 a, b = tile(t, x, y - 1), tile(t, x, y)
                 if a not in FLOOR or b not in FLOOR:
                     g[gy][gx] = '-'
-                elif b in 'DL' and door_side(t, x, y) == 'N':
+                elif b in DOORS and door_side(t, x, y) == 'N':
                     g[gy][gx] = b
-                elif a in 'DL' and door_side(t, x, y - 1) == 'S':
+                elif a in DOORS and door_side(t, x, y - 1) == 'S':
                     g[gy][gx] = a
                 else:
                     g[gy][gx] = ' '
@@ -368,10 +403,10 @@ def reach(t, warps, start):
     return seen
 
 
-def check(name, rows, warps):
+def check(name, rows, warps, nups=1):
     t = strip(rows)
     ups = cells(rows, '<')
-    assert len(ups) == 1, (name, 'up stairs', ups)
+    assert len(ups) == nups, (name, 'up stairs', ups)
     for w in cells(rows, '&'):
         assert w in warps and tile(t, *warps[w]) in FLOOR and tile(t, *warps[w]) not in '&!', (name, 'warp', w)
     seen = reach(t, warps, ups[0])
@@ -382,18 +417,18 @@ def check(name, rows, warps):
             assert ups[0] in reach(t, warps, p), (name, 'no way back from', p)
     for y, r in enumerate(t):
         for x, k in enumerate(r):
-            if k in 'DL':
+            if k in DOORS:
                 assert door_side(t, x, y), (name, 'door with no way', x, y)
 
 
 for site, look, floors in DUNGEONS:
     for i, f in enumerate(floors):
-        check('%s B%d' % (site, i + 1), f, WARPS.get((site, i + 1), {}))
+        check('%s B%d' % (site, i + 1), f, WARPS.get((site, i + 1), {}), UPS.get((site, i + 1), 1))
         for c in cells(f, '!'):
             assert i + 1 < len(floors) and tile(strip(floors[i + 1]), *c) in FLOOR and tile(strip(floors[i + 1]), *c) not in '&!', (site, i, 'chute', c)
         if i + 1 < len(floors):
             downs = cells(f, '>')
-            assert len(downs) == 1 and downs == cells(floors[i + 1], '<'), (site, i, downs, cells(floors[i + 1], '<'))
+            assert len(downs) == 1 and downs[0] in cells(floors[i + 1], '<'), (site, i, downs, cells(floors[i + 1], '<'))
         else:
             assert not cells(f, '>'), (site, 'stairs down from the bottom')
 
