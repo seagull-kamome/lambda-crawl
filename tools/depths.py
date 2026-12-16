@@ -1,9 +1,12 @@
 """The M15 dungeons, drawn with wall tiles ('#'), converted to the edge
 grid of Core.Level.  A '#' tile becomes a closed-off cell; 'D' and 'L'
 are floor tiles with a door or a lock on their west side (or north, or
-whichever side has floor).  Checks that every floor tile is reachable from
-the up stair (through doors and locks), that each floor has one '<', and
-that each '>' sits on the '<' of the floor below."""
+whichever side has floor).  The tricks of M18 are floor tiles too: '%' a
+spinner, '*' darkness, '&' a warp (to the cell WARPS gives) and '!' a chute
+(to the same cell of the floor below).  Checks that every floor tile is
+reachable from the up stair (through doors and locks, and carried by warps
+and chutes), that every tile reached leads back to it, that each floor has
+one '<', and that each '>' sits on the '<' of the floor below."""
 import sys
 from collections import deque
 
@@ -157,23 +160,23 @@ DUNGEONS = [
    "#.#$#.#.#.#$#.#",
    "#.#.#...#.#.#.#",
    "#.#.#####.#D#.#",
-   "#.....^.......#",
+   "#.....^..%....#",
    "###.#######.###",
-   "#...#.....#...#",
-   "#.###.#.#.###.#",
+   "#...#*****#...#",
+   "#.###.#*#.###.#",
    "#.....#.#.....#",
    "#######<#######",
    "###############"],
   ["###############",
    "#$....#<#.....#",
    "#.###.#.#.###.#",
-   "#...#...#...#.#",
+   "#...#.%.#...#.#",
    "###.#######.#.#",
    "#...#.....#.#.#",
    "#.###.#^#.#.#.#",
    "#.....#.#...#.#",
    "#######.#####.#",
-   "#.......#...#.#",
+   "#.******#...#.#",
    "#.#####.#.#.#.#",
    "#.....#...#..>#",
    "###############"],
@@ -194,7 +197,7 @@ DUNGEONS = [
   ["###############",
    "#.....#.....#>#",
    "#.###.#.###.#.#",
-   "#.#.....#.....#",
+   "#.#%....#.....#",
    "#.#.#####.#####",
    "#...#$..D.....#",
    "###.#####.###.#",
@@ -211,7 +214,7 @@ DUNGEONS = [
    "###.#####.#####",
    "#.....^.....#$#",
    "#.#########.#.#",
-   "#.#.......#.#.#",
+   "#.#&......#.#.#",
    "#.#.#####.#.D.#",
    "#...#...#.....#",
    "#####.#.#####.#",
@@ -222,7 +225,7 @@ DUNGEONS = [
    "#.###.#.#.###.#",
    "#.#$#.....#$#.#",
    "#.#.#######.#.#",
-   "#.............#",
+   "#......%......#",
    "#######D#######",
    "#.....#.#.....#",
    "#.###.#.#.###.#",
@@ -236,7 +239,7 @@ DUNGEONS = [
    "#####.#.###.#.#",
    "#.....#...#...#",
    "#.#######.#####",
-   "#.#.....^.....#",
+   "#.#.....^.!...#",
    "#.#.###.#####.#",
    "#...#$#.....#.#",
    "#####.#####.#.#",
@@ -253,14 +256,14 @@ DUNGEONS = [
    "#######.#####.#",
    "#.....^.....#.#",
    "#.#########.#.#",
-   "#.#$......#.#.#",
+   "#.#$.....!#.#.#",
    "#.######D##.#.#",
    "#...........#>#",
    "###############"],
   ["###############",
    "#$...........$#",
    "#.###########.#",
-   "#.............#",
+   "#....*****....#",
    "#######.#######",
    "#.....#.#.....#",
    "#.###.#.#.###.#",
@@ -272,7 +275,10 @@ DUNGEONS = [
    "###############"]]),
 ]
 
-FLOOR = set('.<>$^DL')
+FLOOR = set('.<>$^DL%*&!')
+
+# Where each warp leads, on its own floor: (site, floor from 1) -> {tile: tile}.
+WARPS = {('Castle', 2): {(2, 6): (12, 0)}}
 
 
 def strip(rows):
@@ -303,7 +309,7 @@ def convert(rows):
                 g[gy][gx] = '+'
             elif gx % 2 == 1 and gy % 2 == 1:
                 c = t[gy // 2][gx // 2]
-                g[gy][gx] = c if c in '.<>$^' else '.'
+                g[gy][gx] = c if c in '.<>$^%*&!' else '.'
             elif gx % 2 == 0:  # between (x-1, y) and (x, y)
                 x, y = gx // 2, gy // 2
                 a, b = tile(t, x - 1, y), tile(t, x, y)
@@ -334,21 +340,46 @@ def cells(rows, c):
     return [(x, y) for y, r in enumerate(t) for x, k in enumerate(r) if k == c]
 
 
-def check(name, rows):
+def steps(t, warps, p):
+    """Where one step from tile p leads: a warp carries on at once, a chute
+    leaves the floor (None)."""
+    x, y = p
+    k = tile(t, x, y)
+    if k == '&':
+        return [warps[p]]
+    if k == '!':
+        return [None]
+    out = []
+    for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        n = (x + dx, y + dy)
+        if tile(t, *n) in FLOOR:
+            out.append(n)
+    return out
+
+
+def reach(t, warps, start):
+    seen = {start}
+    q = deque([start])
+    while q:
+        for n in steps(t, warps, q.popleft()):
+            if n is not None and n not in seen:
+                seen.add(n)
+                q.append(n)
+    return seen
+
+
+def check(name, rows, warps):
     t = strip(rows)
     ups = cells(rows, '<')
     assert len(ups) == 1, (name, 'up stairs', ups)
-    seen = {ups[0]}
-    q = deque(ups)
-    while q:
-        x, y = q.popleft()
-        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            n = (x + dx, y + dy)
-            if n not in seen and tile(t, *n) in FLOOR:
-                seen.add(n)
-                q.append(n)
+    for w in cells(rows, '&'):
+        assert w in warps and tile(t, *warps[w]) in FLOOR and tile(t, *warps[w]) not in '&!', (name, 'warp', w)
+    seen = reach(t, warps, ups[0])
     lost = [(x, y) for y, r in enumerate(t) for x, k in enumerate(r) if k in FLOOR and (x, y) not in seen]
     assert not lost, (name, 'cut off', lost)
+    for p in seen:
+        if tile(t, *p) not in '&!':
+            assert ups[0] in reach(t, warps, p), (name, 'no way back from', p)
     for y, r in enumerate(t):
         for x, k in enumerate(r):
             if k in 'DL':
@@ -357,7 +388,9 @@ def check(name, rows):
 
 for site, look, floors in DUNGEONS:
     for i, f in enumerate(floors):
-        check('%s B%d' % (site, i + 1), f)
+        check('%s B%d' % (site, i + 1), f, WARPS.get((site, i + 1), {}))
+        for c in cells(f, '!'):
+            assert i + 1 < len(floors) and tile(strip(floors[i + 1]), *c) in FLOOR and tile(strip(floors[i + 1]), *c) not in '&!', (site, i, 'chute', c)
         if i + 1 < len(floors):
             downs = cells(f, '>')
             assert len(downs) == 1 and downs == cells(floors[i + 1], '<'), (site, i, downs, cells(floors[i + 1], '<'))
@@ -372,6 +405,17 @@ if '--idr' in sys.argv:
             out.append('||| %s, floor %d.\nexport\n%s : List String\n%s =\n%s\n' % (
                 site, i + 1, v, v, '\n'.join('  %s "%s"' % ('[' if j == 0 else ',', r) for j, r in enumerate(convert(f))) + '\n  ]'))
     print('\n'.join(out))
+elif '--warps' in sys.argv:
+    # The warps and chutes as Idris: ((map, cell), (map, cell)), maps from 13.
+    out, m = [], 13
+    for site, look, floors in DUNGEONS:
+        for i, f in enumerate(floors):
+            for (x, y), (x2, y2) in sorted(WARPS.get((site, i + 1), {}).items()):
+                out.append('((%d, MkPos %d %d), (%d, MkPos %d %d))' % (m, x, y, m, x2, y2))
+            for x, y in cells(f, '!'):
+                out.append('((%d, MkPos %d %d), (%d, MkPos %d %d))' % (m, x, y, m + 1, x, y))
+            m += 1
+    print('  [ ' + '\n  , '.join(out) + '\n  ]')
 elif '--chests' in sys.argv:
     for site, look, floors in DUNGEONS:
         for i, f in enumerate(floors):
