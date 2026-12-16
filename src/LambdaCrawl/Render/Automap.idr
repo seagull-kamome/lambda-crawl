@@ -59,6 +59,9 @@ horizontal cx y Door = [(cx - 1, y, '-', MapWall), (cx, y, 'D', MapDoor), (cx + 
 horizontal cx y Locked = [(cx - 1, y, '-', MapWall), (cx, y, 'L', MapLock), (cx + 1, y, '-', MapWall)]
 horizontal cx y Sealed = [(cx - 1, y, '-', MapWall), (cx, y, 'S', MapLock), (cx + 1, y, '-', MapWall)]
 horizontal cx y (Barred b) = [(cx - 1, y, '-', MapWall), (cx, y, barGlyph b, MapLock), (cx + 1, y, '-', MapWall)]
+horizontal cx y Gate = [(cx - 1, y, '-', MapWall), (cx, y, '#', MapLock), (cx + 1, y, '-', MapWall)]
+horizontal cx y CogDoor = [(cx - 1, y, '-', MapWall), (cx, y, 'K', MapLock), (cx + 1, y, '-', MapWall)]
+horizontal cx y RiddleDoor = [(cx - 1, y, '-', MapWall), (cx, y, '?', MapLock), (cx + 1, y, '-', MapWall)]
 
 vertical : Int -> Int -> Edge -> List MapCell
 vertical x cy Open = []
@@ -67,6 +70,9 @@ vertical x cy Door = [(x, cy, 'D', MapDoor)]
 vertical x cy Locked = [(x, cy, 'L', MapLock)]
 vertical x cy Sealed = [(x, cy, 'S', MapLock)]
 vertical x cy (Barred b) = [(x, cy, barGlyph b, MapLock)]
+vertical x cy Gate = [(x, cy, '#', MapLock)]
+vertical x cy CogDoor = [(x, cy, 'K', MapLock)]
+vertical x cy RiddleDoor = [(x, cy, '?', MapLock)]
 
 ||| What the inside of a visited cell shows; a trap only once it is known.
 ||| Stairs take two columns, so they never look like the one-column arrow
@@ -80,6 +86,8 @@ feature Lair _ cx cy = [(cx, cy, 'W', MapTrap)]
 feature SexFountain _ cx cy = [(cx, cy, 'f', MapFeature)]
 feature YouthSpring _ cx cy = [(cx, cy, 'y', MapFeature)]
 feature TimeRoom _ cx cy = [(cx, cy, '@', MapTrap)]
+feature (Lever down) _ cx cy = [(cx, cy, if down then '\\' else '/', MapFeature)]
+feature (Plate n down) _ cx cy = [(cx, cy, chr (48 + cast n), if down then MapFloor else MapFeature)]
 feature _ _ cx cy = [(cx, cy, '.', MapFloor)]
 
 ||| Outdoors a blocked edge shows what blocks it.

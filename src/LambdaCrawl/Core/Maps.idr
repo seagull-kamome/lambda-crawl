@@ -732,4 +732,4 @@ dungeon = do
           , ((13, MkPos 1 0), 6), ((15, MkPos 9 0), 7), ((17, MkPos 6 8), 8), ((19, MkPos 6 8), 9), ((21, MkPos 1 0), 10), ((23, MkPos 1 10), 11), ((25, MkPos 6 9), 12), ((28, MkPos 1 10), 13), ((31, MkPos 6 9), 14) ]
           [ (worldMap, MkPos 20 16), (worldMap, MkPos 24 17), (worldMap, MkPos 30 20), (worldMap, MkPos 35 21) ]
           [ (Linden, lindenGate), (Mare, mareGate), (Sahal, sahalGate), (Nord, nordGate), (Karst, karstGate), (Garm, garmGate), (Selene, seleneGate) ]
-          zonesOf depthWarps)
+          zonesOf depthWarps [] [])

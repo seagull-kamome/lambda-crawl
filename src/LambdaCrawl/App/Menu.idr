@@ -51,6 +51,7 @@ data Menu
   | HelpMenu
   | FountainMenu          -- who steps into the fountain of the Spring
   | YouthMenu             -- who drinks from the spring of youth
+  | RiddleMenu Nat        -- the answers to this riddle
   | RetireWho             -- which member retires
   | HeirClass Nat         -- the class of this member's heir
   | HeirSex Nat Class     -- the sex of the heir
@@ -96,6 +97,7 @@ Eq Menu where
   HelpMenu == HelpMenu = True
   FountainMenu == FountainMenu = True
   YouthMenu == YouthMenu = True
+  RiddleMenu a == RiddleMenu b = a == b
   RetireWho == RetireWho = True
   HeirClass a == HeirClass b = a == b
   HeirSex a k == HeirSex b j = a == b && k == j
@@ -142,6 +144,7 @@ Show Menu where
   show HelpMenu = "HelpMenu"
   show FountainMenu = "FountainMenu"
   show YouthMenu = "YouthMenu"
+  show (RiddleMenu r) = "RiddleMenu " ++ show r
   show RetireWho = "RetireWho"
   show (HeirClass i) = "HeirClass " ++ show i
   show (HeirSex i k) = "HeirSex " ++ show i ++ " " ++ show k
@@ -369,6 +372,7 @@ pick g (ChangeTo i) n =
 pick g (History n) _ = (Nothing, History n)
 pick g HelpMenu _ = (Nothing, HelpMenu)
 pick g FountainMenu n = if n < length g.party then (Just (Core (Bathe n)), FountainMenu) else (Nothing, FountainMenu)
+pick g (RiddleMenu r) n = if n < 4 then (Just (Core (Answer n)), NoMenu) else (Nothing, RiddleMenu r)
 pick g YouthMenu n = if n < length g.party then (Just (Core (DrinkYouth n)), YouthMenu) else (Nothing, YouthMenu)
 pick g RetireWho n = (Nothing, if maybe False canRetire (memberAt n g.party) then HeirClass n else RetireWho)
 pick g (HeirClass i) n =

@@ -54,7 +54,7 @@ level = case parseLevel "floor1" floor1 of
 dun : Dungeon
 dun = case dungeon of
         Right d => d
-        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] [] [] [] [] [] [] []
+        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] [] [] [] [] [] [] [] [] []
 
 ||| The Japanese names, so the notes in the tests do not depend on a catalogue.
 names : List String
@@ -1779,6 +1779,82 @@ allOf x = { party $= map ({ sex := x }) }
 oldAtTavern : Nat -> Game
 oldAtTavern y = { party $= updateAt 0 ({ age := 12 * y }) } tavern
 
+||| A small floor with every puzzle of the manor, in place of map 36:
+||| a lever at (0,0) works the portcullis east of it, plates 1-3 along the
+||| top row raise the portcullis east of (0,1), the shutter floor (0,1)
+||| drops it again, a cog door under (2,0) and a riddle door east of (2,1).
+puzzleRows : List String
+puzzleRows =
+  [ "+-+-+-+-+"
+  , "|lG1 2 3|"
+  , "+ +-+K+-+"
+  , "|xG. .Q.|"
+  , "+-+-+-+-+" ]
+
+puzzleLevel : Level
+puzzleLevel = case parseLevel "puzzle" puzzleRows of
+                Right l => l
+                Left _ => currentLevel start
+
+puzzleWiring : Dungeon -> Dungeon
+puzzleWiring d =
+  { switches := [ ((36, MkPos 0 0), Pulls [(MkPos 0 0, East)])
+                , ((36, MkPos 3 0), Opens [(MkPos 0 1, East)])
+                , ((36, MkPos 0 1), Shuts [(MkPos 0 1, East)]) ]
+  , riddles := [((36, MkPos 2 1, East), (0, 1))], links := [] } d
+
+puzzleAt : Pos -> Dir -> Game
+puzzleAt p d =
+  { floors $= updateAt 36 (const puzzleLevel), floor := 36, pos := p, facing := d, visited := [(36, p)]
+  , dungeon $= puzzleWiring } start
+
+edgeIn : Game -> Pos -> Dir -> Edge
+edgeIn g p d = edgeAt (currentLevel g) p d
+
+puzzleTests : List Result
+puzzleTests =
+  [ check "a portcullis down bars the way" (MkPos 0 0, [GateShut])
+      (let g = step Forward (puzzleAt (MkPos 0 0) East) in (g.pos, take 1 g.notes))
+  , check "pulling the lever raises it, and the lever stays down" (Open, Lever True, MkPos 1 0)
+      (let g = step Interact (puzzleAt (MkPos 0 0) East)
+       in (edgeIn g (MkPos 0 0) East, featureAt (currentLevel g) (MkPos 0 0), (step Forward g).pos))
+  , check "pulling it back drops it again" (Gate, Lever False)
+      (let g = step Interact (step Interact (puzzleAt (MkPos 0 0) East))
+       in (edgeIn g (MkPos 0 0) East, featureAt (currentLevel g) (MkPos 0 0)))
+  , check "the plates in order raise the portcullis they are wired to" (Gate, Open, [PlatesDone])
+      (let g0 = step Interact (puzzleAt (MkPos 0 0) East)
+           g = foldl (flip step) g0 [Forward, Forward, Forward]
+       in (edgeIn g0 (MkPos 0 1) East, edgeIn g (MkPos 0 1) East, take 1 g.notes))
+  , check "a plate out of order sends the pressed ones back up" (Plate 1 False, [PlatesReset])
+      (let g0 = { floors $= updateAt 36 (setCell (MkPos 1 0) '5') } (puzzleAt (MkPos 2 0) East)
+           g = step Forward g0
+       in (featureAt (currentLevel g) (MkPos 1 0), take 1 g.notes))
+  , check "walking back over a pressed plate changes nothing" (Plate 1 True, Plate 2 True)
+      (let g0 = step Interact (puzzleAt (MkPos 0 0) East)
+           g = foldl (flip step) g0 [Forward, Forward, TurnLeft, TurnLeft, Forward]
+       in (featureAt (currentLevel g) (MkPos 1 0), featureAt (currentLevel g) (MkPos 2 0)))
+  , check "the shutter floor drops the portcullis behind" (Gate, [ShutIn])
+      (let g0 = { floors $= updateAt 36 (setGate True (MkPos 0 1) East) } (puzzleAt (MkPos 0 0) South)
+           g = step Forward g0
+       in (edgeIn g (MkPos 0 1) East, take 1 g.notes))
+  , check "the cog door wants a cog" (MkPos 2 0, [CogDoorShut])
+      (let g = step Forward (puzzleAt (MkPos 2 0) South) in (g.pos, take 1 g.notes))
+  , check "with a cog it opens for good, and the cog is spent" (MkPos 2 1, Door, False)
+      (let g = step Forward ({ inventory := [BrassCog] } (puzzleAt (MkPos 2 0) South))
+       in (g.pos, edgeIn g (MkPos 2 0) South, elem BrassCog g.inventory))
+  , check "facing the riddle door" (Just 0, Nothing)
+      (facingRiddle (puzzleAt (MkPos 2 1) East), facingRiddle (puzzleAt (MkPos 2 1) West))
+  , check "the right answer opens the riddle door" (Door, [RiddleSolved])
+      (let g = step (Answer 1) (puzzleAt (MkPos 2 1) East) in (edgeIn g (MkPos 2 1) East, take 1 g.notes))
+  , check "a wrong answer wakes an automaton, and the door stays to be tried again" ("Fighting", RiddleDoor, True)
+      (let g = step (Answer 0) (puzzleAt (MkPos 2 1) East)
+       in (isMode g, edgeIn g (MkPos 2 1) East, elem RiddleWrong g.notes))
+  , check "the riddle menu answers and closes" (Just (Core (Answer 2)), NoMenu)
+      (pick start (RiddleMenu 0) 2)
+  , check "the brass cog is saved and cannot be sold" (Just [BrassCog], 0)
+      (map (.inventory) (loadText dun (saveText ({ inventory := [BrassCog] } start))), sellPrice BrassCog)
+  ]
+
 successionTests : List Result
 successionTests =
   [ check "the heir's abilities: three quarters of the way from the race's to the parent's" (MkAbilities 15 9 8 15 12 12)
@@ -2047,7 +2123,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = successionTests ++ ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = puzzleTests ++ successionTests ++ ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

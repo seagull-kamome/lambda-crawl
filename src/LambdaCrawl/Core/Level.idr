@@ -20,6 +20,12 @@
 ||| and '@' the room of time.  An edge 'M', 'F', 'Y' or 'O' lets through only
 ||| a party of men, women, the young or the old.
 |||
+||| The puzzles of the Clockwork Manor: an edge 'G' is a portcullis down and
+||| 'g' one raised, 'K' a door that wants a brass cog and 'Q' a riddle door; a
+||| cell 'l' is a lever up and 'j' one pulled down, '1' to '4' are plates to
+||| step on in order ('5' to '8' once pressed) and 'x' a floor that drops
+||| the portcullises behind the party.
+|||
 ||| Neighbouring cells share the character of their common edge, so the
 ||| two sides of a wall can never disagree.  Opening a lock or a chest rewrites
 ||| the grid, so both sides see the change.
@@ -52,7 +58,7 @@ Show Bar where
   show Elder = "Elder"
 
 public export
-data Edge = Open | Wall | Door | Locked | Sealed | Barred Bar
+data Edge = Open | Wall | Door | Locked | Sealed | Barred Bar | Gate | CogDoor | RiddleDoor
 
 public export
 Eq Edge where
@@ -62,6 +68,9 @@ Eq Edge where
   Locked == Locked = True
   Sealed == Sealed = True
   Barred a == Barred b = a == b
+  Gate == Gate = True
+  CogDoor == CogDoor = True
+  RiddleDoor == RiddleDoor = True
   _ == _ = False
 
 public export
@@ -72,6 +81,9 @@ Show Edge where
   show Locked = "Locked"
   show Sealed = "Sealed"
   show (Barred b) = "Barred " ++ show b
+  show Gate = "Gate"
+  show CogDoor = "CogDoor"
+  show RiddleDoor = "RiddleDoor"
 
 public export
 record Level where
@@ -117,6 +129,10 @@ edgeOf 'M' = Barred Men
 edgeOf 'F' = Barred Women
 edgeOf 'Y' = Barred Young
 edgeOf 'O' = Barred Elder
+edgeOf 'G' = Gate
+edgeOf 'g' = Open
+edgeOf 'K' = CogDoor
+edgeOf 'Q' = RiddleDoor
 edgeOf _ = Wall
 
 ||| The edge of cell `p` on side `d`.  Everything outside the level is
@@ -146,6 +162,9 @@ parseLevel name rows@(first :: _) =
 public export
 data Feature = Plain | UpStairs | DownStairs | Chest | Trap | Lair | Spinner | Warp | Chute | Dark
   | SexFountain | YouthSpring | TimeRoom
+  | Lever Bool       -- pulled down or not
+  | Plate Nat Bool   -- its number, pressed or not
+  | Shutter
 
 public export
 Eq Feature where
@@ -162,6 +181,9 @@ Eq Feature where
   SexFountain == SexFountain = True
   YouthSpring == YouthSpring = True
   TimeRoom == TimeRoom = True
+  Lever a == Lever b = a == b
+  Plate m a == Plate n b = m == n && a == b
+  Shutter == Shutter = True
   _ == _ = False
 
 public export
@@ -179,6 +201,9 @@ Show Feature where
   show SexFountain = "SexFountain"
   show YouthSpring = "YouthSpring"
   show TimeRoom = "TimeRoom"
+  show (Lever b) = "Lever " ++ show b
+  show (Plate n b) = "Plate " ++ show n ++ " " ++ show b
+  show Shutter = "Shutter"
 
 featureOf : Char -> Feature
 featureOf '<' = UpStairs
@@ -193,6 +218,17 @@ featureOf '*' = Dark
 featureOf 'f' = SexFountain
 featureOf 'y' = YouthSpring
 featureOf '@' = TimeRoom
+featureOf 'l' = Lever False
+featureOf 'j' = Lever True
+featureOf 'x' = Shutter
+featureOf '1' = Plate 1 False
+featureOf '2' = Plate 2 False
+featureOf '3' = Plate 3 False
+featureOf '4' = Plate 4 False
+featureOf '5' = Plate 1 True
+featureOf '6' = Plate 2 True
+featureOf '7' = Plate 3 True
+featureOf '8' = Plate 4 True
 featureOf _ = Plain
 
 export
@@ -231,6 +267,45 @@ export
 clearCell : Pos -> Level -> Level
 clearCell p lv = if inside lv p then setChar (2 * p.x + 1) (2 * p.y + 1) '.' lv else lv
 
+||| Write character `c` into cell `p`.
+export
+setCell : Pos -> Char -> Level -> Level
+setCell p c lv = if inside lv p then setChar (2 * p.x + 1) (2 * p.y + 1) c lv else lv
+
+edgeChar : Level -> Pos -> Dir -> Maybe Char
+edgeChar lv p d = let (dx, dy) = vec d in charAt lv (2 * p.x + 1 + dx) (2 * p.y + 1 + dy)
+
+||| Whether the edge is a raised portcullis.
+export
+gateUp : Level -> Pos -> Dir -> Bool
+gateUp lv p d = edgeChar lv p d == Just 'g'
+
+||| Raise (True) or drop a portcullis; any other edge stays as it is.
+export
+setGate : Bool -> Pos -> Dir -> Level -> Level
+setGate up p d lv =
+  let (dx, dy) = vec d
+      put = \c => setChar (2 * p.x + 1 + dx) (2 * p.y + 1 + dy) c lv
+  in case edgeChar lv p d of
+       Just 'G' => if up then put 'g' else lv
+       Just 'g' => if up then lv else put 'G'
+       _ => lv
+
+||| Raise a portcullis that is down, drop one that is up.
+export
+flipGate : Pos -> Dir -> Level -> Level
+flipGate p d lv = setGate (not (gateUp lv p d)) p d lv
+
+||| A brass cog fitted: the cog door becomes an ordinary door.
+export
+fitCog : Pos -> Dir -> Level -> Level
+fitCog = openAs CogDoor
+
+||| A riddle answered: the riddle door becomes an ordinary door.
+export
+solveRiddle : Pos -> Dir -> Level -> Level
+solveRiddle = openAs RiddleDoor
+
 ||| Every cell with this feature, row by row.
 export
 findAll : Feature -> Level -> List Pos
@@ -246,7 +321,8 @@ findAll f lv =
 ||| cell, as in a save made before they were added.
 export
 restoreStairs : Level -> Level -> Level
-restoreStairs orig saved = foldl put saved (concatMap (\f => findAll f orig) [UpStairs, DownStairs, Spinner, Warp, Chute, Dark, SexFountain, YouthSpring, TimeRoom])
+restoreStairs orig saved = foldl put saved (concatMap (\f => findAll f orig) ([UpStairs, DownStairs, Spinner, Warp, Chute, Dark, SexFountain, YouthSpring, TimeRoom, Shutter, Lever False, Lever True]
+                                                    ++ [Plate n b | n <- [1 .. 4], b <- [False, True]]))
   where
     put : Level -> Pos -> Level
     put lv p =

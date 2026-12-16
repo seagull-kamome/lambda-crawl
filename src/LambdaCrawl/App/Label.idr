@@ -56,6 +56,9 @@ data Label
   | RaceName Race
   | SexTitle
   | FountainTitle
+  | RiddleTitle
+  | RiddleAsk Nat Nat     -- riddle, line
+  | RiddleChoice Nat Nat  -- riddle, answer
   | YouthTitle
   | RetireEntry
   | RetireWhoTitle
