@@ -505,7 +505,7 @@ foeAttack : MonsterKind -> RoundState -> RoundState
 foeAttack = foeStrike 1
 
 ||| A breath over the front row: each member there takes a roll of
-||| `dice`, whatever the armour.
+||| `dice`, whatever the armour.  It wakes a sleeper.
 breatheWith : Note -> (String -> Int -> Note) -> Dice -> RoundState -> RoundState
 breatheWith first hit dice st = foldl scorch (say first st) (targets st.crew)
   where
@@ -517,7 +517,7 @@ breatheWith first hit dice st = foldl scorch (say first st) (targets st.crew)
           let (dmg, g) = roll dice st.gen
               dmg' = max 1 dmg
               hp' = max 0 (c.hp - dmg')
-              st1 = say (hit c.name dmg') ({ gen := g, crew $= updateAt i ({ hp := hp' }) } st)
+              st1 = say (hit c.name dmg') ({ gen := g, crew $= updateAt i ({ hp := hp', asleep := False }) } st)
           in if hp' == 0 then say (Fallen c.name) st1 else st1
 
 ||| Fire over the front row.

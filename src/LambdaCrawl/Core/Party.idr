@@ -308,7 +308,12 @@ cure c = { poisoned := False, paralyzed := False } c
 ||| The first three living members: the ones who fight and are fought.
 export
 frontRow : List Character -> List Nat
-frontRow = take 3 . livingIndices
+frontRow = take 3 . go 0
+  where
+    -- the first three present: statues and the dead leave their place
+    go : Nat -> List Character -> List Nat
+    go _ [] = []
+    go i (c :: cs) = if present c then i :: go (S i) cs else go (S i) cs
 
 ||| Change the member at index `i`.
 export
@@ -393,7 +398,7 @@ mostWounded cs = go 0 Nothing 0 cs
     go _ best _ [] = best
     go i best lack (c :: rest) =
       let l = c.maxHp - c.hp
-      in if alive c && l > lack then go (S i) (Just i) l rest else go (S i) best lack rest
+      in if present c && l > lack then go (S i) (Just i) l rest else go (S i) best lack rest
 
 ||| The first living thief or ninja, who spots traps and disarms chests.
 export
@@ -402,7 +407,7 @@ livingThief cs = go 0 cs
   where
     go : Nat -> List Character -> Maybe Nat
     go _ [] = Nothing
-    go i (c :: rest) = if alive c && (c.cls == Thief || c.cls == Ninja) then Just i else go (S i) rest
+    go i (c :: rest) = if present c && (c.cls == Thief || c.cls == Ninja) then Just i else go (S i) rest
 
 ||| Take `dmg` HP from member `i`; returns the new party and whether the
 ||| member fell.

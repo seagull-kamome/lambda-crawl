@@ -552,7 +552,7 @@ potionOn i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (alive c) || c.hp >= c.maxHp then addNotes [NoNeed] g else
+      if not (present c) || c.hp >= c.maxHp then addNotes [NoNeed] g else
       let (amount, r) = roll (MkDice 2 8 0) g.rng
           healed = min amount (c.maxHp - c.hp)
       in addNotes [UsedPotion c.name healed]
@@ -722,7 +722,7 @@ herbOn i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (alive c) || c.hp >= c.maxHp then addNotes [NoNeed] g else
+      if not (present c) || c.hp >= c.maxHp then addNotes [NoNeed] g else
       let (amount, r) = roll (MkDice 1 4 2) g.rng
           healed = min amount (c.maxHp - c.hp)
       in addNotes [UsedHerb c.name healed]
@@ -734,7 +734,7 @@ antidoteOn i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (alive c) || not c.poisoned then addNotes [NotPoisoned c.name] g
+      if not (present c) || not c.poisoned then addNotes [NotPoisoned c.name] g
       else addNotes [UsedAntidote c.name] ({ party $= updateAt i cure', inventory $= removeOne Antidote } g)
   where
     cure' : Character -> Character
@@ -826,7 +826,7 @@ changeClassAt i k g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (alive c) || c.cls == k || not (qualifies k c.abilities) then addNotes [NotQualified k] g
+      if not (present c) || c.cls == k || not (qualifies k c.abilities) then addNotes [NotQualified k] g
       else let (c', off) = changeClass k c
            in addNotes [ClassChanged c.name k] ({ party $= updateAt i (const c'), inventory $= (++ map Gear off) } g)
 
@@ -876,7 +876,7 @@ equipAs item k i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (has item g) || not (alive c) || not (canUse c.cls k)
+      if not (has item g) || not (present c) || not (canUse c.cls k)
          then addNotes [CannotEquip c.name k] g
          else let old = gearIn (slotOf k) c in
               case old of
@@ -938,7 +938,7 @@ useOn it i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (alive c) || not (needs it c) then addNotes [NoNeed] g else
+      if not (alive c) || not (needs it c) || (c.stoned && it /= GoldNeedle) then addNotes [NoNeed] g else
       let g0 = addNotes [UsedItem c.name it] ({ inventory $= removeOne it } g)
       in case it of
            ManaPotion => let gain = min 3 (maxSp c `minus` c.sp)

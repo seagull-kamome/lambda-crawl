@@ -25,9 +25,13 @@ drawView cm c g =
       bands = viewBands viewDepth (currentLevel g) g.pos g.facing
   in for_ (indexed (pairRows (pixelRowsPlaced bands pics))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
-      putCell c (cast x) (cast y) '▀' (adaptStyle cm (if inDarkness g then MkStyle black black 0 0
+      putCell c (cast x) (cast y) '▀' (adaptStyle cm (if dark then MkStyle black black 0 0
                                                        else MkStyle (surfaceColorAt x (2 * y) top) (surfaceColorAt x (2 * y + 1) bottom) 0 0))
   where
+    -- the dark hides the corridor, not the monsters met in it
+    dark : Bool
+    dark = maybe (inDarkness g) (const False) (inBattle g)
+
     black : Color
     black = RGB 0 0 0
 

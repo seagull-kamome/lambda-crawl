@@ -1759,6 +1759,12 @@ featureOn f p = case drop f dun.floors of
                   (lv :: _) => featureAt lv p
                   [] => Plain
 
+||| The cells of map `f` with one of these features.
+cellsOf : List Feature -> Nat -> List Pos
+cellsOf ks f = case drop f dun.floors of
+                 (lv :: _) => concatMap (\k => findAll k lv) ks
+                 [] => []
+
 trickTests : List Result
 trickTests =
   [ check "every warp and chute stands on its trick" True
@@ -1780,6 +1786,19 @@ trickTests =
                  ({ party $= updateAt 5 ({ cls := Mage, level := 5, sp := 9, maxHp := 30, hp := 30 }) } (onFloor 25 (MkPos 4 8) North))
        in (length g.visited > 50, map (.sp) (memberAt 5 g.party)))
   , check "Linden sells the map scroll" True (elem MapScroll (shopStock Linden))
+  , check "no tricks outside the frost keep, the castle and the volcano" []
+      (filter (\f => length (cellsOf [Spinner, Warp, Chute, Dark] f) > 0)
+              (filter (\f => f < 25 || f > 33) [0 .. length dun.floors `minus` 1]))
+  , check "every warp and chute leads somewhere" True
+      (all (\f => all (\p => isJust (lookup (f, p) dun.warps)) (cellsOf [Warp, Chute] f)) [25 .. 33])
+  , check "unknown gear lies only in the far dungeons" True
+      (all (\(f, _, c) => case c.loot of
+                            Found (Unknown _) => case placeOf dun f of
+                                                   Depth FrostKeep _ => True
+                                                   Depth Castle _ => True
+                                                   Depth Volcano _ => True
+                                                   _ => False
+                            _ => True) dun.chests)
   ]
 
 ailmentTests : List Result
@@ -1851,6 +1870,14 @@ ailmentTests =
       (map (.hp) (memberAt 0 (map (restFor 4 True) (updateAt 0 ({ stoned := True, hp := 3 }) start.party))))
   , check "stone is saved" (Just True)
       (loadText dun (saveText ({ party $= updateAt 0 ({ stoned := True }) } start)) >>= \g => map (.stoned) (memberAt 0 g.party))
+  , check "a statue leaves the front row" [0, 2, 3]
+      (frontRow (updateAt 1 ({ stoned := True }) start.party))
+  , check "the gold needle works in battle" (Just False)
+      (let p = updateAt 1 ({ stoned := True }) start.party
+           (p', _, _, _, _, _) = fightRoundWith [GoldNeedle] p (MkBattle [MkGroup Slime [99] []] (UseItem GoldNeedle (Just 1) :: replicate 4 Parry) 1 [] noBoons) (fromSeed 1)
+       in map (.stoned) (memberAt 1 p'))
+  , check "a statue cannot drink an elixir" [NoNeed]
+      ((step (UseOn Elixir 0) ({ inventory := [Elixir], party $= updateAt 0 ({ stoned := True, hp := 3 }) } start)).notes)
   , check "Mare and Karst sell the gold needle" True
       (elem GoldNeedle (shopStock Mare) && elem GoldNeedle (shopStock Karst) && not (elem GoldNeedle (shopStock Linden)))
   ]
