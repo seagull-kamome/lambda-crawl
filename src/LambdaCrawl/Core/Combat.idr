@@ -193,7 +193,7 @@ canOrder party i (Fight _) = elem i (frontRow party)
 canOrder party i Parry = True
 canOrder party i (Cast s t) =
   case memberAt i party of
-    Just c => battleSpell s && elem s (knownSpells c.cls c.level) && c.sp >= spellCost s
+    Just c => battleSpell s && elem s (spellsOf c) && c.sp >= spellCost s
               && (aim s /= OneAlly || maybe False (\j => maybe False alive (memberAt j party)) t)
     Nothing => False
 canOrder party i (UseItem it t) =
@@ -419,7 +419,7 @@ useItem c it t st =
         Antidote => m.poisoned
         Restorative => m.paralyzed
         Elixir => m.hp < m.maxHp || m.poisoned || m.paralyzed
-        ManaPotion => casts m.cls && m.sp < maxSp m
+        ManaPotion => casts m && m.sp < maxSp m
         _ => False
 
     cureWith : Nat -> String -> (Character -> Character) -> RoundState -> RoundState

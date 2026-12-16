@@ -8,6 +8,7 @@ import public LambdaCrawl.Core.Race
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Rng
+import LambdaCrawl.Core.Spell
 
 %default total
 
@@ -31,6 +32,8 @@ record Character where
   paralyzed : Bool
   race : Race
   abilities : Abilities
+  ||| Spells kept from the classes this member had before.
+  learned : List Spell
 
 public export
 alive : Character -> Bool
@@ -68,17 +71,32 @@ hpDie Priest = MkDice 1 8 0
 hpDie Mage = MkDice 1 4 0
 
 export
-casts : Class -> Bool
-casts Priest = True
-casts Mage = True
-casts _ = False
+||| The highest step of a school of spells (`Mage` or `Priest`) that a
+||| member of this class and level reaches.
+reach : Class -> Nat -> Class -> Nat
+reach Mage l Mage = l
+reach Priest l Priest = l
+reach _ _ _ = 0
+
+||| The spells a member knows, in menu order: those the class and level
+||| reach, and those kept from before.
+export
+spellsOf : Character -> List Spell
+spellsOf c = filter (\s => elem s c.learned || spellLevel s <= reach c.cls c.level (spellClass s)) allSpells
+
+||| Whether the member knows any spell.
+export
+casts : Character -> Bool
+casts c = not (null (spellsOf c))
 
 export
 maxSp : Character -> Nat
 maxSp c =
-  if not (casts c.cls) then 0 else
-  let wits = if c.cls == Mage then c.abilities.iq else c.abilities.piety
-  in cast (max 1 (cast (S c.level) + modifier wits)) + maybe 0 spBonus c.wielded
+  let schools = filter (\k => reach c.cls c.level k > 0 || any (\s => spellClass s == k) c.learned) [Mage, Priest]
+  in if null schools then 0 else
+     let steps = foldr max 0 (map (reach c.cls c.level) schools ++ map spellLevel c.learned)
+         wits = foldr max 3 (map (\k => if k == Mage then c.abilities.iq else c.abilities.piety) schools)
+     in cast (max 1 (cast (S steps) + modifier wits)) + maybe 0 spBonus c.wielded
 
 ||| Total experience needed to reach level `n + 1`.
 export
@@ -95,7 +113,7 @@ nextLevelAt n = 2000 + 700 * (n `minus` 7)
 ||| A character with nothing equipped.
 export
 plainCharacter : String -> Class -> (level : Nat) -> (hp, maxHp : Int) -> (sp, xp : Nat) -> Character
-plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing Nothing Nothing False False Human (standard c)
+plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing Nothing Nothing False False Human (standard c) []
 
 ||| Which classes may use a piece of gear.
 export

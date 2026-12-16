@@ -796,7 +796,7 @@ useOn it i g =
            _ => g
   where
     needs : Item -> Character -> Bool
-    needs ManaPotion c = casts c.cls && c.sp < maxSp c
+    needs ManaPotion c = casts c && c.sp < maxSp c
     needs Restorative c = c.paralyzed
     needs Elixir c = c.hp < c.maxHp || c.poisoned || c.paralyzed
     needs _ _ = False
@@ -812,7 +812,7 @@ castOutside i s t g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (canAct c) || not (outsideBattle s) || not (elem s (knownSpells c.cls c.level))
+      if not (canAct c) || not (outsideBattle s) || not (elem s (spellsOf c))
          || c.sp < spellCost s
          then addNotes [CannotCast c.name s] g
          else let g0 = addNotes [SpellCast c.name s]

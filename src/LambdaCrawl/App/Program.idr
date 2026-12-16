@@ -166,7 +166,7 @@ parameters (t : Catalog) (cm : ColorMode)
     let st = if current == Just i then withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)
              else if canAct c then plain else dim
         front = show (S i) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " L" ++ show c.level ++ " "
-        sp = if casts c.cls then " SP" ++ show c.sp else ""
+        sp = if casts c then " SP" ++ show c.sp else ""
         hp = pack [hpGauge c.hp c.maxHp] ++ "HP" ++ show c.hp ++ "/" ++ show c.maxHp
         rest = statusMarks c ++ sp
     in if not (alive c) then truncated st (front ++ t.dead) else
@@ -414,8 +414,8 @@ parameters (t : Catalog) (cm : ColorMode)
       Nothing => ("", [])
       Just c =>
         let dice = diceText (damageDice c)
-            sp = if casts c.cls then "  SP " ++ show c.sp ++ "/" ++ show (maxSp c) else ""
-            spells = map t.spellName (knownSpells c.cls c.level)
+            sp = if casts c then "  SP " ++ show c.sp ++ "/" ++ show (maxSp c) else ""
+            spells = map t.spellName (spellsOf c)
         in ( c.name
            , [ text (t.label (DetailHead c.cls c.level))
              , text (t.label (RaceName c.race) ++ "  " ++ t.label (AbilitiesLine c.abilities))
@@ -436,7 +436,7 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g (ItemTarget Restorative) =
     (t.giveTitle Restorative, memberEntries (\c => alive c && c.paralyzed) hpText g)
   menuLines g (ItemTarget ManaPotion) =
-    (t.giveTitle ManaPotion, memberEntries (\c => alive c && casts c.cls && c.sp < maxSp c) (\c => hpText c ++ " SP" ++ show c.sp) g)
+    (t.giveTitle ManaPotion, memberEntries (\c => alive c && casts c && c.sp < maxSp c) (\c => hpText c ++ " SP" ++ show c.sp) g)
   menuLines g (ItemTarget i) = (t.giveTitle i, memberEntries alive hpText g)
   menuLines g (BattleItems i) =
     ( t.label (BattleItemsTitle (maybe "?" (.name) (memberAt i g.party)))

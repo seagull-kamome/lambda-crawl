@@ -160,7 +160,7 @@ spellsFor : Game -> Nat -> List Spell
 spellsFor g i =
   case memberAt i g.party of
     Nothing => []
-    Just c => let known = knownSpells c.cls c.level
+    Just c => let known = spellsOf c
               in filter (if fighting g then battleSpell else outsideBattle) known
 
 ||| The groups still standing, numbered from 0 on the screen in this order.

@@ -15,6 +15,7 @@ import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Rng
+import LambdaCrawl.Core.Spell
 
 %default total
 
@@ -149,19 +150,19 @@ parseMember s =
     [n, c, l, hp, m, sp, xp, w, a] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (Just False) (Just False)
-                     (Just Human) (map standard (parseClass c)) |]
+                     (Just Human) (map standard (parseClass c)) (Just []) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (flag "poisoned" p) (flag "paralyzed" z)
-                     (Just Human) (map standard (parseClass c)) |]
+                     (Just Human) (map standard (parseClass c)) (Just []) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (flag "poisoned" p) (flag "paralyzed" z)
-                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) |]
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (Just []) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab, sh, he] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (gear sh) (gear he) (flag "poisoned" p) (flag "paralyzed" z)
-                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) |]
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (Just []) |]
     _ => Nothing
   where
     flag : String -> String -> Maybe Bool
