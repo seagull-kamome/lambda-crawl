@@ -51,6 +51,18 @@ data Note
   | NotOldEnough String
   | Rejuvenated String Nat           -- the age now
   | NoLevelToGive String             -- the spring of youth asks a level
+  | GateShut
+  | CogDoorShut
+  | CogFitted
+  | RiddleDoorShut
+  | RiddleSolved
+  | RiddleWrong
+  | LeverPulled
+  | PlatePressed
+  | PlatesReset
+  | PlatesDone
+  | ShutIn
+  | ReturnJammed
   | Critical String MonsterKind      -- a ninja's blow kills outright
   | ClassChanged String Class
   | CurseStruck String GearKind      -- the piece just put on is cursed
@@ -196,6 +208,18 @@ Show Note where
   show (NotOldEnough a) = "NotOldEnough " ++ a
   show (Rejuvenated a n) = "Rejuvenated " ++ a ++ " " ++ show n
   show (NoLevelToGive a) = "NoLevelToGive " ++ a
+  show GateShut = "GateShut"
+  show CogDoorShut = "CogDoorShut"
+  show CogFitted = "CogFitted"
+  show RiddleDoorShut = "RiddleDoorShut"
+  show RiddleSolved = "RiddleSolved"
+  show RiddleWrong = "RiddleWrong"
+  show LeverPulled = "LeverPulled"
+  show PlatePressed = "PlatePressed"
+  show PlatesReset = "PlatesReset"
+  show PlatesDone = "PlatesDone"
+  show ShutIn = "ShutIn"
+  show ReturnJammed = "ReturnJammed"
   show (Critical a k) = "Critical " ++ a ++ " " ++ show k
   show (ClassChanged a c) = "ClassChanged " ++ a ++ " " ++ show c
   show (CurseStruck a k) = "CurseStruck " ++ a ++ " " ++ show k

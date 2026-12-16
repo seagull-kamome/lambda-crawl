@@ -433,6 +433,10 @@ parameters (t : Catalog) (cm : ColorMode)
     , map (\(i, c) => entry i (canLeave i g.party) (padTo 7 c.name ++ t.label (SexMark c.sex) ++ " " ++ t.className c.cls ++ " " ++ hpText c))
           (numbered g.party) )
   menuLines g FountainMenu = (t.label FountainTitle, memberEntries (const True) (\c => t.label (SexName c.sex)) g)
+  menuLines g (RiddleMenu r) =
+    ( t.label RiddleTitle
+    , [text (t.label (RiddleAsk r 0)), text (t.label (RiddleAsk r 1)), text ""]
+      ++ map (\k => entry k True (t.label (RiddleChoice r k))) [0, 1, 2, 3] )
   menuLines g YouthMenu = (t.label YouthTitle, memberEntries (\c => present c && c.level > 1) (\c => "L" ++ show c.level ++ " " ++ t.label (AgeYears (years c))) g)
   menuLines g RetireWho = (t.label RetireWhoTitle, memberEntries canRetire (\c => t.label (AgeYears (years c))) g)
   menuLines g (HeirClass i) =
@@ -645,9 +649,15 @@ defeatKey _ = Nothing
 ||| Enter away from a door: at a spring of the Spring Cave its menu opens.
 springOr : Game -> Msg
 springOr g =
-  if atFountain g then Open FountainMenu
-  else if atYouthSpring g then Open YouthMenu
-  else Act Interact
+  case facingRiddle g of
+    Just r => Open (RiddleMenu r)
+    Nothing => springOr' g
+  where
+    springOr' : Game -> Msg
+    springOr' g =
+      if atFountain g then Open FountainMenu
+      else if atYouthSpring g then Open YouthMenu
+      else Act Interact
 
 ||| Enter at a facility's door.
 facilityMsg : Facility -> Maybe Msg

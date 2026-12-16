@@ -13,6 +13,7 @@ data Quest = RatHunt | BoneHunt | HerbGathering | LostCloak | DeepDescent | Trol
   | SaltToKarst | FisherNews | SpiceToLinden | FruitToKarst
   | StarChart | FursToLinden | HunterMedicine | OreToSahal
   | MithrilSample | WineToSelene | SilkToGarm
+  | AutomatonHunt
 
 public export
 Eq Quest where
@@ -22,6 +23,7 @@ Eq Quest where
   LostCloak == LostCloak = True
   DeepDescent == DeepDescent = True
   TrollHunt == TrollHunt = True
+  AutomatonHunt == AutomatonHunt = True
   GoodsToMare == GoodsToMare = True
   BlanketsToNord == BlanketsToNord = True
   ElderLetter == ElderLetter = True
@@ -47,6 +49,7 @@ Show Quest where
   show LostCloak = "LostCloak"
   show DeepDescent = "DeepDescent"
   show TrollHunt = "TrollHunt"
+  show AutomatonHunt = "AutomatonHunt"
   show GoodsToMare = "GoodsToMare"
   show BlanketsToNord = "BlanketsToNord"
   show ElderLetter = "ElderLetter"
@@ -67,7 +70,7 @@ Show Quest where
 export
 allQuests : List Quest
 allQuests = [RatHunt, BoneHunt, HerbGathering, LostCloak, DeepDescent, TrollHunt
-            , GoodsToMare, BlanketsToNord, ElderLetter, FishToLinden, SaltToKarst, FisherNews, SpiceToLinden, FruitToKarst, StarChart, FursToLinden, HunterMedicine, OreToSahal, MithrilSample, WineToSelene, SilkToGarm]
+            , GoodsToMare, BlanketsToNord, ElderLetter, FishToLinden, SaltToKarst, FisherNews, SpiceToLinden, FruitToKarst, StarChart, FursToLinden, HunterMedicine, OreToSahal, MithrilSample, WineToSelene, SilkToGarm, AutomatonHunt]
 
 ||| How many quests can be taken at once.
 export
@@ -83,6 +86,7 @@ questGoal HerbGathering = 3
 questGoal LostCloak = 1
 questGoal DeepDescent = 1
 questGoal TrollHunt = 3
+questGoal AutomatonHunt = 4
 questGoal _ = 1
 
 ||| The cheap quests come back to the board some days after they are
@@ -120,6 +124,7 @@ quarry : Quest -> Maybe MonsterKind
 quarry RatHunt = Just GiantRat
 quarry BoneHunt = Just Skeleton
 quarry TrollHunt = Just Troll
+quarry AutomatonHunt = Just Automaton
 quarry _ = Nothing
 
 ||| The gold, and the experience for each living member.
@@ -131,6 +136,7 @@ questPay HerbGathering = (60, 30)
 questPay LostCloak = (250, 100)
 questPay DeepDescent = (300, 400)
 questPay TrollHunt = (500, 600)
+questPay AutomatonHunt = (900, 900)
 questPay GoodsToMare = (150, 80)
 questPay BlanketsToNord = (250, 150)
 questPay ElderLetter = (600, 400)
@@ -163,6 +169,7 @@ questFrom FursToLinden = Nord
 questFrom HunterMedicine = Nord
 questFrom OreToSahal = Karst
 questFrom MithrilSample = Karst
+questFrom AutomatonHunt = Karst
 questFrom WineToSelene = Garm
 questFrom SilkToGarm = Selene
 questFrom _ = Linden

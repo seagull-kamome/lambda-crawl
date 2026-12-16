@@ -29,6 +29,7 @@ data Command
   | ReadMap             -- the map scroll
   | Bathe Nat           -- this member steps into the fountain of the Spring
   | DrinkYouth Nat          -- this member drinks from the spring of youth
+  | Answer Nat          -- the answer chosen at a riddle door
   | Retire Nat String Sex Class  -- at the tavern: this member hands over to an heir
   | PotionOn Nat        -- on this member
   | AntidoteOn Nat      -- on this member
@@ -71,6 +72,7 @@ Show Command where
   show ReadMap = "ReadMap"
   show (Bathe i) = "Bathe " ++ show i
   show (DrinkYouth i) = "DrinkYouth " ++ show i
+  show (Answer k) = "Answer " ++ show k
   show (Retire i n x k) = "Retire " ++ show i ++ " " ++ show n ++ " " ++ show x ++ " " ++ show k
   show (PotionOn i) = "PotionOn " ++ show i
   show (AntidoteOn i) = "AntidoteOn " ++ show i
@@ -350,6 +352,78 @@ lairBattle g =
   in addNotes [DragonRoars, Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)]
        ({ rng := r, mode := Fighting b } g)
 
+||| Every portcullis in the list, worked by `f`.
+gates : (Pos -> Dir -> Level -> Level) -> List (Pos, Dir) -> Level -> Level
+gates f gs lv = foldl (\l, (p, d) => f p d l) lv gs
+
+||| The lever here is pulled down (or pushed back up): every portcullis
+||| wired to it changes.
+pullLever : Bool -> Game -> Game
+pullLever down g =
+  let flips = case lookup (g.floor, g.pos) g.dungeon.switches of
+                Just (Pulls gs) => gates flipGate gs
+                _ => id
+  in addNotes [LeverPulled] (updateLevel (flips . setCell g.pos (if down then 'l' else 'j')) g)
+
+||| The plates of a floor, up or pressed, with their numbers.
+plates : Bool -> Level -> List (Nat, Pos)
+plates down lv = concatMap (\n => map (\p => (n, p)) (findAll (Plate n down) lv)) [1 .. 4]
+
+plateChar : Nat -> Bool -> Char
+plateChar n down = chr (cast n + (if down then 52 else 48))
+
+||| Stepping on plate `n`: the lowest still up goes down, and the last of
+||| them raises the portcullises wired to the plates of this floor; any
+||| other plate still up sends every pressed one back up.  (A pressed plate
+||| does nothing; the caller only steps on plates still up.)
+stepPlate : Nat -> Game -> Game
+stepPlate n g =
+  if lowest (plates False (currentLevel g)) /= Just n
+    then addNotes [PlatesReset] (updateLevel (\l => foldl (\l', (m, p) => setCell p (plateChar m False) l') l (plates True l)) g)
+    else let g1 = updateLevel (setCell g.pos (plateChar n True)) g
+         in if null (plates False (currentLevel g1))
+              then addNotes [PlatesDone] (updateLevel (gates (setGate True) wired) g1)
+              else addNotes [PlatePressed] g1
+  where
+    lowest : List (Nat, Pos) -> Maybe Nat
+    lowest = foldr (\(m, _), acc => Just (maybe m (min m) acc)) Nothing
+
+    wired : List (Pos, Dir)
+    wired = concatMap (\((f, _), s) => case s of
+                                         Opens gs => if f == g.floor then gs else []
+                                         _ => []) g.dungeon.switches
+
+||| A shutter floor: the portcullises wired to it drop, if any was up.
+shutIn : Game -> Game
+shutIn g =
+  case lookup (g.floor, g.pos) g.dungeon.switches of
+    Just (Shuts gs) => if any (\(p, d) => gateUp (currentLevel g) p d) gs
+                         then addNotes [ShutIn] (updateLevel (gates (setGate False) gs) g)
+                         else g
+    _ => g
+
+||| The riddle of the door the party faces, if it faces one.
+export
+facingRiddle : Game -> Maybe Nat
+facingRiddle g =
+  if edgeAt (currentLevel g) g.pos g.facing /= RiddleDoor then Nothing
+  else map fst (lookup (g.floor, g.pos, g.facing) g.dungeon.riddles)
+
+||| Answer `k` at the riddle door ahead: the right one opens it for good, a
+||| wrong one wakes its guard, and the door may be tried again.
+answer : Nat -> Game -> Game
+answer k g =
+  case facingRiddle g of
+    Nothing => addNotes [NothingHere] g
+    Just _ =>
+      case lookup (g.floor, g.pos, g.facing) g.dungeon.riddles of
+        Just (_, right) =>
+          if k == right then addNotes [RiddleSolved] (updateLevel (solveRiddle g.pos g.facing) g)
+          else let (b, r) = startBattle [Automaton] g.rng
+               in addNotes [RiddleWrong, Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)]
+                    ({ rng := r, mode := Fighting b } g)
+        Nothing => addNotes [NothingHere] g
+
 ||| What happens on arriving at a cell: the win, a door of the town, the
 ||| dragon's lair, a trap, then perhaps a battle.
 arrive : Game -> Game
@@ -364,6 +438,8 @@ arrive g =
                    in afterwards ({ rng := r, facing := spin n g.facing } g)
         Warp => afterwards (carried Warped g)
         Chute => afterwards (carried FellThrough g)
+        Plate n False => afterwards (stepPlate n g)
+        Shutter => afterwards (shutIn g)
         TimeRoom => case (checkWipe (ageParty 12 (addNotes [TimeFlows] g))) of
                       g' => case g'.mode of
                                 Defeated => g'
@@ -412,6 +488,11 @@ passEdge d g =
                  then Just (updateLevel (unseal g.pos d) g, [Unsealed])
                  else Nothing
     Barred b => if admits b g.party then Just (g, [ThroughDoor]) else Nothing
+    Gate => Nothing
+    CogDoor => if has BrassCog g
+                  then Just (updateLevel (fitCog g.pos d) ({ inventory $= removeOne BrassCog } g), [CogFitted])
+                  else Nothing
+    RiddleDoor => Nothing
     Door => Just (g, [ThroughDoor])
     Open => Just (g, [])
 
@@ -420,6 +501,9 @@ shut : Edge -> Note
 shut Locked = LockedDoor
 shut Sealed = SealedDoor
 shut (Barred b) = BarredDoor b
+shut Gate = GateShut
+shut CogDoor = CogDoorShut
+shut RiddleDoor = RiddleDoorShut
 shut _ = Bumped
 
 ||| A cell walked into goes on the automap, unless it is dark.
@@ -625,6 +709,7 @@ interact g =
         (_, Just n) => addNotes [Inscription n] g
         _ => if elem (g.floor, g.pos) g.dungeon.herbs then pickHerb g else case featureAt (currentLevel g) g.pos of
                  Chest => openChest g
+                 Lever down => pullLever down g
                  _ => addNotes [if atTown g then InTown else NothingHere] g
 
 potionOn : Nat -> Game -> Game
@@ -1061,9 +1146,17 @@ useOn it i g =
     needs YouthPotion c = years c > startAge c.race
     needs _ _ = False
 
+||| Inside the Clockwork Manor, where Return does not work.
+export
+inManor : Game -> Bool
+inManor g = case placeOf g.dungeon g.floor of
+              Depth Manor _ => True
+              _ => False
+
 readScroll : Game -> Game
 readScroll g =
   if not (has ReturnScroll g) then addNotes [NoneLeft ReturnScroll] g
+  else if inManor g then addNotes [ReturnJammed] g
   else returnHome (addNotes [UsedItem "" ReturnScroll] ({ inventory $= removeOne ReturnScroll } g))
 
 ||| Cast a healing or curing spell, or the return, while exploring.
@@ -1075,6 +1168,7 @@ castOutside i s t g =
       if not (canAct c) || not (outsideBattle s) || not (elem s (spellsOf c))
          || c.sp < spellCost s
          then addNotes [CannotCast c.name s] g
+         else if s == Return && inManor g then addNotes [ReturnJammed] g
          else let g0 = addNotes [SpellCast c.name s]
                          ({ party $= updateAt i ({ sp $= (`minus` spellCost s) }) } g)
                   dice = join (healDice s c.level)
@@ -1115,6 +1209,7 @@ explore ReadScroll g = readScroll g
 explore ReadMap g = readMap g
 explore (Bathe i) g = bathe i g
 explore (DrinkYouth i) g = drinkYouth i g
+explore (Answer k) g = answer k g
 explore (Retire i n x k) g = retire i n x k g
 explore (Buy n) g = buy n g
 explore (AntidoteOn i) g = antidoteOn i g

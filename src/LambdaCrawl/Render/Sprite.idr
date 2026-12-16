@@ -167,6 +167,48 @@ wraith =
   , "................"
   ]
 
+||| A brass automaton with red eyes and a gear in its chest.
+automaton : List String
+automaton =
+  [ "................"
+  , ".....ssssss....."
+  , ".....sRssRs....."
+  , ".....ssssss....."
+  , "......skks......"
+  , "...yyyyyyyyyy..."
+  , "..yy.yOOOOy.yy.."
+  , "..s..yOkkOy..s.."
+  , "..s..yOOOOy..s.."
+  , "..k..yyyyyy..k.."
+  , ".....ss..ss....."
+  , ".....ss..ss....."
+  , ".....ss..ss....."
+  , "....yyy..yyy...."
+  , "................"
+  , "................"
+  ]
+
+||| A spider of brass and steel, its body one great cog.
+cogSpider : List String
+cogSpider =
+  [ "................"
+  , "................"
+  , "................"
+  , "..s..........s.."
+  , "...s..yyyy..s..."
+  , "....syOyyOys...."
+  , ".sssyyykkyyysss."
+  , "s...yOyRRyOy...s"
+  , ".sssyyykkyyysss."
+  , "....syOyyOys...."
+  , "...s..yyyy..s..."
+  , "..s..........s.."
+  , ".s............s."
+  , "................"
+  , "................"
+  , "................"
+  ]
+
 ||| A wraith in a violet hood, holding an hourglass.
 timeWraith : List String
 timeWraith =
@@ -405,6 +447,8 @@ sprite k = map unpack (rows k)
     rows Salamander = salamander
     rows DarkMage = darkMage
     rows TimeWraith = timeWraith
+    rows Automaton = automaton
+    rows CogSpider = cogSpider
     rows Dragon = dragon
     rows Lizardman = lizardman
     rows Yeti = yeti

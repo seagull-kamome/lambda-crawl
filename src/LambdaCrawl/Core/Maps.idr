@@ -198,7 +198,7 @@ world =
   , "M,,,,,,,,,,,T,,,TTTTTTTT,TTT.~=~~~~~=...#..#..~~~~~~~~~~~~~T...........h.M"
   , "M,,T,,T,,,TTT,,,,,,h.....,.....=.....####..#..~~~~~~~~~~~~~.....h........M"
   , "M,,T,,,,,,,,TT,,,TTh..H.....hh.............#....~~~~~~~~~................M"
-  , "M,,T,,,,T,#########::::::..:::::::A::......#........~..h.......h.........M"
+  , "M,,T,,,,T,#########::::::..:::::::A::......#........~..h.......h..7......M"
   , "M,T,,,,,,,#TT,,,,,,:AA:::A:::AA::2:A:......#T.................hT.........M"
   , "MTT,,T,,,,#,,,,,,,,::A:::::A:::::::::.T....####################.....T..h.M"
   , "Mmmmmmmmmm=~mmrmmmm:::::A:::::#:::::::A:::::::::::::::A.....M.#.........MM"
@@ -437,7 +437,13 @@ seleneMap = 35
 export
 depthChests : List (Nat, Pos, ChestSpec)
 depthChests =
-  [ (36, MkPos 10 8, MkChest (Gold 600) False)
+  [ (38, MkPos 0 2, MkChest (Gold 500) False)
+  , (38, MkPos 12 0, MkChest (Found Elixir) False)
+  , (38, MkPos 12 10, MkChest (Gold 700) True)
+  , (39, MkPos 0 0, MkChest (Found BrassCog) False)
+  , (40, MkPos 0 4, MkChest (Found (Gear MirrorShield)) False)
+  , (40, MkPos 0 0, MkChest (Found (Gear LordPlate)) False)
+  , (36, MkPos 10 8, MkChest (Gold 600) False)
   , (37, MkPos 12 0, MkChest (Gold 800) True)
   , (37, MkPos 0 6, MkChest (Found Elixir) False)
   , (13, MkPos 10 1, MkChest (Gold 60) False)
@@ -492,6 +498,33 @@ depthChests =
   ]
 
 ||| Where the warps of the castle and the chutes of the volcano lead.
+||| The levers, plates and shutter floors of the Clockwork Manor.
+||| Made by tools/depths.py --manor.
+export
+manorSwitches : List ((Nat, Pos), Switch)
+manorSwitches =
+  [ ((38, MkPos 4 2), Pulls [(MkPos 9 1, West)])
+  , ((38, MkPos 7 0), Pulls [(MkPos 4 0, West), (MkPos 8 1, West)])
+  , ((38, MkPos 7 2), Pulls [(MkPos 4 0, West), (MkPos 9 1, West)])
+  , ((38, MkPos 5 0), Shuts [(MkPos 4 0, West)])
+  , ((39, MkPos 5 6), Opens [(MkPos 8 5, West)])
+  , ((40, MkPos 2 2), Pulls [(MkPos 7 2, West)])
+  , ((40, MkPos 5 2), Shuts [(MkPos 7 2, West)])
+  ]
+
+||| The riddle doors of the Clockwork Manor, from both sides.
+||| Made by tools/depths.py --manor.
+export
+manorRiddles : List ((Nat, Pos, Dir), (Nat, Nat))
+manorRiddles =
+  [ ((39, MkPos 1 0, West), (0, 1))
+  , ((39, MkPos 0 0, East), (0, 1))
+  , ((40, MkPos 1 4, West), (2, 1))
+  , ((40, MkPos 0 4, East), (2, 1))
+  , ((40, MkPos 10 2, West), (1, 2))
+  , ((40, MkPos 9 2, East), (1, 2))
+  ]
+
 ||| Made by tools/depths.py --warps.
 export
 depthWarps : List ((Nat, Pos), (Nat, Pos))
@@ -634,6 +667,11 @@ dungeon = do
   lVolcano3 <- map ({ look := Indoor SandstoneFloor SandstoneWall }) (parseLevel "Volcano B3" volcano3)
   lSpring1 <- map ({ look := rock }) (parseLevel "Spring B1" spring1)
   lSpring2 <- map ({ look := rock }) (parseLevel "Spring B2" spring2)
+  lManor1 <- map ({ look := rock }) (parseLevel "Manor B1" manor1)
+  lManor2 <- map ({ look := rock }) (parseLevel "Manor B2" manor2)
+  lManor3 <- map ({ look := rock }) (parseLevel "Manor B3" manor3)
+  inManor <- upStair "Manor B1" lManor1
+  doorManor <- cellIn "Manor" world '7'
   inSewer <- upStair "Sewer B1" lSewer1
   inWreck <- upStair "Wreck B1" lWreck1
   inTomb <- upStair "Tomb B1" lTomb1
@@ -660,7 +698,7 @@ dungeon = do
   doorVolcano <- cellIn "Volcano" world '6'
   let floors = [f1, f2, f3, w, t1, t2, tw, f4, f5, mare, sahal, nord, karst
                 , lSewer1, lSewer2, lWreck1, lWreck2, lTomb1, lTomb2, lIceCave1, lIceCave2, lMine1, lMine2, lShrine1, lShrine2, lFrostKeep1, lFrostKeep2, lFrostKeep3, lCastle1, lCastle2, lCastle3, lVolcano1, lVolcano2, lVolcano3
-                , garm, selene, lSpring1, lSpring2]
+                , garm, selene, lSpring1, lSpring2, lManor1, lManor2, lManor3]
       gate = snd lindenGate
       links = both (worldMap, gate1) (labyrinthB1, in1) ++ both (worldMap, gate2) (templeB1, in2)
               ++ both (worldMap, townGate) lindenGate ++ both (worldMap, mareCell) mareGate
@@ -669,6 +707,7 @@ dungeon = do
               ++ both (worldMap, garmCell) garmGate ++ both (worldMap, seleneCell) seleneGate
               ++ both (garmMap, doorSpringGarm) (36, inSpring) ++ both (seleneMap, doorSpringSelene) (37, outSpring)
               ++ stairs floors 36 37
+              ++ both (worldMap, doorManor) (38, inManor) ++ stairs floors 38 39 ++ stairs floors 39 40
               ++ both (townMap, doorSewer) (13, inSewer)
               ++ both (mareMap, doorWreck) (15, inWreck)
               ++ both (sahalMap, doorTomb) (17, inTomb)
@@ -686,7 +725,7 @@ dungeon = do
           [ Depth Labyrinth 0, Depth Labyrinth 1, Depth Labyrinth 2, Overworld, Depth Temple 0, Depth Temple 1, Town Linden
           , Depth Labyrinth 3, Depth Labyrinth 4, Town Mare, Town Sahal, Town Nord, Town Karst
           , Depth Sewer 0, Depth Sewer 1, Depth Wreck 0, Depth Wreck 1, Depth Tomb 0, Depth Tomb 1, Depth IceCave 0, Depth IceCave 1, Depth Mine 0, Depth Mine 1, Depth Shrine 0, Depth Shrine 1, Depth FrostKeep 0, Depth FrostKeep 1, Depth FrostKeep 2, Depth Castle 0, Depth Castle 1, Depth Castle 2, Depth Volcano 0, Depth Volcano 1, Depth Volcano 2
-          , Town Garm, Town Selene, Depth Spring 0, Depth Spring 1 ]
+          , Town Garm, Town Selene, Depth Spring 0, Depth Spring 1, Depth Manor 0, Depth Manor 1, Depth Manor 2 ]
           [ [Slime, GiantRat, Kobold, Skeleton]
           , [Kobold, Skeleton, Bat, Zombie]
           , [Skeleton, Bat, Zombie, Ogre]
@@ -720,7 +759,10 @@ dungeon = do
           , [FireGiant, Salamander, DarkMage]
           , [], []
           , [Lizardman, Mummy, TimeWraith]
-          , [Mummy, TimeWraith, DarkMage] ]
+          , [Mummy, TimeWraith, DarkMage]
+          , [CogSpider, Automaton, Golem]
+          , [Automaton, CogSpider, DarkMage]
+          , [Automaton, Golem, DeathKnight] ]
           [ ((townMap, MkPos 2 6), Elder), ((townMap, MkPos 18 6), Guard)
           , ((townMap, MkPos 7 2), Traveler), ((townMap, MkPos 13 10), Scholar)
           , ((mareMap, MkPos 10 4), Fisher), ((mareMap, MkPos 4 9), Sailor)
@@ -729,7 +771,8 @@ dungeon = do
           , ((karstMap, MkPos 10 7), Miner), ((karstMap, MkPos 6 12), Hermit) ]
           [ ((0, MkPos 2 8), 0), ((1, MkPos 0 6), 1), ((2, MkPos 5 0), 2)
           , ((labyrinthB4, MkPos 3 7), 3), ((labyrinthB5, MkPos 6 4), 4), ((5, MkPos 2 1), 5)
-          , ((13, MkPos 1 0), 6), ((15, MkPos 9 0), 7), ((17, MkPos 6 8), 8), ((19, MkPos 6 8), 9), ((21, MkPos 1 0), 10), ((23, MkPos 1 10), 11), ((25, MkPos 6 9), 12), ((28, MkPos 1 10), 13), ((31, MkPos 6 9), 14) ]
+          , ((13, MkPos 1 0), 6), ((15, MkPos 9 0), 7), ((17, MkPos 6 8), 8), ((19, MkPos 6 8), 9), ((21, MkPos 1 0), 10), ((23, MkPos 1 10), 11), ((25, MkPos 6 9), 12), ((28, MkPos 1 10), 13), ((31, MkPos 6 9), 14)
+          , ((38, MkPos 1 0), 15), ((39, MkPos 4 5), 16) ]
           [ (worldMap, MkPos 20 16), (worldMap, MkPos 24 17), (worldMap, MkPos 30 20), (worldMap, MkPos 35 21) ]
           [ (Linden, lindenGate), (Mare, mareGate), (Sahal, sahalGate), (Nord, nordGate), (Karst, karstGate), (Garm, garmGate), (Selene, seleneGate) ]
-          zonesOf depthWarps)
+          zonesOf depthWarps manorSwitches manorRiddles)

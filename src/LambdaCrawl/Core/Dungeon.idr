@@ -13,7 +13,7 @@ import LambdaCrawl.Core.Monster
 ||| `DragonFang` is the proof of the dragon's fall: coming home with it wins.
 public export
 data Item = Potion | Antidote | Herb | IronKey | Orb | DragonFang | Gear GearKind
-  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll | GoldNeedle | MapScroll | YouthPotion
+  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll | GoldNeedle | MapScroll | YouthPotion | BrassCog
   -- Unknown: a piece of gear not yet identified; the name shows only the slot.
   | Unknown GearKind
 
@@ -31,6 +31,7 @@ Eq Item where
   GoldNeedle == GoldNeedle = True
   MapScroll == MapScroll = True
   YouthPotion == YouthPotion = True
+  BrassCog == BrassCog = True
   FireFlask == FireFlask = True
   SmokeBall == SmokeBall = True
   ReturnScroll == ReturnScroll = True
@@ -52,6 +53,7 @@ Show Item where
   show GoldNeedle = "GoldNeedle"
   show MapScroll = "MapScroll"
   show YouthPotion = "YouthPotion"
+  show BrassCog = "BrassCog"
   show FireFlask = "FireFlask"
   show SmokeBall = "SmokeBall"
   show ReturnScroll = "ReturnScroll"
@@ -106,7 +108,7 @@ record ChestSpec where
   trapped : Bool
 
 public export
-data Site = Labyrinth | Temple | Sewer | Wreck | Tomb | IceCave | Mine | Shrine | FrostKeep | Castle | Volcano | Spring
+data Site = Labyrinth | Temple | Sewer | Wreck | Tomb | IceCave | Mine | Shrine | FrostKeep | Castle | Volcano | Spring | Manor
 
 public export
 Eq Site where
@@ -122,6 +124,7 @@ Eq Site where
   Castle == Castle = True
   Volcano == Volcano = True
   Spring == Spring = True
+  Manor == Manor = True
   _ == _ = False
 
 public export
@@ -138,6 +141,7 @@ Show Site where
   show Castle = "Castle"
   show Volcano = "Volcano"
   show Spring = "Spring"
+  show Manor = "Manor"
 
 ||| The towns of the world.
 public export
@@ -287,6 +291,12 @@ Show Person where
 
 ||| Maps are numbered by their position in `floors`; `places` and
 ||| `monsters` go with them.
+||| What a cell of the Clockwork Manor works, given as portcullises (cell
+||| and side): a lever flips them, the last plate of the floor's set raises
+||| them, a shutter floor drops them.
+public export
+data Switch = Pulls (List (Pos, Dir)) | Opens (List (Pos, Dir)) | Shuts (List (Pos, Dir))
+
 public export
 record Dungeon where
   constructor MkDungeon
@@ -320,6 +330,11 @@ record Dungeon where
   zones : List (Nat, (Int, Int, Int, Int), List MonsterKind)
   ||| Where a warp or a chute takes the party.
   warps : List ((Nat, Pos), (Nat, Pos))
+  ||| What each lever, plate and shutter floor works, by map and cell.
+  switches : List ((Nat, Pos), Switch)
+  ||| The riddle of each riddle door, by map, cell and side: its number and
+  ||| the right answer.
+  riddles : List ((Nat, Pos, Dir), (Nat, Nat))
 
 export
 chestAt : Dungeon -> Nat -> Pos -> Maybe ChestSpec
