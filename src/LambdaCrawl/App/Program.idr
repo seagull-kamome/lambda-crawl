@@ -293,7 +293,18 @@ parameters (t : Catalog) (cm : ColorMode)
     (t.label (InnTitle g.gold), map (\(n, r) => entry n (g.gold >= innCost r g) (t.label (StayFor r (innCost r g))))
                                     (numbered allRooms))
   menuLines g ShopMenu =
-    (t.shopTitle g.gold, [entry 0 True (t.label BuyEntry), entry 1 True (t.label SellEntry)])
+    (t.shopTitle g.gold, [entry 0 True (t.label BuyEntry), entry 1 True (t.label SellEntry), entry 2 True (t.label AppraiseEntry)])
+  menuLines g AppraiseMenu =
+    ( t.label (AppraiseTitle g.gold)
+    , case unknowns g.inventory of
+        [] => [styled dim (t.label NothingToAppraise)]
+        is => map (\(n, i) => let fee = maybe 0 appraiseFee (gearOf i)
+                              in entry n (g.gold >= fee) (padTo 16 (t.itemName i) ++ show fee ++ " G")) (numbered is) )
+  menuLines g BishopMenu =
+    ( t.label BishopTitle
+    , case unknowns g.inventory of
+        [] => [styled dim (t.label NothingToAppraise)]
+        is => map (\(n, i) => entry n True (t.itemName i)) (numbered is) )
   menuLines g BuyMenu =
     ( t.shopTitle g.gold
     , map (\(n, i) => entry n (g.gold >= itemPrice i) (padTo 16 (t.itemName i) ++ show (itemPrice i) ++ " G"))
@@ -311,12 +322,13 @@ parameters (t : Catalog) (cm : ColorMode)
     (t.label (TempleTitle g.gold), memberEntries needsCare careText g)
     where
       needsCare : Character -> Bool
-      needsCare c = not (alive c) || c.poisoned || c.paralyzed
+      needsCare c = not (alive c) || c.poisoned || c.paralyzed || bewitched c
 
       careText : Character -> String
       careText c =
         if not (alive c) then t.dead ++ "  " ++ t.label (ReviveFor (reviveCost c))
         else if c.poisoned || c.paralyzed then hpText c ++ statusMarks c ++ "  " ++ t.label (TreatFor treatCost)
+        else if bewitched c then hpText c ++ "  " ++ t.label (UncurseFor uncurseCost)
         else hpText c ++ "  " ++ t.label Healthy
   menuLines g ItemMenu =
     ( t.itemsTitle
@@ -336,7 +348,8 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g CampMenu =
     ( t.label (CampTitle g.day)
     , [ entry 0 True (t.label CampItems), entry 1 True (t.label CampSpells), entry 2 True (t.label CampMembers)
-      , entry 3 True (t.label CampQuests), entry 4 True (t.label CampSleep), entry 5 True (t.label CampBreak) ] )
+      , entry 3 True (t.label CampQuests), entry 4 True (t.label CampSleep)
+      , entry 5 (any (\c => c.cls == Bishop && alive c) g.party) (t.label CampAppraise), entry 6 True (t.label CampBreak) ] )
   menuLines g QuestLog =
     ( t.label QuestLogTitle
     , (case g.quests of
@@ -366,7 +379,7 @@ parameters (t : Catalog) (cm : ColorMode)
                 , entry 0 (isJust (gearIn w c)) (t.label (TakeOff (maybe "-" t.gearName (gearIn w c))))
                   :: (case gearChoices g w of
                         [] => [styled dim (t.label NoGearToUse)]
-                        ks => map (\(n, k) => entry (S n) (alive c && canUse c.cls k) (t.gearName k)) (numbered ks)) )
+                        ks => map (\(n, i) => entry (S n) (alive c && maybe False (canUse c.cls) (gearOf i)) (t.itemName i)) (numbered ks)) )
   menuLines g TavernMenu =
     ( t.label (TavernTitle (length g.party) (length g.roster))
     , [ entry 0 True (t.label RecruitEntry), entry 1 True (t.label JoinEntry), entry 2 True (t.label LeaveEntry)

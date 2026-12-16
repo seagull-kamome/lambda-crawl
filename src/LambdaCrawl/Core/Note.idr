@@ -42,6 +42,12 @@ data Note
   | Grew String Nat                  -- an ability (in screen order) went up
   | Critical String MonsterKind      -- a ninja's blow kills outright
   | ClassChanged String Class
+  | CurseStruck String GearKind      -- the piece just put on is cursed
+  | StuckCursed String GearKind      -- a cursed piece will not come off
+  | Appraised GearKind
+  | AppraiseFailed String
+  | NoBishop
+  | Uncursed String                  -- the temple broke the cursed gear
   | Wiped
   | Unlocked
   | LockedDoor
@@ -155,6 +161,12 @@ Show Note where
   show (Grew a n) = "Grew " ++ a ++ " " ++ show n
   show (Critical a k) = "Critical " ++ a ++ " " ++ show k
   show (ClassChanged a c) = "ClassChanged " ++ a ++ " " ++ show c
+  show (CurseStruck a k) = "CurseStruck " ++ a ++ " " ++ show k
+  show (StuckCursed a k) = "StuckCursed " ++ a ++ " " ++ show k
+  show (Appraised k) = "Appraised " ++ show k
+  show (AppraiseFailed a) = "AppraiseFailed " ++ a
+  show NoBishop = "NoBishop"
+  show (Uncursed a) = "Uncursed " ++ a
   show Wiped = "Wiped"
   show Unlocked = "Unlocked"
   show LockedDoor = "LockedDoor"

@@ -25,6 +25,8 @@ data Menu
   | ShopMenu              -- buy or sell
   | BuyMenu
   | SellMenu
+  | AppraiseMenu          -- the shop identifies gear
+  | BishopMenu            -- a bishop identifies gear, from the camp
   | TempleMenu
   | ItemMenu
   | ItemTarget Item       -- whom to give the potion or the gear
@@ -61,6 +63,8 @@ Eq Menu where
   ShopMenu == ShopMenu = True
   BuyMenu == BuyMenu = True
   SellMenu == SellMenu = True
+  AppraiseMenu == AppraiseMenu = True
+  BishopMenu == BishopMenu = True
   TempleMenu == TempleMenu = True
   ItemMenu == ItemMenu = True
   ItemTarget a == ItemTarget b = a == b
@@ -98,6 +102,8 @@ Show Menu where
   show ShopMenu = "ShopMenu"
   show BuyMenu = "BuyMenu"
   show SellMenu = "SellMenu"
+  show AppraiseMenu = "AppraiseMenu"
+  show BishopMenu = "BishopMenu"
   show TempleMenu = "TempleMenu"
   show ItemMenu = "ItemMenu"
   show (ItemTarget i) = "ItemTarget " ++ show i
@@ -201,12 +207,8 @@ battleStock g = nub (filter battleItem g.inventory)
 ||| The gear in the inventory a member could change to, one entry per kind:
 ||| weapons, or armour.
 export
-gearChoices : Game -> Slot -> List GearKind
-gearChoices g w = nub (mapMaybe slot g.inventory)
-  where
-    slot : Item -> Maybe GearKind
-    slot (Gear k) = if slotOf k == w then Just k else Nothing
-    slot _ = Nothing
+gearChoices : Game -> Slot -> List Item
+gearChoices g w = nub (filter (\i => maybe False (\k => slotOf k == w) (gearOf i)) g.inventory)
 
 ||| Whom a spell aimed at one member can touch: the dead for the raising,
 ||| the living otherwise.
@@ -234,6 +236,9 @@ pick g InnMenu n =
     Nothing => (Nothing, InnMenu)
 pick g ShopMenu 0 = (Nothing, BuyMenu)
 pick g ShopMenu 1 = (Nothing, SellMenu)
+pick g ShopMenu 2 = (Nothing, AppraiseMenu)
+pick g AppraiseMenu n = (Just (Core (Appraise n)), AppraiseMenu)
+pick g BishopMenu n = (Just (Core (BishopAppraise n)), BishopMenu)
 pick g ShopMenu _ = (Nothing, ShopMenu)
 pick g BuyMenu n = (Just (Core (Buy n)), BuyMenu)
 pick g SellMenu n = (Just (Core (Sell n)), SellMenu)
@@ -243,7 +248,8 @@ pick g CampMenu 1 = (Nothing, CasterMenu)
 pick g CampMenu 2 = (Nothing, DetailPick)
 pick g CampMenu 3 = (Nothing, QuestLog)
 pick g CampMenu 4 = (Just (Core Bivouac), CampMenu)
-pick g CampMenu 5 = (Nothing, NoMenu)
+pick g CampMenu 5 = (Nothing, BishopMenu)
+pick g CampMenu 6 = (Nothing, NoMenu)
 pick g QuestLog _ = (Nothing, QuestLog)
 pick g CampMenu _ = (Nothing, CampMenu)
 pick g ItemMenu n =
@@ -340,7 +346,9 @@ pick g (Detail i) n =
 pick g (GearPick i w) 0 = (Just (Core (Unequip i w)), Detail i)
 pick g (GearPick i w) (S n) =
   case getAt n (gearChoices g w) of
-    Just k => (Just (Core (Equip k i)), Detail i)
+    Just (Unknown k) => (Just (Core (EquipUnknown k i)), Detail i)
+    Just (Gear k) => (Just (Core (Equip k i)), Detail i)
+    Just _ => (Nothing, GearPick i w)
     Nothing => (Nothing, GearPick i w)
 pick g OptionsMenu 0 = (Just ToggleLang, OptionsMenu)
 pick g OptionsMenu 1 = (Just ToggleColor, OptionsMenu)
@@ -352,6 +360,8 @@ back : Game -> Menu -> Menu
 back _ (ItemTarget _) = ItemMenu
 back _ BuyMenu = ShopMenu
 back _ SellMenu = ShopMenu
+back _ AppraiseMenu = ShopMenu
+back _ BishopMenu = CampMenu
 back g ItemMenu = if camping g then CampMenu else NoMenu
 back g CasterMenu = if camping g then CampMenu else NoMenu
 back g DetailPick = if camping g then CampMenu else NoMenu

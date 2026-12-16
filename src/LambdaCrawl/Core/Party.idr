@@ -166,6 +166,8 @@ baseUse c ThiefDagger = c == Thief
 baseUse _ Katana = False
 baseUse _ LordPlate = False
 baseUse _ Shuriken = False
+baseUse _ CursedBlade = True
+baseUse _ CursedMail = True
 
 ||| Which classes may use a piece of gear: the new classes use what their
 ||| kin uses, and each has its own piece.
@@ -408,11 +410,11 @@ setGear s k c =
 
 ||| A member who takes up class `k`: the spells known so far are kept, the
 ||| level and experience start again, and the gear the new class cannot use
-||| comes off (returned).
+||| comes off (returned), unless it is cursed.
 export
 changeClass : Class -> Character -> (Character, List GearKind)
 changeClass k c =
   let c1 = { cls := k, level := 1, xp := 0, learned := spellsOf c } c
-      off = filter (\s => maybe False (not . canUse k) (gearIn s c1)) allSlots
+      off = filter (\s => maybe False (\g => not (canUse k g) && not (cursed g)) (gearIn s c1)) allSlots
       c2 = foldl (\ch, s => setGear s Nothing ch) c1 off
   in ({ sp := min c2.sp (maxSp c2) } c2, mapMaybe (\s => gearIn s c1) off)

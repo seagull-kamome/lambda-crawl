@@ -41,6 +41,9 @@ data Command
   | ChangeClass Nat Class  -- this member takes up another class, at the tavern
   | Bivouac             -- a night in the open, from the camp
   | Equip GearKind Nat  -- give this gear to this member
+  | EquipUnknown GearKind Nat  -- give this gear, not yet identified, to this member
+  | Appraise Nat        -- the shop identifies the n-th of `unknowns`
+  | BishopAppraise Nat  -- a bishop tries to identify the n-th of `unknowns`, from the camp
   | CastOutside Nat Spell (Maybe Nat)  -- caster, spell, ally target
   | Give Order   -- the order of the member whose turn it is to choose
   | Run          -- the whole party tries to flee
@@ -76,6 +79,9 @@ Show Command where
   show (ChangeClass i k) = "ChangeClass " ++ show i ++ " " ++ show k
   show Bivouac = "Bivouac"
   show (Equip k i) = "Equip " ++ show k ++ " " ++ show i
+  show (EquipUnknown k i) = "EquipUnknown " ++ show k ++ " " ++ show i
+  show (Appraise n) = "Appraise " ++ show n
+  show (BishopAppraise n) = "BishopAppraise " ++ show n
   show (CastOutside i s t) = "CastOutside " ++ show i ++ " " ++ show s ++ " " ++ show t
   show (Give o) = "Give (" ++ show o ++ ")"
   show Run = "Run"
@@ -574,6 +580,55 @@ treatCost = 20
 raise : Character -> Character
 raise c = cure ({ hp := 1 } c)
 
+||| The temple breaks a member's cursed gear for this much.
+export
+uncurseCost : Nat
+uncurseCost = 200
+
+||| Whether a member wears a cursed piece.
+export
+bewitched : Character -> Bool
+bewitched c = any (maybe False cursed . flip gearIn c) allSlots
+
+||| The pieces not yet identified, one entry per kind, in the order found.
+export
+unknowns : List Item -> List Item
+unknowns inv = nub (filter (\i => case i of
+                                    Unknown _ => True
+                                    _ => False) inv)
+
+||| Identify one piece: it becomes the gear it is.
+identify : GearKind -> Game -> Game
+identify k g = addNotes [Appraised k] ({ inventory $= replaceOne (Unknown k) (Gear k) } g)
+  where
+    replaceOne : Item -> Item -> List Item -> List Item
+    replaceOne _ _ [] = []
+    replaceOne a b (x :: xs) = if x == a then b :: xs else x :: replaceOne a b xs
+
+appraise : Nat -> Game -> Game
+appraise n g =
+  if not (atDoor Shop g) then addNotes [NotHere Shop] g else
+  case getAt n (unknowns g.inventory) of
+    Just (Unknown k) =>
+      let fee = appraiseFee k
+      in if g.gold < fee then addNotes [TooPoor fee] g
+         else identify k ({ gold $= (`minus` fee) } g)
+    _ => g
+
+||| The bishop of the highest level who can act tries: (50 + 5 x level) %,
+||| at most 95 %.  A failure leaves the piece as it was.
+bishopAppraise : Nat -> Game -> Game
+bishopAppraise n g =
+  case getAt n (unknowns g.inventory) of
+    Just (Unknown k) =>
+      case sortBy (\a, b => compare b.level a.level) (filter (\c => canAct c && c.cls == Bishop) g.party) of
+        [] => addNotes [NoBishop] g
+        (b :: _) =>
+          let (ok, r) = chance (min 95 (50 + 5 * b.level)) 100 g.rng
+              g' : Game = { rng := r } g
+          in if ok then identify k g' else addNotes [AppraiseFailed b.name] g'
+    _ => g
+
 ||| The temple's care for member `i`: raising the dead, or curing.
 care : Nat -> Game -> Game
 care i g =
@@ -588,7 +643,13 @@ care i g =
       else if c.poisoned || c.paralyzed
         then if g.gold < treatCost then addNotes [TooPoor treatCost] g
              else addNotes [Treated c.name] ({ gold $= (`minus` treatCost), party $= updateAt i cure } g)
+      else if bewitched c
+        then if g.gold < uncurseCost then addNotes [TooPoor uncurseCost] g
+             else addNotes [Uncursed c.name] ({ gold $= (`minus` uncurseCost), party $= updateAt i breakCurses } g)
       else addNotes [NoTreatment c.name] g
+  where
+    breakCurses : Character -> Character
+    breakCurses m = foldl (\ch, s => if maybe False cursed (gearIn s ch) then setGear s Nothing ch else ch) m allSlots
 
 ||| Take off what a member has in a slot, even from the dead, and put it
 ||| in the inventory.
@@ -599,8 +660,9 @@ unequip i s g =
     Just c =>
       case gearIn s c of
         Nothing => g
-        Just k => addNotes [TookOff c.name k]
-                    ({ party $= updateAt i (setGear s Nothing), inventory $= (++ [Gear k]) } g)
+        Just k => if cursed k then addNotes [StuckCursed c.name k] g
+                  else addNotes [TookOff c.name k]
+                         ({ party $= updateAt i (setGear s Nothing), inventory $= (++ [Gear k]) } g)
 
 ||| An antidote cures one living member of poison.
 ||| A herb heals 1d4+2.
@@ -757,20 +819,31 @@ leave i g =
     dropAt Z (_ :: xs) = xs
     dropAt (S k) (x :: xs) = x :: dropAt k xs
 
-||| Equip a living member who may use the gear; what they had goes back to
-||| the inventory.
-equip : GearKind -> Nat -> Game -> Game
-equip k i g =
+||| Put on `item`, which is the gear `k`, known or not; it is known once
+||| worn.  A cursed piece already in the slot stays.
+equipAs : Item -> GearKind -> Nat -> Game -> Game
+equipAs item k i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (has (Gear k) g) || not (alive c) || not (canUse c.cls k)
+      if not (has item g) || not (alive c) || not (canUse c.cls k)
          then addNotes [CannotEquip c.name k] g
-         else let old = gearIn (slotOf k) c
-                  c' = setGear (slotOf k) (Just k) c
-              in addNotes [Equipped c.name k]
-                   ({ party $= updateAt i (const c')
-                    , inventory $= \inv => removeOne (Gear k) inv ++ maybe [] (\o => [Gear o]) old } g)
+         else let old = gearIn (slotOf k) c in
+              case old of
+                Just o => if cursed o then addNotes [StuckCursed c.name o] g else put c old
+                Nothing => put c old
+  where
+    put : Character -> Maybe GearKind -> Game
+    put c old =
+      let c' = setGear (slotOf k) (Just k) c
+      in addNotes (Equipped c.name k :: (if cursed k then [CurseStruck c.name k] else []))
+           ({ party $= updateAt i (const c')
+            , inventory $= \inv => removeOne item inv ++ maybe [] (\o => [Gear o]) old } g)
+
+||| Equip a living member who may use the gear; what they had goes back to
+||| the inventory.
+equip : GearKind -> Nat -> Game -> Game
+equip k = equipAs (Gear k) k
 
 ||| Heal member `t` by a roll of `dice` while exploring; no dice heal fully.
 healOutside : Maybe Dice -> Game -> Nat -> Game
@@ -874,6 +947,9 @@ explore (Leave i) g = leave i g
 explore (ChangeClass i k) g = changeClassAt i k g
 explore Bivouac g = bivouac g
 explore (Equip k i) g = equip k i g
+explore (EquipUnknown k i) g = equipAs (Unknown k) k i g
+explore (Appraise n) g = appraise n g
+explore (BishopAppraise n) g = bishopAppraise n g
 explore (CastOutside i s t) g = castOutside i s t g
 explore c g = maybe g (\d => move d g) (moveDir c g.facing)
 

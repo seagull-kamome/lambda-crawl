@@ -845,8 +845,8 @@ menuTests =
       (pick start InnMenu 0, pick start InnMenu 4, pick start InnMenu 5)
   , check "the temple cares for the member chosen" (Just (Core (Care 3)), TempleMenu) (pick start TempleMenu 3)
   , check "the camp leads to items, spells, members, quests, sleep and away"
-      [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Nothing, QuestLog), (Just (Core Bivouac), CampMenu), (Nothing, NoMenu)]
-      (map (pick start CampMenu) [0, 1, 2, 3, 4, 5])
+      [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Nothing, QuestLog), (Just (Core Bivouac), CampMenu), (Nothing, BishopMenu), (Nothing, NoMenu)]
+      (map (pick start CampMenu) [0, 1, 2, 3, 4, 5, 6])
   , check "back from the camp's lists is the camp" [CampMenu, CampMenu, CampMenu]
       (map (back start) [ItemMenu, CasterMenu, DetailPick])
   , check "gear in the items is not used from there" (Nothing, ItemMenu) (pick ({ inventory := [Gear Sword] } start) ItemMenu 0)
@@ -857,7 +857,7 @@ menuTests =
       (pick start (GearPick 1 Arm) 0)
   , check "the gear to change to, by kind" (Just (Core (Equip Mace 2)), Detail 2)
       (pick ({ inventory := [Gear Leather, Gear Sword, Gear Mace, Gear Sword] } start) (GearPick 2 Hand) 2)
-  , check "each slot is offered its own gear" ([Sword, Mace], [Leather], [SmallShield], [IronHelm])
+  , check "each slot is offered its own gear" ([Gear Sword, Gear Mace], [Gear Leather], [Gear SmallShield], [Gear IronHelm])
       (let g = { inventory := [Gear Leather, Gear Sword, Gear IronHelm, Gear Mace, Gear SmallShield, Gear Sword] } start
        in (gearChoices g Hand, gearChoices g Body, gearChoices g Arm, gearChoices g Head))
   , check "a shield and a helm add to the armour class" (Just 3)
@@ -1385,7 +1385,7 @@ depthTests =
   , check "only a fighter wields the rune blade" [Fighter] (filter (\c => canUse c RuneBlade) [Fighter, Thief, Priest, Mage])
   , check "the rune blade lies in the deepest room of the old castle" [Just (Depth Castle 2)]
       (map (\(f, _, _) => Just (placeOf dun f)) (filter (\(_, _, c) => case c.loot of
-                                                                        Found (Gear RuneBlade) => True
+                                                                        Found (Unknown RuneBlade) => True
                                                                         _ => False) dun.chests))
   ]
 
@@ -1708,6 +1708,47 @@ eliteTests =
        in isJust (loadText dun v10))
   ]
 
+appraiseTests : List Result
+appraiseTests =
+  [ check "an unknown piece shows only its slot and sells for an eighth" (187, 0)
+      (sellPrice (Unknown Katana), sellPrice (Gear CursedBlade))
+  , check "the shop identifies for half the price" (Just [Gear Katana], 250)
+      (let g = step (Appraise 0) ({ gold := 1000, inventory := [Unknown Katana] } (atDoorOf 's'))
+       in (Just g.inventory, g.gold))
+  , check "only what is unknown is offered, once per kind" [Unknown Katana, Unknown Mithril]
+      (unknowns [Potion, Unknown Katana, Gear Sword, Unknown Mithril, Unknown Katana])
+  , check "a bishop identifies from the camp, sooner or later" True
+      (let g = { party $= updateAt 2 ({ cls := Bishop, level := 9 }), inventory := [Unknown Shuriken] } start
+       in any (\s => (step (BishopAppraise 0) ({ rng := fromSeed s } g)).inventory == [Gear Shuriken]) seeds)
+  , check "without a bishop nothing happens" [Unknown Shuriken]
+      (step (BishopAppraise 0) ({ inventory := [Unknown Shuriken] } start)).inventory
+  , check "an unknown piece can be worn and is known then" (Just (Just Katana), [])
+      (let g = step (EquipUnknown Katana 0) ({ party $= updateAt 0 ({ cls := Samurai }), inventory := [Unknown Katana] } start)
+       in (map (.wielded) (memberAt 0 g.party), g.inventory))
+  , check "a cursed piece will not come off" (Just (Just CursedBlade), True)
+      (let g = step (Unequip 0 Hand) (step (EquipUnknown CursedBlade 0) ({ inventory := [Unknown CursedBlade] } start))
+       in (map (.wielded) (memberAt 0 g.party), any (\n => case n of
+                                                              StuckCursed _ _ => True
+                                                              _ => False) g.notes))
+  , check "nor be swapped for another" (Just (Just CursedBlade))
+      (let g = step (Equip Sword 0) (step (EquipUnknown CursedBlade 0) ({ inventory := [Unknown CursedBlade, Gear Sword] } start))
+       in map (.wielded) (memberAt 0 g.party))
+  , check "the curse weakens the blow" True
+      (maybe False (\c => attackBonus ({ wielded := Just CursedBlade } c) < attackBonus c) (memberAt 0 start.party))
+  , check "the temple breaks the curse for 200 G" (Just Nothing, 100)
+      (let g = { gold := 300, party $= updateAt 0 ({ wielded := Just CursedBlade }) } (atDoorOf 't')
+           g' = step (Care 0) g
+       in (map (.wielded) (memberAt 0 g'.party), g'.gold))
+  , check "a cursed piece stays on through a change of class" (Just (Just CursedMail))
+      (let (c, _) = changeClass Mage ({ worn := Just CursedMail } (plainCharacter "a" Fighter 3 10 10 0 0)) in Just c.worn)
+  , check "the castle holds the katana and the lord's plate, unknown" True
+      (all (\k => any (\(_, _, c) => case c.loot of
+                                        Found (Unknown k') => k' == k
+                                        _ => False) dun.chests) [Katana, LordPlate, Shuriken, CursedBlade, CursedMail])
+  , check "unknown gear is saved as unknown" (Just [Unknown Katana, Gear Katana])
+      (map (.inventory) (loadText dun (saveText ({ inventory := [Unknown Katana, Gear Katana] } start))))
+  ]
+
 main : IO ()
 main = do
   goldens <- sequence
@@ -1722,7 +1763,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

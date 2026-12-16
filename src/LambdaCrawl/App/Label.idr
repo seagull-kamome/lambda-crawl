@@ -67,6 +67,12 @@ data Label
   | JoinTitle
   | NobodyWaiting
   | LeaveTitle
+  | AppraiseEntry
+  | AppraiseTitle Nat     -- the gold
+  | NothingToAppraise
+  | CampAppraise
+  | BishopTitle
+  | UncurseFor Nat
   | ChangeEntry
   | ChangeWhoTitle
   | ChangeToTitle String  -- the member's name
