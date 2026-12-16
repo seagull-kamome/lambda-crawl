@@ -1827,6 +1827,9 @@ ageTests =
                    in case g'.mode of
                         Exploring => any alive g'.party
                         _ => True) seeds)
+  , check "restarting makes everyone young again, even the ones old age took" (Just (216, False, Female))
+      (let g = step Restart ({ mode := Defeated, party $= updateAt 1 ({ hp := 0, age := 900, expired := True }) } start)
+       in map (\c => (c.age, c.expired, c.sex)) (memberAt 1 g.party))
   , check "the dead do not grow older" 216
       (let (c, _, _) = ageBy 120 ({ hp := 0 } (recruit "a" Fighter)) (fromSeed 1) in c.age)
   , check "no toll before old age" True
