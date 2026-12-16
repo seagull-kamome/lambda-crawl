@@ -9,7 +9,7 @@ public export
 data GearKind = Dagger | Mace | Sword | Leather | ChainMail | Cloak | FlameSword | HolyMace | Mithril
   | CoralMail | RuneBlade
   | SmallShield | LargeShield | MirrorShield | LeatherCap | IronHelm | MithrilHelm
-  | OakStaff | MageStaff | ThiefDagger
+  | OakStaff | MageStaff | ThiefDagger | Katana | LordPlate | Shuriken
 
 public export
 Eq GearKind where
@@ -33,6 +33,9 @@ Eq GearKind where
   OakStaff == OakStaff = True
   MageStaff == MageStaff = True
   ThiefDagger == ThiefDagger = True
+  Katana == Katana = True
+  LordPlate == LordPlate = True
+  Shuriken == Shuriken = True
   _ == _ = False
 
 public export
@@ -57,12 +60,15 @@ Show GearKind where
   show OakStaff = "OakStaff"
   show MageStaff = "MageStaff"
   show ThiefDagger = "ThiefDagger"
+  show Katana = "Katana"
+  show LordPlate = "LordPlate"
+  show Shuriken = "Shuriken"
 
 ||| Everything there is, in the order the save lists it.
 export
 allGear : List GearKind
 allGear = [ Dagger, Mace, Sword, Leather, ChainMail, Cloak, FlameSword, HolyMace, Mithril, CoralMail, RuneBlade
-          , SmallShield, LargeShield, MirrorShield, LeatherCap, IronHelm, MithrilHelm, OakStaff, MageStaff, ThiefDagger ]
+          , SmallShield, LargeShield, MirrorShield, LeatherCap, IronHelm, MithrilHelm, OakStaff, MageStaff, ThiefDagger, Katana, LordPlate, Shuriken ]
 
 ||| Where a piece of gear is worn.
 public export
@@ -99,6 +105,8 @@ slotOf RuneBlade = Hand
 slotOf OakStaff = Hand
 slotOf MageStaff = Hand
 slotOf ThiefDagger = Hand
+slotOf Katana = Hand
+slotOf Shuriken = Hand
 slotOf SmallShield = Arm
 slotOf LargeShield = Arm
 slotOf MirrorShield = Arm
@@ -127,6 +135,8 @@ hitBonus RuneBlade = 4
 hitBonus OakStaff = 1
 hitBonus MageStaff = 1
 hitBonus ThiefDagger = 4
+hitBonus Katana = 5
+hitBonus Shuriken = 5
 hitBonus _ = 0
 
 export
@@ -140,6 +150,8 @@ damageBonus RuneBlade = 6
 damageBonus OakStaff = 1
 damageBonus MageStaff = 2
 damageBonus ThiefDagger = 2
+damageBonus Katana = 6
+damageBonus Shuriken = 4
 damageBonus _ = 0
 
 export
@@ -155,6 +167,7 @@ acBonus MirrorShield = 3
 acBonus LeatherCap = 1
 acBonus IronHelm = 2
 acBonus MithrilHelm = 3
+acBonus LordPlate = 8
 acBonus _ = 0
 
 export
@@ -179,3 +192,6 @@ gearPrice MithrilHelm = 800
 gearPrice OakStaff = 40
 gearPrice MageStaff = 700
 gearPrice ThiefDagger = 250
+gearPrice Katana = 1500
+gearPrice LordPlate = 1500
+gearPrice Shuriken = 1200

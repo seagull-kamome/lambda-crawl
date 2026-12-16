@@ -289,7 +289,10 @@ melee j c st =
       in if d20 + attackBonus c + blessing + (if isAsleep f st'.pack then 4 else 0) >= ac
             then let (dmg, g2) = roll (damageDice c) g1
                      dmg' = max 1 (dmg + holy)
-                 in woundFoe f dmg' (say (Hit c.name k dmg') ({ gen := g2 } st'))
+                     (deadly, g3) = if c.cls == Ninja && not (elem k [Dragon, Golem, DeathKnight])
+                                      then chance (min 30 (2 * c.level)) 100 g2 else (False, g2)
+                 in if deadly then woundFoe f 10000 (say (Critical c.name k) ({ gen := g3 } st'))
+                    else woundFoe f dmg' (say (Hit c.name k dmg') ({ gen := g3 } st'))
             else say (Miss c.name k) ({ gen := g1 } st')
 
 spendSp : Nat -> Nat -> RoundState -> RoundState

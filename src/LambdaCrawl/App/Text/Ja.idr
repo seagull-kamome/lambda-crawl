@@ -62,6 +62,9 @@ gearName MithrilHelm = "ミスリルの兜"
 gearName OakStaff = "樫の杖"
 gearName MageStaff = "魔導の杖"
 gearName ThiefDagger = "盗賊の短剣"
+gearName Katana = "刀"
+gearName LordPlate = "君主の鎧"
+gearName Shuriken = "手裏剣"
 
 export
 itemName : Item -> String
@@ -105,6 +108,10 @@ classFull Fighter = "戦士"
 classFull Thief = "盗賊"
 classFull Priest = "僧侶"
 classFull Mage = "魔術師"
+classFull Samurai = "侍"
+classFull Lord = "君主"
+classFull Ninja = "忍者"
+classFull Bishop = "司教"
 
 raceJa : Race -> String
 raceJa Human = "人間"
@@ -112,6 +119,19 @@ raceJa Elf = "エルフ"
 raceJa Dwarf = "ドワーフ"
 raceJa Gnome = "ノーム"
 raceJa Hobbit = "ホビット"
+
+abilityShortJa : Nat -> String
+abilityShortJa 0 = "力"
+abilityShortJa 1 = "知"
+abilityShortJa 2 = "信"
+abilityShortJa 3 = "生"
+abilityShortJa 4 = "速"
+abilityShortJa _ = "運"
+
+||| What a class asks of the abilities, one word per ability it names.
+needs : (Nat -> String) -> Class -> List String
+needs name c =
+  map (\(n, v) => name n ++ show v) (filter (\(_, v) => v > 3) (zip [0 .. 5] (abilityList (requirement c))))
 
 abilityJa : Nat -> String
 abilityJa 0 = "力"
@@ -263,12 +283,6 @@ epilogueJa 8 = "　お前たちの名は"
 epilogueJa 9 = "　語り継がれよう」"
 epilogueJa _ = ""
 
-||| The ability a class asks for, in screen order.
-needed : Class -> Nat
-needed Fighter = 0
-needed Thief = 4
-needed Priest = 2
-needed Mage = 1
 
 export
 label : Label -> String
@@ -320,7 +334,7 @@ label (AbilityName n) = abilityJa n
 label ResetPoints = "割り振りを戻す"
 label Reroll = "ボーナスを振り直す"
 label Decide = "決める"
-label (ClassNeed c) = "（" ++ abilityJa (needed c) ++ " 11 以上）"
+label (ClassNeed c) = "（" ++ unwords (needs abilityShortJa c) ++ "）"
 label (AbilitiesLine a) =
   "力" ++ show a.str ++ " 知" ++ show a.iq ++ " 信" ++ show a.piety
   ++ " 生" ++ show a.vit ++ " 速" ++ show a.agi ++ " 運" ++ show a.luck
@@ -330,6 +344,9 @@ label NameGuide = "Enter 決定  BS 1 文字消す  Esc 閉じる"
 label JoinTitle = "誰をパーティに入れますか？"
 label NobodyWaiting = "（控えの仲間はいない）"
 label LeaveTitle = "誰をパーティから外しますか？"
+label ChangeEntry = "転職"
+label ChangeWhoTitle = "誰が転職しますか？"
+label (ChangeToTitle a) = a ++ "の転職先（Lv1 から・呪文は残る）"
 label DetailPickTitle = "誰を見ますか？"
 label (DetailHead c l) = classFull c ++ "  レベル " ++ show l
 label (DetailFight ac h d) = "AC " ++ show ac ++ "  命中 " ++ (if h >= 0 then "+" else "") ++ show h ++ "  ダメージ " ++ d
@@ -358,6 +375,10 @@ className Fighter = "戦"
 className Thief = "盗"
 className Priest = "僧"
 className Mage = "魔"
+className Samurai = "侍"
+className Lord = "君"
+className Ninja = "忍"
+className Bishop = "司"
 
 export
 spellName : Spell -> String
@@ -421,6 +442,9 @@ noteText Escaped = "うまく逃げ出した。"
 noteText NoEscape = "逃げられなかった！"
 noteText (Victory x g) = "勝利！ 経験 " ++ show x ++ " 金 " ++ show g
 noteText (LevelUp a l) = a ++ "は Lv" ++ show l ++ " になった！"
+noteText (Grew a n) = a ++ "の" ++ abilityJa n ++ "が上がった。"
+noteText (Critical a k) = a ++ "は" ++ monsterName k ++ "の急所を突いた！"
+noteText (ClassChanged a c) = a ++ "は" ++ classFull c ++ "になった。"
 noteText Wiped = "パーティは全滅した…"
 noteText Unlocked = "鉄の鍵で扉を開けた。"
 noteText LockedDoor = "鍵が掛かっている。"

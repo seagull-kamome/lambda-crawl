@@ -39,6 +39,9 @@ data Note
   | NoEscape
   | Victory Nat Nat                   -- experience for each survivor, gold
   | LevelUp String Nat
+  | Grew String Nat                  -- an ability (in screen order) went up
+  | Critical String MonsterKind      -- a ninja's blow kills outright
+  | ClassChanged String Class
   | Wiped
   | Unlocked
   | LockedDoor
@@ -149,6 +152,9 @@ Show Note where
   show NoEscape = "NoEscape"
   show (Victory x g) = "Victory " ++ show x ++ " " ++ show g
   show (LevelUp a l) = "LevelUp " ++ a ++ " " ++ show l
+  show (Grew a n) = "Grew " ++ a ++ " " ++ show n
+  show (Critical a k) = "Critical " ++ a ++ " " ++ show k
+  show (ClassChanged a c) = "ClassChanged " ++ a ++ " " ++ show c
   show Wiped = "Wiped"
   show Unlocked = "Unlocked"
   show LockedDoor = "LockedDoor"

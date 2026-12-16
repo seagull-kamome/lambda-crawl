@@ -67,6 +67,9 @@ data Label
   | JoinTitle
   | NobodyWaiting
   | LeaveTitle
+  | ChangeEntry
+  | ChangeWhoTitle
+  | ChangeToTitle String  -- the member's name
   | DetailPickTitle
   | DetailHead Class Nat          -- class and level
   | DetailFight Int Int String    -- AC, to-hit bonus, damage dice

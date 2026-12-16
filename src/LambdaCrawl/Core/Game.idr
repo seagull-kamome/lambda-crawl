@@ -38,6 +38,7 @@ data Command
   | ReportQuests        -- at the tavern, for the quests done
   | Join Nat            -- the n-th waiting character joins the party
   | Leave Nat           -- this member goes to wait at the tavern
+  | ChangeClass Nat Class  -- this member takes up another class, at the tavern
   | Bivouac             -- a night in the open, from the camp
   | Equip GearKind Nat  -- give this gear to this member
   | CastOutside Nat Spell (Maybe Nat)  -- caster, spell, ally target
@@ -72,6 +73,7 @@ Show Command where
   show ReportQuests = "ReportQuests"
   show (Join i) = "Join " ++ show i
   show (Leave i) = "Leave " ++ show i
+  show (ChangeClass i k) = "ChangeClass " ++ show i ++ " " ++ show k
   show Bivouac = "Bivouac"
   show (Equip k i) = "Equip " ++ show k ++ " " ++ show i
   show (CastOutside i s t) = "CastOutside " ++ show i ++ " " ++ show s ++ " " ++ show t
@@ -705,6 +707,17 @@ recruitAt n r a c g =
   if not (withinRace r a && qualifies c a && spent r a <= cast g.bonus) then addNotes [NotQualified c] g else
   addNotes [Recruited n] ({ roster $= (++ [recruitAs n r a c]), bonus := 0 } g)
 
+||| Member `i` takes up class `k` at the tavern, if the abilities allow it.
+changeClassAt : Nat -> Class -> Game -> Game
+changeClassAt i k g =
+  if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      if not (alive c) || c.cls == k || not (qualifies k c.abilities) then addNotes [NotQualified k] g
+      else let (c', off) = changeClass k c
+           in addNotes [ClassChanged c.name k] ({ party $= updateAt i (const c'), inventory $= (++ map Gear off) } g)
+
 join : Nat -> Game -> Game
 join i g =
   if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
@@ -858,6 +871,7 @@ explore (TakeQuest q) g = takeQuest q g
 explore ReportQuests g = reportQuests g
 explore (Join i) g = join i g
 explore (Leave i) g = leave i g
+explore (ChangeClass i k) g = changeClassAt i k g
 explore Bivouac g = bivouac g
 explore (Equip k i) g = equip k i g
 explore (CastOutside i s t) g = castOutside i s t g

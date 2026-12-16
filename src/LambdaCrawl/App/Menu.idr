@@ -42,6 +42,8 @@ data Menu
   | NameEntry Race Abilities Class String  -- typing the new character's name
   | JoinMenu              -- who waiting joins the party
   | LeaveMenu             -- which member goes to wait
+  | ChangeWho             -- which member changes class
+  | ChangeTo Nat          -- the class this member takes up
   | History Nat           -- the messages, this many back from the newest
   | HelpMenu
   | DetailPick            -- whose details to show
@@ -76,6 +78,8 @@ Eq Menu where
   NameEntry r a c s == NameEntry q b d t = r == q && a == b && c == d && s == t
   JoinMenu == JoinMenu = True
   LeaveMenu == LeaveMenu = True
+  ChangeWho == ChangeWho = True
+  ChangeTo a == ChangeTo b = a == b
   History a == History b = a == b
   HelpMenu == HelpMenu = True
   DetailPick == DetailPick = True
@@ -111,6 +115,8 @@ Show Menu where
   show (NameEntry r a c s) = "NameEntry " ++ show r ++ " " ++ show a ++ " " ++ show c ++ " " ++ show s
   show JoinMenu = "JoinMenu"
   show LeaveMenu = "LeaveMenu"
+  show ChangeWho = "ChangeWho"
+  show (ChangeTo i) = "ChangeTo " ++ show i
   show (History n) = "History " ++ show n
   show HelpMenu = "HelpMenu"
   show DetailPick = "DetailPick"
@@ -294,6 +300,7 @@ pick g TavernMenu 1 = (Nothing, JoinMenu)
 pick g TavernMenu 2 = (Nothing, LeaveMenu)
 pick g TavernMenu 3 = (Nothing, QuestBoard)
 pick g TavernMenu 4 = (Just (Core ReportQuests), TavernMenu)
+pick g TavernMenu 5 = (Nothing, ChangeWho)
 pick g QuestBoard n =
   case getAt n (boardOf g) of
     Just q => (Just (Core (TakeQuest q)), QuestBoard)
@@ -317,6 +324,11 @@ pick g (ClassMenu r a) n =
 pick g (NameEntry r a c s) _ = (Just (Core (Recruit (trim s) r a c)), TavernMenu)
 pick g JoinMenu n = (Just (Core (Join n)), JoinMenu)
 pick g LeaveMenu n = (Just (Core (Leave n)), LeaveMenu)
+pick g ChangeWho n = (Nothing, if n < length g.party then ChangeTo n else ChangeWho)
+pick g (ChangeTo i) n =
+  case getAt n allClasses of
+    Just k => (Just (Core (ChangeClass i k)), ChangeWho)
+    Nothing => (Nothing, ChangeTo i)
 pick g (History n) _ = (Nothing, History n)
 pick g HelpMenu _ = (Nothing, HelpMenu)
 pick g DetailPick n = (Nothing, if n < length g.party then Detail n else DetailPick)
@@ -352,6 +364,8 @@ back _ (StatsMenu _ _) = RaceMenu
 back _ (ClassMenu r a) = StatsMenu r a
 back _ JoinMenu = TavernMenu
 back _ LeaveMenu = TavernMenu
+back _ ChangeWho = TavernMenu
+back _ (ChangeTo _) = ChangeWho
 back _ (NameEntry r a _ _) = ClassMenu r a
 back _ (SpellTarget i _) = SpellMenu i
 back _ (FoeTarget i (Just _)) = SpellMenu i

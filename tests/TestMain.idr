@@ -222,7 +222,10 @@ partyTests =
   , check "no level below the threshold" 1
       (let (c, _, _) = gainXp 59 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in c.level)
   , check "several levels at once" (4, [LevelUp "a" 2, LevelUp "a" 3, LevelUp "a" 4])
-      (let (c, ns, _) = gainXp 300 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in (c.level, ns))
+      (let (c, ns, _) = gainXp 300 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1)
+       in (c.level, filter (\n => case n of
+                                    LevelUp _ _ => True
+                                    _ => False) ns))
   , check "a level raises max HP" True
       (let (c, _, _) = gainXp 60 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in c.maxHp > 10)
   , check "rest does not raise the dead" 0 (restFor 4 True (plainCharacter "a" Fighter 1 0 10 0 0)).hp
@@ -1100,7 +1103,7 @@ raceTests =
       (all (\s => let c = { abilities.vit := 18 } (plainCharacter "a" Fighter 1 10 10 0 0)
                       (c', _, _) = gainXp 60 c (fromSeed s)
                   in c'.maxHp >= 14) seeds)
-  , check "the classes ask for an ability" [True, False, False, False]
+  , check "the classes ask for an ability" [True, False, False, False, False, False, False, False]
       (map (\c => qualifies c (MkAbilities 11 10 10 10 10 10)) allClasses)
   , check "the bonus is 6 to 10, or 10 more" True
       (all (\s => let b = (step RollBonus ({ rng := fromSeed s } tavern)).bonus in (b >= 6 && b <= 10) || (b >= 16 && b <= 20)) seeds)
@@ -1637,6 +1640,74 @@ worldTests =
 goldenWith : String -> Pos -> Dir -> Maybe (List (List Char)) -> IO Result
 goldenWith file = goldenOn level file
 
+eliteTests : List Result
+eliteTests =
+  [ check "the elite classes ask for several abilities" [True, True, True, True]
+      [ qualifies Samurai (MkAbilities 12 10 3 12 10 3), qualifies Lord (MkAbilities 12 3 12 12 3 10)
+      , qualifies Ninja (MkAbilities 11 11 11 11 11 11), qualifies Bishop (MkAbilities 3 12 12 3 3 3) ]
+  , check "one point short is not enough" [False, False]
+      [qualifies Samurai (MkAbilities 12 10 3 11 10 3), qualifies Ninja (MkAbilities 11 11 11 11 11 10)]
+  , check "a samurai learns mage spells from level 4" ([], [FireBolt])
+      (spellsOf (plainCharacter "a" Samurai 3 10 10 0 0), spellsOf (plainCharacter "a" Samurai 4 10 10 0 0))
+  , check "a lord learns priest spells from level 4" [Heal]
+      (spellsOf (plainCharacter "a" Lord 4 10 10 0 0))
+  , check "a bishop learns both schools slowly" ([FireBolt, Heal], [FireBolt, IronSkin, Sleep, Heal, Prayer])
+      (spellsOf (plainCharacter "a" Bishop 1 10 10 0 0), spellsOf (plainCharacter "a" Bishop 3 10 10 0 0))
+  , check "a ninja and a fighter know no spells" (0, 0)
+      (maxSp (plainCharacter "a" Ninja 9 10 10 0 0), maxSp (plainCharacter "a" Fighter 9 10 10 0 0))
+  , check "a samurai's SP grow with the step reached" (0, 2, 7)
+      (maxSp (plainCharacter "a" Samurai 3 10 10 0 0), maxSp (plainCharacter "a" Samurai 4 10 10 0 0), maxSp (plainCharacter "a" Samurai 9 10 10 0 0))
+  , check "the elite classes use their kin's gear" [True, True, True, True, False, False]
+      [canUse Samurai Sword, canUse Lord ChainMail, canUse Ninja ThiefDagger, canUse Bishop MageStaff, canUse Ninja ChainMail, canUse Bishop Sword]
+  , check "each has a piece of its own" [True, False, True, False, True, False]
+      [canUse Samurai Katana, canUse Fighter Katana, canUse Lord LordPlate, canUse Samurai LordPlate, canUse Ninja Shuriken, canUse Thief Shuriken]
+  , check "a ninja without armour is harder to hit" (12 + 3, 12 + 2)
+      (armourClass ({ abilities := MkAbilities 11 11 11 11 11 11 } (plainCharacter "a" Ninja 6 10 10 0 0)),
+       armourClass ({ abilities := MkAbilities 11 11 11 11 11 11, worn := Just Leather } (plainCharacter "a" Ninja 6 10 10 0 0)))
+  , check "a ninja disarms like a thief" (Just 1)
+      (livingThief [plainCharacter "a" Fighter 1 10 10 0 0, plainCharacter "b" Ninja 1 10 10 0 0])
+  , check "abilities grow on level ups, never past 18" True
+      (let (c, ns, _) = gainXp 20000 ({ abilities := MkAbilities 17 8 8 12 10 9 } (plainCharacter "a" Fighter 1 10 10 0 0)) (fromSeed 3)
+       in sum (abilityList c.abilities) > 64 && all (<= 18) (abilityList c.abilities)
+          && any (\n => case n of
+                          Grew _ _ => True
+                          _ => False) ns)
+  , check "a mage who becomes a fighter keeps the spells" (Fighter, 1, 0, [FireBolt, IronSkin, Sleep, FlameLance, Weaken], [OakStaff])
+      (let (c, off) = changeClass Fighter ({ wielded := Just OakStaff } (plainCharacter "a" Mage 3 10 10 4 300))
+       in (c.cls, c.level, c.xp, spellsOf c, off))
+  , check "and has SP for them" True
+      (let (c, _) = changeClass Fighter (plainCharacter "a" Mage 3 10 10 4 300) in maxSp c >= 4 && c.sp <= maxSp c)
+  , check "the tavern changes a member who qualifies" (Just (Samurai, 1))
+      (let g = { party $= updateAt 0 ({ abilities := MkAbilities 13 10 8 12 10 9 }) } tavern
+       in map (\c => (c.cls, c.level)) (memberAt 0 (step (ChangeClass 0 Samurai) g).party))
+  , check "but not one who falls short" (Just Fighter)
+      (map (.cls) (memberAt 0 (step (ChangeClass 0 Ninja) tavern).party))
+  , check "nor away from the tavern" (Just Fighter)
+      (map (.cls) (memberAt 0 (step (ChangeClass 0 Samurai) ({ party $= updateAt 0 ({ abilities := MkAbilities 13 10 8 12 10 9 }) } start)).party))
+  , check "gear the new class cannot use goes to the bag" True
+      (let g = { party $= updateAt 0 ({ abilities := MkAbilities 13 10 8 12 10 9, worn := Just ChainMail }) } tavern
+           g' = step (ChangeClass 0 Ninja) ({ party $= updateAt 0 ({ abilities := MkAbilities 11 11 11 11 11 11 }) } g)
+       in map (.worn) (memberAt 0 g'.party) == Just Nothing && elem (Gear ChainMail) g'.inventory)
+  , check "a ninja sometimes kills outright" True
+      (let p = updateAt 0 ({ cls := Ninja, level := 15 }) start.party
+       in any (\s => let (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Ogre [99] []] [Fight 0, Parry, Parry, Parry, Parry, Parry] 1 [] noBoons) (fromSeed s)
+                     in any (\n => case n of
+                                     Critical _ _ => True
+                                     _ => False) ns) seeds)
+  , check "but never the dragon" False
+      (let p = updateAt 0 ({ cls := Ninja, level := 15 }) start.party
+       in any (\s => let (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Dragon [999] []] [Fight 0, Parry, Parry, Parry, Parry, Parry] 1 [] noBoons) (fromSeed s)
+                     in any (\n => case n of
+                                     Critical _ _ => True
+                                     _ => False) ns) seeds)
+  , check "the save keeps the class and the spells kept" (Just (Bishop, [FireBolt, Heal, Raise]))
+      (loadText dun (saveText ({ party $= updateAt 0 ({ cls := Bishop, learned := [FireBolt, Heal, Raise] }) } start))
+         >>= \g => map (\c => (c.cls, c.learned)) (memberAt 0 g.party))
+  , check "a version 10 save still loads" True
+      (let v10 = unlines (map (\l => if l == "lambda-crawl save 11" then "lambda-crawl save 10" else l) (lines (saveText start)))
+       in isJust (loadText dun v10))
+  ]
+
 main : IO ()
 main = do
   goldens <- sequence
@@ -1651,7 +1722,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

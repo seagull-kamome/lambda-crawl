@@ -45,6 +45,10 @@ baseAc Fighter = 14
 baseAc Thief = 12
 baseAc Priest = 13
 baseAc Mage = 10
+baseAc Samurai = 14
+baseAc Lord = 14
+baseAc Ninja = 12
+baseAc Bishop = 11
 
 export
 toHit : Character -> Int
@@ -55,6 +59,10 @@ toHit c = cast c.level + bonus c.cls
     bonus Thief = 1
     bonus Priest = 1
     bonus Mage = 0
+    bonus Samurai = 2
+    bonus Lord = 2
+    bonus Ninja = 2
+    bonus Bishop = 0
 
 export
 weapon : Class -> Dice
@@ -62,6 +70,10 @@ weapon Fighter = MkDice 1 8 1
 weapon Thief = MkDice 1 6 0
 weapon Priest = MkDice 1 6 0
 weapon Mage = MkDice 1 4 0
+weapon Samurai = MkDice 1 8 1
+weapon Lord = MkDice 1 8 1
+weapon Ninja = MkDice 1 8 0
+weapon Bishop = MkDice 1 4 0
 
 export
 hpDie : Class -> Dice
@@ -69,6 +81,10 @@ hpDie Fighter = MkDice 1 10 0
 hpDie Thief = MkDice 1 6 0
 hpDie Priest = MkDice 1 8 0
 hpDie Mage = MkDice 1 4 0
+hpDie Samurai = MkDice 1 8 0
+hpDie Lord = MkDice 1 8 0
+hpDie Ninja = MkDice 1 6 0
+hpDie Bishop = MkDice 1 6 0
 
 export
 ||| The highest step of a school of spells (`Mage` or `Priest`) that a
@@ -76,6 +92,9 @@ export
 reach : Class -> Nat -> Class -> Nat
 reach Mage l Mage = l
 reach Priest l Priest = l
+reach Samurai l Mage = l `minus` 3
+reach Lord l Priest = l `minus` 3
+reach Bishop l _ = cast ((the Integer (cast l) + 1) `div` 2)
 reach _ _ _ = 0
 
 ||| The spells a member knows, in menu order: those the class and level
@@ -115,34 +134,53 @@ export
 plainCharacter : String -> Class -> (level : Nat) -> (hp, maxHp : Int) -> (sp, xp : Nat) -> Character
 plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing Nothing Nothing False False Human (standard c) []
 
-||| Which classes may use a piece of gear.
+||| The first class whose gear a class shares.
+kin : Class -> Class
+kin Samurai = Fighter
+kin Lord = Fighter
+kin Ninja = Thief
+kin Bishop = Priest
+kin c = c
+
+baseUse : Class -> GearKind -> Bool
+baseUse _ Dagger = True
+baseUse c Mace = c == Fighter || c == Priest
+baseUse c Sword = c == Fighter || c == Thief
+baseUse c Leather = c /= Mage
+baseUse c ChainMail = c == Fighter || c == Priest
+baseUse _ Cloak = True
+baseUse c FlameSword = c == Fighter || c == Thief
+baseUse c HolyMace = c == Fighter || c == Priest
+baseUse c Mithril = c /= Mage
+baseUse c CoralMail = c /= Mage
+baseUse c RuneBlade = c == Fighter
+baseUse c SmallShield = c /= Mage
+baseUse c LargeShield = c == Fighter || c == Priest
+baseUse c MirrorShield = c == Fighter || c == Priest
+baseUse _ LeatherCap = True
+baseUse c IronHelm = c /= Mage
+baseUse c MithrilHelm = c /= Mage
+baseUse c OakStaff = c == Mage || c == Priest
+baseUse c MageStaff = c == Mage || c == Priest
+baseUse c ThiefDagger = c == Thief
+baseUse _ Katana = False
+baseUse _ LordPlate = False
+baseUse _ Shuriken = False
+
+||| Which classes may use a piece of gear: the new classes use what their
+||| kin uses, and each has its own piece.
 export
 canUse : Class -> GearKind -> Bool
-canUse _ Dagger = True
-canUse c Mace = c == Fighter || c == Priest
-canUse c Sword = c == Fighter || c == Thief
-canUse c Leather = c /= Mage
-canUse c ChainMail = c == Fighter || c == Priest
-canUse _ Cloak = True
-canUse c FlameSword = c == Fighter || c == Thief
-canUse c HolyMace = c == Fighter || c == Priest
-canUse c Mithril = c /= Mage
-canUse c CoralMail = c /= Mage
-canUse c RuneBlade = c == Fighter
-canUse c SmallShield = c /= Mage
-canUse c LargeShield = c == Fighter || c == Priest
-canUse c MirrorShield = c == Fighter || c == Priest
-canUse _ LeatherCap = True
-canUse c IronHelm = c /= Mage
-canUse c MithrilHelm = c /= Mage
-canUse c OakStaff = c == Mage || c == Priest
-canUse c MageStaff = c == Mage || c == Priest
-canUse c ThiefDagger = c == Thief
+canUse c Katana = c == Samurai
+canUse c LordPlate = c == Lord
+canUse c Shuriken = c == Ninja
+canUse c k = baseUse (kin c) k
 
 ||| Armour class with the armour worn.
 export
 armourClass : Character -> Int
 armourClass c = baseAc c.cls + modifier c.abilities.agi + sum (map (maybe 0 acBonus) [c.worn, c.shield, c.helm])
+                + (if c.cls == Ninja && c.worn == Nothing then the Int (cast c.level) `div` 2 else 0)
 
 ||| The to-hit bonus with the weapon wielded.
 export
@@ -164,6 +202,10 @@ startHp Fighter = 11
 startHp Thief = 7
 startHp Priest = 8
 startHp Mage = 5
+startHp Samurai = 10
+startHp Lord = 10
+startHp Ninja = 7
+startHp Bishop = 6
 
 ||| A new level 1 character of this race and these abilities.
 export
@@ -260,6 +302,17 @@ export
 gainXp : Nat -> Character -> Rng -> (Character, List Note, Rng)
 gainXp amount c g = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
   where
+    ||| Each ability below 18 goes up by 1 one time in 5.
+    grow : Character -> Rng -> (Character, List Nat, Rng)
+    grow c g = foldl up (c, [], g) [0 .. 5]
+      where
+        up : (Character, List Nat, Rng) -> Nat -> (Character, List Nat, Rng)
+        up (c, ns, g) n =
+          let (yes, g') = chance 1 5 g
+          in if yes && maybe False (< abilityMax) (getAt n (abilityList c.abilities))
+                then ({ abilities $= raise n } c, ns ++ [n], g')
+                else (c, ns, g')
+
     levelUps : Nat -> Character -> List Note -> Rng -> (Character, List Note, Rng)
     levelUps Z ch ns g = (ch, ns, g)
     levelUps (S fuel) ch ns g =
@@ -269,7 +322,9 @@ gainXp amount c g = levelUps (S (c.xp + amount)) ({ xp $= (+ amount) } c) [] g
                   gain = max 1 (roll' + modifier ch.abilities.vit)
                   ch' = { level $= S, maxHp $= (+ gain), hp $= (+ gain) } ch
                   ch'' = { sp $= (+ (maxSp ch' `minus` maxSp ch)) } ch'
-              in levelUps fuel ch'' (ns ++ [LevelUp ch''.name ch''.level]) g'
+                  (ch3, grown, g'') = grow ch'' g'
+              in levelUps fuel ch3 (ns ++ LevelUp ch3.name ch3.level :: map (Grew ch3.name) grown) g''
+
 
 ||| Back from the dead with 1 HP, free of poison and paralysis.
 export
@@ -313,14 +368,14 @@ mostWounded cs = go 0 Nothing 0 cs
       let l = c.maxHp - c.hp
       in if alive c && l > lack then go (S i) (Just i) l rest else go (S i) best lack rest
 
-||| The first living thief, who spots traps and disarms chests.
+||| The first living thief or ninja, who spots traps and disarms chests.
 export
 livingThief : List Character -> Maybe Nat
 livingThief cs = go 0 cs
   where
     go : Nat -> List Character -> Maybe Nat
     go _ [] = Nothing
-    go i (c :: rest) = if alive c && c.cls == Thief then Just i else go (S i) rest
+    go i (c :: rest) = if alive c && (c.cls == Thief || c.cls == Ninja) then Just i else go (S i) rest
 
 ||| Take `dmg` HP from member `i`; returns the new party and whether the
 ||| member fell.
@@ -350,3 +405,14 @@ setGear s k c =
              Arm => { shield := k } c
              Head => { helm := k } c
   in { sp := min c'.sp (maxSp c') } c'
+
+||| A member who takes up class `k`: the spells known so far are kept, the
+||| level and experience start again, and the gear the new class cannot use
+||| comes off (returned).
+export
+changeClass : Class -> Character -> (Character, List GearKind)
+changeClass k c =
+  let c1 = { cls := k, level := 1, xp := 0, learned := spellsOf c } c
+      off = filter (\s => maybe False (not . canUse k) (gearIn s c1)) allSlots
+      c2 = foldl (\ch, s => setGear s Nothing ch) c1 off
+  in ({ sp := min c2.sp (maxSp c2) } c2, mapMaybe (\s => gearIn s c1) off)

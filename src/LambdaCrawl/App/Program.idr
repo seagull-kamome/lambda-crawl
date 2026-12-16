@@ -370,7 +370,7 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g TavernMenu =
     ( t.label (TavernTitle (length g.party) (length g.roster))
     , [ entry 0 True (t.label RecruitEntry), entry 1 True (t.label JoinEntry), entry 2 True (t.label LeaveEntry)
-      , entry 3 True (t.label QuestBoardEntry), entry 4 True (t.label ReportEntry) ] )
+      , entry 3 True (t.label QuestBoardEntry), entry 4 True (t.label ReportEntry), entry 5 True (t.label ChangeEntry) ] )
   menuLines g RaceMenu =
     ( t.label RaceTitle
     , map (\(n, r) => entry n True (padTo 10 (t.label (RaceName r)) ++ t.label (AbilitiesLine (raceBase r)))) (numbered allRaces) )
@@ -391,6 +391,15 @@ parameters (t : Catalog) (cm : ColorMode)
                              ++ t.label (ClassNeed c))) (numbered allClasses) )
   menuLines g (NameEntry r _ c s) =
     (t.label NameTitle, [text (t.label (RaceName r) ++ " " ++ t.label (ClassFull c)), text ("> " ++ s ++ "_")])
+  menuLines g ChangeWho = (t.label ChangeWhoTitle, memberEntries alive (\c => t.className c.cls ++ " L" ++ show c.level) g)
+  menuLines g (ChangeTo i) =
+    case memberAt i g.party of
+      Nothing => ("", [])
+      Just c =>
+        ( t.label (ChangeToTitle c.name)
+        , text (t.label (AbilitiesLine c.abilities))
+          :: map (\(n, k) => entry n (k /= c.cls && qualifies k c.abilities)
+                                 (padTo 8 (t.label (ClassFull k)) ++ t.label (ClassNeed k))) (numbered allClasses) )
   menuLines g JoinMenu =
     ( t.label JoinTitle
     , case g.roster of
