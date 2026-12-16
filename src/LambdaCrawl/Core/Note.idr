@@ -47,6 +47,10 @@ data Note
   | GoneForGood String               -- old age took this member: no coming back
   | TimeFlows                        -- the room of time: a year for everyone
   | AgedByTouch String
+  | Retired String String            -- the old member, the heir
+  | NotOldEnough String
+  | Rejuvenated String Nat           -- the age now
+  | NoLevelToGive String             -- the spring of youth asks a level
   | Critical String MonsterKind      -- a ninja's blow kills outright
   | ClassChanged String Class
   | CurseStruck String GearKind      -- the piece just put on is cursed
@@ -188,6 +192,10 @@ Show Note where
   show (GoneForGood a) = "GoneForGood " ++ a
   show TimeFlows = "TimeFlows"
   show (AgedByTouch a) = "AgedByTouch " ++ a
+  show (Retired a b) = "Retired " ++ a ++ " " ++ b
+  show (NotOldEnough a) = "NotOldEnough " ++ a
+  show (Rejuvenated a n) = "Rejuvenated " ++ a ++ " " ++ show n
+  show (NoLevelToGive a) = "NoLevelToGive " ++ a
   show (Critical a k) = "Critical " ++ a ++ " " ++ show k
   show (ClassChanged a c) = "ClassChanged " ++ a ++ " " ++ show c
   show (CurseStruck a k) = "CurseStruck " ++ a ++ " " ++ show k

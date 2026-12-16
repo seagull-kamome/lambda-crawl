@@ -13,7 +13,7 @@ import LambdaCrawl.Core.Monster
 ||| `DragonFang` is the proof of the dragon's fall: coming home with it wins.
 public export
 data Item = Potion | Antidote | Herb | IronKey | Orb | DragonFang | Gear GearKind
-  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll | GoldNeedle | MapScroll
+  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll | GoldNeedle | MapScroll | YouthPotion
   -- Unknown: a piece of gear not yet identified; the name shows only the slot.
   | Unknown GearKind
 
@@ -30,6 +30,7 @@ Eq Item where
   Elixir == Elixir = True
   GoldNeedle == GoldNeedle = True
   MapScroll == MapScroll = True
+  YouthPotion == YouthPotion = True
   FireFlask == FireFlask = True
   SmokeBall == SmokeBall = True
   ReturnScroll == ReturnScroll = True
@@ -50,6 +51,7 @@ Show Item where
   show Elixir = "Elixir"
   show GoldNeedle = "GoldNeedle"
   show MapScroll = "MapScroll"
+  show YouthPotion = "YouthPotion"
   show FireFlask = "FireFlask"
   show SmokeBall = "SmokeBall"
   show ReturnScroll = "ReturnScroll"
@@ -67,6 +69,7 @@ itemPrice Restorative = 40
 itemPrice Elixir = 400
 itemPrice GoldNeedle = 250
 itemPrice MapScroll = 200
+itemPrice YouthPotion = 3000
 itemPrice FireFlask = 30
 itemPrice SmokeBall = 50
 itemPrice ReturnScroll = 150
@@ -388,7 +391,7 @@ shopStock b =
     remedies Karst = [FireFlask, GoldNeedle]
     remedies Linden = [MapScroll]
     remedies Garm = []
-    remedies Selene = []
+    remedies Selene = [YouthPotion]
 
     more : Burg -> List GearKind
     more Mare = [CoralMail, LargeShield]

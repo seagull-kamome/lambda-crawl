@@ -507,3 +507,29 @@ ageBy months c g =
           (dies, g3) = if y > lifespan c.race then chance 1 2 g2 else (False, g2)
           c3 = if dies then { hp := 0, expired := True } c2 else c2
       in birthdays k (S y) c3 (ns ++ ns2 ++ (if dies then [DiedOfAge c.name] else [])) g3
+
+||| A successor's abilities: the race's own, plus three quarters of how far
+||| the parent's stood above (or below) them, within 3 to 18, and never
+||| short of what the parent's class asks.
+export
+heirAbilities : Character -> Abilities
+heirAbilities c =
+  maybe (raceBase c.race) id
+    (fromList (zipWith3 (\b, p, r => max r (max 3 (min abilityMax (b + (3 * (p - b)) `div` 4))))
+                        (abilityList (raceBase c.race)) (abilityList c.abilities) (abilityList (requirement c.cls))))
+
+||| The successor of member `c`, of sex `x` and class `k`: level 1, the
+||| race's starting age, and the spells of the parent up to the third step.
+export
+heirOf : Character -> String -> Sex -> Class -> Character
+heirOf c n x k = { sex := x, learned := filter (\s => spellLevel s <= 3) (spellsOf c) } (recruitAs n c.race (heirAbilities c) k)
+
+||| Past the race's old age: free to retire.
+export
+canRetire : Character -> Bool
+canRetire c = years c >= oldAge c.race
+
+||| Younger by `months`, but never below the race's starting age.
+export
+younger : Nat -> Character -> Character
+younger months c = { age := max (12 * startAge c.race) (c.age `minus` months) } c

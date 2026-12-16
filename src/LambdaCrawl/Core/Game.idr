@@ -28,6 +28,8 @@ data Command
   | ReadScroll          -- the return scroll
   | ReadMap             -- the map scroll
   | Bathe Nat           -- this member steps into the fountain of the Spring
+  | DrinkYouth Nat          -- this member drinks from the spring of youth
+  | Retire Nat String Sex Class  -- at the tavern: this member hands over to an heir
   | PotionOn Nat        -- on this member
   | AntidoteOn Nat      -- on this member
   | Buy Nat             -- the n-th item of `shopStock`, at the shop
@@ -68,6 +70,8 @@ Show Command where
   show ReadScroll = "ReadScroll"
   show ReadMap = "ReadMap"
   show (Bathe i) = "Bathe " ++ show i
+  show (DrinkYouth i) = "DrinkYouth " ++ show i
+  show (Retire i n x k) = "Retire " ++ show i ++ " " ++ show n ++ " " ++ show x ++ " " ++ show k
   show (PotionOn i) = "PotionOn " ++ show i
   show (AntidoteOn i) = "AntidoteOn " ++ show i
   show (Buy n) = "Buy " ++ show n
@@ -583,6 +587,22 @@ export
 atFountain : Game -> Bool
 atFountain g = featureAt (currentLevel g) g.pos == SexFountain
 
+||| At the spring of youth.
+export
+atYouthSpring : Game -> Bool
+atYouthSpring g = featureAt (currentLevel g) g.pos == YouthSpring
+
+||| Member `i` drinks from the spring of youth: ten years younger, a level
+||| lower.  Level 1 has none to give.
+drinkYouth : Nat -> Game -> Game
+drinkYouth i g =
+  if not (atYouthSpring g) then addNotes [NothingHere] g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c => if not (present c) || c.level <= 1 then addNotes [NoLevelToGive c.name] g else
+              let c' = younger 120 (drain c)
+              in addNotes [Rejuvenated c.name (years c')] ({ party $= updateAt i (const c') } g)
+
 ||| Member `i` steps into the fountain and comes out the other sex.
 bathe : Nat -> Game -> Game
 bathe i g =
@@ -882,6 +902,22 @@ recruitAt x n r a c g =
   if not (withinRace r a && qualifies c a && spent r a <= cast g.bonus) then addNotes [NotQualified c] g else
   addNotes [Recruited n] ({ roster $= (++ [{ sex := x } (recruitAs n r a c)]), bonus := 0 } g)
 
+||| Member `i`, past old age (or taken by it), retires at the tavern and an
+||| heir of sex `x` and class `k` named `n` takes the place.  The gear the
+||| member wore goes to the inventory, but for cursed pieces, which go too.
+retire : Nat -> String -> Sex -> Class -> Game -> Game
+retire i n x k g =
+  if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      if not (canRetire c) then addNotes [NotOldEnough c.name] g else
+      if not (goodName n) then addNotes [BadName] g else
+      if any (\m => m.name == n && m.name /= c.name) (g.party ++ g.roster) then addNotes [NameTaken n] g else
+      if not (qualifies k (heirAbilities c)) then addNotes [NotQualified k] g else
+      let kept = map Gear (filter (not . cursed) (catMaybes [c.wielded, c.worn, c.shield, c.helm]))
+      in addNotes [Retired c.name n] ({ party $= updateAt i (const (heirOf c n x k)), inventory $= (++ kept) } g)
+
 ||| Member `i` takes up class `k` at the tavern, if the abilities allow it.
 changeClassAt : Nat -> Class -> Game -> Game
 changeClassAt i k g =
@@ -1008,6 +1044,7 @@ useOn it i g =
                          in addNotes [SpRestored c.name gain] ({ party $= updateAt i ({ sp $= (+ gain) }) } g0)
            Restorative => addNotes [Cured c.name] ({ party $= updateAt i ({ paralyzed := False }) } g0)
            GoldNeedle => addNotes [Unpetrified c.name] ({ party $= updateAt i ({ stoned := False }) } g0)
+           YouthPotion => let c' = younger 60 c in addNotes [Rejuvenated c.name (years c')] ({ party $= updateAt i (const c') } g0)
            Elixir => let healed = c.maxHp - c.hp
                          g1 = addNotes [Healed c.name healed] ({ party $= updateAt i ({ hp := c.maxHp }) } g0)
                      in if c.poisoned || c.paralyzed then addNotes [Cured c.name] ({ party $= updateAt i cure } g1) else g1
@@ -1018,6 +1055,7 @@ useOn it i g =
     needs Restorative c = c.paralyzed
     needs Elixir c = c.hp < c.maxHp || c.poisoned || c.paralyzed
     needs GoldNeedle c = c.stoned
+    needs YouthPotion c = years c > startAge c.race
     needs _ _ = False
 
 readScroll : Game -> Game
@@ -1073,6 +1111,8 @@ explore (UseOn it i) g = useOn it i g
 explore ReadScroll g = readScroll g
 explore ReadMap g = readMap g
 explore (Bathe i) g = bathe i g
+explore (DrinkYouth i) g = drinkYouth i g
+explore (Retire i n x k) g = retire i n x k g
 explore (Buy n) g = buy n g
 explore (AntidoteOn i) g = antidoteOn i g
 explore (Sell n) g = sell n g

@@ -56,6 +56,10 @@ data Label
   | RaceName Race
   | SexTitle
   | FountainTitle
+  | YouthTitle
+  | RetireEntry
+  | RetireWhoTitle
+  | HeirTitle String
   | SexName Sex
   | SexMark Sex
   | AgeYears Nat

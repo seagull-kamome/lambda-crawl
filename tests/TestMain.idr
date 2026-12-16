@@ -1775,6 +1775,44 @@ outsideOf m =
 allOf : Sex -> Game -> Game
 allOf x = { party $= map ({ sex := x }) }
 
+||| At the tavern, with member 0 this old.
+oldAtTavern : Nat -> Game
+oldAtTavern y = { party $= updateAt 0 ({ age := 12 * y }) } tavern
+
+successionTests : List Result
+successionTests =
+  [ check "the heir's abilities: three quarters of the way from the race's to the parent's" (MkAbilities 15 9 8 15 12 12)
+      (heirAbilities ({ abilities := MkAbilities 18 10 10 18 14 14 } (recruit "a" Fighter)))
+  , check "an heir always qualifies for the parent's class" True
+      (all (\k => qualifies k (heirAbilities ({ abilities := requirement k } (recruit "a" k)))) allClasses)
+  , check "an old member retires and the heir takes the place" (Just ("ガイ", 1, 216, Female), [Retired "アルド" "ガイ"])
+      (let g = step (Retire 0 "ガイ" Female Fighter) (oldAtTavern 55)
+       in (map (\c => (c.name, c.level, c.age, c.sex)) (memberAt 0 g.party), take 1 g.notes))
+  , check "the retiring member's gear goes to the inventory" [Gear Mace]
+      (let g = step (Retire 0 "ガイ" Male Fighter) ({ party $= updateAt 0 ({ wielded := Just Mace }) } (oldAtTavern 55))
+       in filter (== Gear Mace) g.inventory)
+  , check "too young to retire" [NotOldEnough "アルド"] (take 1 (step (Retire 0 "ガイ" Male Fighter) (oldAtTavern 30)).notes)
+  , check "the heir keeps the spells up to the third step" (Just [Heal, Prayer, Cure, DeepHeal, Bless])
+      (let g = step (Retire 2 "ガイ" Male Priest) ({ party $= updateAt 2 ({ age := 12 * 55, level := 13 }) } tavern)
+       in map (.learned) (memberAt 2 g.party))
+      -- a priest's heir, a priest again
+  , check "the retire menu: only the old, then class, sex and name" (RetireWho, HeirClass 0, HeirSex 0 Fighter, HeirName 0 Fighter Male "")
+      (snd (pick (oldAtTavern 30) RetireWho 0), snd (pick (oldAtTavern 55) RetireWho 0),
+       snd (pick (oldAtTavern 55) (HeirClass 0) 0), snd (pick (oldAtTavern 55) (HeirSex 0 Fighter) 0))
+  , check "the youth potion: five years younger, not below the start" (Just 540, Just 216)
+      (map (.age) (memberAt 0 (step (UseOn YouthPotion 0) ({ inventory := [YouthPotion], party $= updateAt 0 ({ age := 600 }) } start)).party),
+       map (.age) (memberAt 0 (step (UseOn YouthPotion 0) ({ inventory := [YouthPotion], party $= updateAt 0 ({ age := 250 }) } start)).party))
+  , check "a youth potion is not wasted on the young" [NoNeed] (take 1 (step (UseOn YouthPotion 0) ({ inventory := [YouthPotion] } start)).notes)
+  , check "Selene sells the youth potion" True (elem YouthPotion (shopStock Selene))
+  , check "the spring of youth: ten years for a level" (Just (480, 4))
+      (map (\c => (c.age, c.level)) (memberAt 0 (step (DrinkYouth 0)
+         ({ party $= updateAt 0 ({ age := 600, level := 5, xp := 600 }) } (onFloor 37 (MkPos 0 8) North))).party))
+  , check "level 1 has nothing to give the spring" [NoLevelToGive "アルド"]
+      (take 1 (step (DrinkYouth 0) (onFloor 37 (MkPos 0 8) North)).notes)
+  , check "the youth potion is saved" (Just [YouthPotion])
+      (map (.inventory) (loadText dun (saveText ({ inventory := [YouthPotion] } start))))
+  ]
+
 ageTests : List Result
 ageTests =
   [ check "a night in camp is a month older" (Just 217) (map (.age) (memberAt 0 (step Bivouac start).party))
@@ -1991,7 +2029,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = successionTests ++ ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")
