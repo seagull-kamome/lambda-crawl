@@ -1775,6 +1775,44 @@ outsideOf m =
 allOf : Sex -> Game -> Game
 allOf x = { party $= map ({ sex := x }) }
 
+ageTests : List Result
+ageTests =
+  [ check "a night in camp is a month older" (Just 217) (map (.age) (memberAt 0 (step Bivouac start).party))
+  , check "a night at the inn is a month older" (Just 217) (map (.age) (memberAt 0 (step (Lodge Stables) ({ gold := 100 } inn)).party))
+  , check "a level is half a year older" 222
+      (let (c, _, _) = ageBy 6 (recruit "a" Fighter) (fromSeed 1) in c.age)
+  , check "the dead do not grow older" 216
+      (let (c, _, _) = ageBy 120 ({ hp := 0 } (recruit "a" Fighter)) (fromSeed 1) in c.age)
+  , check "no toll before old age" True
+      (all (\s => let (_, ns, _) = ageBy 12 ({ age := 12 * 40 } (recruit "a" Fighter)) (fromSeed s) in null ns) seeds)
+  , check "past old age the abilities may wither" True
+      (any (\s => let (_, ns, _) = ageBy 12 ({ age := 12 * 55 } (recruit "a" Fighter)) (fromSeed s)
+                  in any (\n => case n of
+                                  Withered _ _ => True
+                                  _ => False) ns) seeds)
+  , check "past the lifespan old age may take a member for good" True
+      (any (\s => let (c, _, _) = ageBy 12 ({ age := 12 * 75 } (recruit "a" Fighter)) (fromSeed s)
+                  in c.expired && not (alive c)) seeds)
+  , check "an elf lives long" True
+      (all (\s => let (c, ns, _) = ageBy 12 ({ age := 12 * 75 } (recruitAs "a" Elf (raceBase Elf) Fighter)) (fromSeed s)
+                  in alive c && null ns) seeds)
+  , check "the temple cannot bring back one taken by old age" ([GoneForGood "アルド"], 1000)
+      (let g' = step (Care 0) ({ gold := 1000, party $= updateAt 0 ({ hp := 0, expired := True }) } chapel)
+       in (take 1 g'.notes, g'.gold))
+  , check "the room of time: a year for everyone" (Just 228, True)
+      (let g = step Forward (onFloor 37 (MkPos 6 3) North)
+       in (map (.age) (memberAt 0 g.party), elem TimeFlows g.notes))
+  , check "the time wraith's touch ages" True
+      (any (\s => any (\n => case n of
+                               AgedByTouch _ => True
+                               _ => False) (roundNotes (foesOnly [MkGroup TimeWraith [99, 99, 99] []] s))) seeds)
+  , check "the young's door in the Spring" (MkPos 12 0, MkPos 12 1)
+      ((step Forward (onFloor 37 (MkPos 12 1) North)).pos,
+       (step Forward ({ party $= map ({ age := 12 * 60 }) } (onFloor 37 (MkPos 12 1) North))).pos)
+  , check "the elder's door lets the old through" (True, False)
+      (admits Elder [{ age := 12 * 50 } (recruit "a" Fighter)], admits Young [{ age := 12 * 50 } (recruit "a" Fighter)])
+  ]
+
 townsTests : List Result
 townsTests =
   [ check "Garm turns away a party with women" (worldMap, [GateBarred Garm])
@@ -1953,7 +1991,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

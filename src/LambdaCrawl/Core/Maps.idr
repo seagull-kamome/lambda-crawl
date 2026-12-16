@@ -718,8 +718,8 @@ dungeon = do
           , [Salamander, FireGiant, Troll]
           , [FireGiant, Salamander, DarkMage]
           , [], []
-          , [Lizardman, Mummy, Wraith]
-          , [Mummy, Wraith, DarkMage] ]
+          , [Lizardman, Mummy, TimeWraith]
+          , [Mummy, TimeWraith, DarkMage] ]
           [ ((townMap, MkPos 2 6), Elder), ((townMap, MkPos 18 6), Guard)
           , ((townMap, MkPos 7 2), Traveler), ((townMap, MkPos 13 10), Scholar)
           , ((mareMap, MkPos 10 4), Fisher), ((mareMap, MkPos 4 9), Sailor)

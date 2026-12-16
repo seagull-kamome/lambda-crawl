@@ -145,6 +145,16 @@ raise n a = maybe a id (fromList (bump n (abilityList a)))
     bump Z (v :: vs) = min abilityMax (v + 1) :: vs
     bump (S k) (v :: vs) = v :: bump k vs
 
+||| Take a point from ability `n` (in screen order), down to 3.
+export
+lower : Nat -> Abilities -> Abilities
+lower n a = maybe a id (fromList (drop1 n (abilityList a)))
+  where
+    drop1 : Nat -> List Int -> List Int
+    drop1 _ [] = []
+    drop1 Z (v :: vs) = max 3 (v - 1) :: vs
+    drop1 (S k) (v :: vs) = v :: drop1 k vs
+
 ||| The age, in years, a new member of this race starts at.
 export
 startAge : Race -> Nat

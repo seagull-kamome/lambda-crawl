@@ -467,6 +467,12 @@ afflict k t st =
     (Mummy, Just c) => befall 4 c c.paralyzed True (Paralyzed c.name) ({ paralyzed := True })
     (Bat, Just c) => befall 4 c c.asleep True (FellAsleep c.name) ({ asleep := True })
     (Wraith, Just c) => befall 4 c (c.level <= 1) False (Drained c.name (c.level `minus` 1)) drain
+    (TimeWraith, Just c) =>
+      let (yes, g) = chance 1 3 st.gen
+          st' : RoundState = { gen := g } st
+          (c', ns, g') = ageBy 12 c st'.gen
+          aged = foldl (flip say) (say (AgedByTouch c.name) ({ gen := g', crew $= updateAt t (const c') } st')) ns
+      in if yes then unlessLucky c aged st' else st'
     _ => st
   where
     befall : Nat -> Character -> Bool -> Bool -> Note -> (Character -> Character) -> RoundState

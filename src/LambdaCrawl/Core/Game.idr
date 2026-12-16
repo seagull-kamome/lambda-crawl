@@ -314,9 +314,19 @@ maybeEncounter g =
          (b, g7) = startBattle (first :: extra) g6
      in addNotes [Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)] ({ rng := g7, mode := Fighting b } g)
 
+||| `months` pass for every member of the party.
+ageParty : Nat -> Game -> Game
+ageParty months g =
+  let (cs, ns, r) = foldl one ([], [], g.rng) g.party
+  in addNotes ns ({ party := cs, rng := r } g)
+  where
+    one : (List Character, List Note, Rng) -> Character -> (List Character, List Note, Rng)
+    one (acc, ns, r) c = let (c', ns', r') = ageBy months c r in (acc ++ [c'], ns ++ ns', r')
+
 ||| A night in the open.  Outside the town, monsters come one night in
 ||| four (unless encounters are off) and there is no rest; otherwise a day
-||| passes and every member who can act sleeps (see `camp`).
+||| passes and every member who can act sleeps (see `camp`).  A night is a
+||| month older.
 bivouac : Game -> Game
 bivouac g =
   let (attacked, r) = chance 1 4 g.rng
@@ -324,7 +334,7 @@ bivouac g =
        then maybeEncounter ({ encounterRate := 1, sanctuary := 0, rng := r } (addNotes [Ambushed] g))
               |> { encounterRate := g.encounterRate, sanctuary := g.sanctuary }
        else let aches = map (\c => PoisonAche c.name) (filter (\c => canAct c && c.poisoned) g.party)
-            in addNotes (Camped (S g.day) :: aches) ({ party $= map camp, day $= S, rng := r } g)
+            in checkWipe (ageParty 1 (addNotes (Camped (S g.day) :: aches) ({ party $= map camp, day $= S, rng := r } g)))
   where
     (|>) : Game -> (Game -> Game) -> Game
     x |> f = f x
@@ -350,6 +360,10 @@ arrive g =
                    in afterwards ({ rng := r, facing := spin n g.facing } g)
         Warp => afterwards (carried Warped g)
         Chute => afterwards (carried FellThrough g)
+        TimeRoom => case (checkWipe (ageParty 12 (addNotes [TimeFlows] g))) of
+                      g' => case g'.mode of
+                                Defeated => g'
+                                _ => afterwards g'
         _ => afterwards g
   where
     spin : Nat -> Dir -> Dir
@@ -438,8 +452,9 @@ reward b g =
     award share (cs, ns, r) i =
       case memberAt i cs of
         Nothing => (cs, ns, r)
-        Just c => let (c', ns', r') = gainXp share c r
-                  in (updateAt i (const c') cs, ns ++ ns', r')
+        Just c => let (c1, ns1, r1) = gainXp share c r
+                      (c', ns', r') = ageBy (6 * (c1.level `minus` c.level)) c1 r1
+                  in (updateAt i (const c') cs, ns ++ ns1 ++ ns', r')
 
 ||| After a won battle in the lair: the lair is empty and the fang taken.
 slay : Battle -> Game -> Game
@@ -651,6 +666,10 @@ lodge r g =
      else addNotes [Lodged r cost]
             ({ gold $= (`minus` cost), party $= map (restFor (roomQuarters r) (r == Suite)), day $= S
              , home := townHere g } g)
+            |> ageParty 1 |> checkWipe
+  where
+    (|>) : Game -> (Game -> Game) -> Game
+    x |> f = f x
 
 ||| The temple raises the dead for 50 G a level, back to 1 HP.
 export
@@ -726,7 +745,8 @@ care i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (alive c)
+      if c.expired then addNotes [GoneForGood c.name] g
+      else if not (alive c)
         then let cost = reviveCost c
              in if g.gold < cost then addNotes [CannotAfford c.name cost] g
                 else addNotes [Revived c.name] ({ gold $= (`minus` cost), party $= updateAt i raise } g)
@@ -1023,6 +1043,7 @@ castOutside i s t g =
                    Clairvoyance => reveal g0
                    Raise => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
                               Just (j, m) => if alive m then addNotes [Fizzled c.name] g0
+                                             else if m.expired then addNotes [GoneForGood m.name] g0
                                              else addNotes [Raised m.name] ({ party $= updateAt j revive } g0)
                               Nothing => addNotes [Fizzled c.name] g0
                    StoneCure => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of

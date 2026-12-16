@@ -167,6 +167,27 @@ wraith =
   , "................"
   ]
 
+||| A wraith in a violet hood, holding an hourglass.
+timeWraith : List String
+timeWraith =
+  [ "................"
+  , "......VVVV......"
+  , ".....VVVVVV....."
+  , "....VVkVVkVV...."
+  , "....VVVVVVVV...."
+  , "....VVVkkVVV...."
+  , "...VVVVVVVVVV..."
+  , "..VVvVVOOOVvVV.."
+  , ".VVv.VVyOyV.vVV."
+  , ".Vv..VVVOVV..vV."
+  , "....VVVyOyVV...."
+  , "....VVOOOOVV...."
+  , "...VVV.VV.VVV..."
+  , "...VV..VV..VV..."
+  , "..V....V....V..."
+  , "................"
+  ]
+
 troll : List String
 troll =
   [ "................"
@@ -383,6 +404,7 @@ sprite k = map unpack (rows k)
     rows Troll = troll
     rows Salamander = salamander
     rows DarkMage = darkMage
+    rows TimeWraith = timeWraith
     rows Dragon = dragon
     rows Lizardman = lizardman
     rows Yeti = yeti

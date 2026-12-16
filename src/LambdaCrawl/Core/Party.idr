@@ -477,3 +477,33 @@ drain c =
 export
 years : Character -> Nat
 years c = cast (the Integer (cast c.age) `div` 12)
+
+||| `months` pass for a member.  Past the race's old age each birthday may
+||| take a point from each ability (one time in 3, down to 3); past its
+||| lifespan each birthday may be the last (one time in 2), and old age
+||| lets nobody back.  The dead do not grow older.
+export
+ageBy : Nat -> Character -> Rng -> (Character, List Note, Rng)
+ageBy months c g =
+  if not (alive c) then (c, [], g) else
+  let c1 = { age $= (+ months) } c
+  in birthdays (years c1 `minus` years c) (S (years c)) c1 [] g
+  where
+    decline : Character -> Rng -> (Character, List Note, Rng)
+    decline c g = foldl down (c, [], g) [0 .. 5]
+      where
+        down : (Character, List Note, Rng) -> Nat -> (Character, List Note, Rng)
+        down (c, ns, g) n =
+          let (yes, g') = chance 1 3 g
+          in if yes && maybe False (> 3) (getAt n (abilityList c.abilities))
+                then ({ abilities $= lower n } c, ns ++ [Withered c.name n], g')
+                else (c, ns, g')
+
+    birthdays : Nat -> Nat -> Character -> List Note -> Rng -> (Character, List Note, Rng)
+    birthdays Z _ c ns g = (c, ns, g)
+    birthdays (S k) y c ns g =
+      if not (alive c) then (c, ns, g) else
+      let (c2, ns2, g2) = if y > oldAge c.race then decline c g else (c, [], g)
+          (dies, g3) = if y > lifespan c.race then chance 1 2 g2 else (False, g2)
+          c3 = if dies then { hp := 0, expired := True } c2 else c2
+      in birthdays k (S y) c3 (ns ++ ns2 ++ (if dies then [DiedOfAge c.name] else [])) g3

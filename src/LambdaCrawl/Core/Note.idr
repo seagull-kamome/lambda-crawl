@@ -42,6 +42,11 @@ data Note
   | Victory Nat Nat                   -- experience for each survivor, gold
   | LevelUp String Nat
   | Grew String Nat                  -- an ability (in screen order) went up
+  | Withered String Nat              -- old age took a point of this ability
+  | DiedOfAge String
+  | GoneForGood String               -- old age took this member: no coming back
+  | TimeFlows                        -- the room of time: a year for everyone
+  | AgedByTouch String
   | Critical String MonsterKind      -- a ninja's blow kills outright
   | ClassChanged String Class
   | CurseStruck String GearKind      -- the piece just put on is cursed
@@ -178,6 +183,11 @@ Show Note where
   show (Victory x g) = "Victory " ++ show x ++ " " ++ show g
   show (LevelUp a l) = "LevelUp " ++ a ++ " " ++ show l
   show (Grew a n) = "Grew " ++ a ++ " " ++ show n
+  show (Withered a n) = "Withered " ++ a ++ " " ++ show n
+  show (DiedOfAge a) = "DiedOfAge " ++ a
+  show (GoneForGood a) = "GoneForGood " ++ a
+  show TimeFlows = "TimeFlows"
+  show (AgedByTouch a) = "AgedByTouch " ++ a
   show (Critical a k) = "Critical " ++ a ++ " " ++ show k
   show (ClassChanged a c) = "ClassChanged " ++ a ++ " " ++ show c
   show (CurseStruck a k) = "CurseStruck " ++ a ++ " " ++ show k
