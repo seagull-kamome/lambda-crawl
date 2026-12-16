@@ -1824,6 +1824,19 @@ manorThrough =
           , TurnLeft, TurnLeft, Forward, TurnRight, Forward, Forward ]
           (onFloor 38 (MkPos 3 0) East)
 
+||| A lever, plate or shutter floor, or a puzzle door, anywhere on map `f`.
+hasPuzzle : Nat -> Bool
+hasPuzzle f =
+  let lv = floorAt f
+  in any (\p => isPuzzle (featureAt lv p) || any (\d => elem (edgeAt lv p d) [Gate, CogDoor, RiddleDoor]) [North, East, South, West])
+         [MkPos x y | y <- map cast [0 .. lv.height], x <- map cast [0 .. lv.width]]
+  where
+    isPuzzle : Feature -> Bool
+    isPuzzle (Lever _) = True
+    isPuzzle (Plate _ _) = True
+    isPuzzle Shutter = True
+    isPuzzle _ = False
+
 manorTests : List Result
 manorTests =
   [ check "the manor's door is on the world" (Just (38, MkPos 0 0))
@@ -1858,6 +1871,8 @@ manorTests =
        in (g.floor, take 1 g.notes))
   , check "Karst asks for four automatons" (Just Automaton, 4, Karst)
       (quarry AutomatonHunt, questGoal AutomatonHunt, questFrom AutomatonHunt)
+  , check "no puzzle cell or puzzle door outside the manor, and some on each of its floors" ([], [38, 39, 40])
+      (filter hasPuzzle [0 .. 37], filter hasPuzzle [38, 39, 40])
   , check "the riddle doors of the manor: one on the second floor, two on the third" [(39, 0), (40, 1), (40, 2)]
       (sort (nub (map (\((f, _, _), (n, _)) => (f, n)) dun.riddles)))
   ]
