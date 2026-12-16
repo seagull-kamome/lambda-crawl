@@ -33,7 +33,7 @@ data Command
   | Lodge Room          -- a night at the inn
   | Care Nat            -- the temple raises or cures this member
   | Unequip Nat Slot    -- take off what this member has in the slot
-  | Recruit String Race Abilities Class  -- the tavern makes a new character, who waits there
+  | Recruit Sex String Race Abilities Class  -- the tavern makes a new character, who waits there
   | RollBonus           -- the bonus points of a new character
   | TakeQuest Quest     -- from the tavern's board
   | ReportQuests        -- at the tavern, for the quests done
@@ -72,7 +72,7 @@ Show Command where
   show (Lodge r) = "Lodge " ++ show r
   show (Care i) = "Care " ++ show i
   show (Unequip i s) = "Unequip " ++ show i ++ " " ++ show s
-  show (Recruit n r a c) = "Recruit " ++ show n ++ " " ++ show r ++ " " ++ show a ++ " " ++ show c
+  show (Recruit x n r a c) = "Recruit " ++ show x ++ " " ++ show n ++ " " ++ show r ++ " " ++ show a ++ " " ++ show c
   show RollBonus = "RollBonus"
   show (TakeQuest q) = "TakeQuest " ++ show q
   show ReportQuests = "ReportQuests"
@@ -810,14 +810,14 @@ reportQuests g =
            ({ party := party', rng := r, gold $= (+ gold), inventory := items
             , quests $= dropQuest q, questsDone $= (++ [(q, g.day)]) . filter ((/= q) . fst) } g)
 
-recruitAt : String -> Race -> Abilities -> Class -> Game -> Game
-recruitAt n r a c g =
+recruitAt : Sex -> String -> Race -> Abilities -> Class -> Game -> Game
+recruitAt x n r a c g =
   if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
   if not (goodName n) then addNotes [BadName] g else
   if any (\m => m.name == n) (g.party ++ g.roster) then addNotes [NameTaken n] g else
   if length g.party + length g.roster >= tavernLimit then addNotes [TavernFull] g else
   if not (withinRace r a && qualifies c a && spent r a <= cast g.bonus) then addNotes [NotQualified c] g else
-  addNotes [Recruited n] ({ roster $= (++ [recruitAs n r a c]), bonus := 0 } g)
+  addNotes [Recruited n] ({ roster $= (++ [{ sex := x } (recruitAs n r a c)]), bonus := 0 } g)
 
 ||| Member `i` takes up class `k` at the tavern, if the abilities allow it.
 changeClassAt : Nat -> Class -> Game -> Game
@@ -1014,7 +1014,7 @@ explore (Sell n) g = sell n g
 explore (Lodge r) g = lodge r g
 explore (Care i) g = care i g
 explore (Unequip i s) g = unequip i s g
-explore (Recruit n r a c) g = recruitAt n r a c g
+explore (Recruit x n r a c) g = recruitAt x n r a c g
 explore RollBonus g = rollBonus g
 explore (TakeQuest q) g = takeQuest q g
 explore ReportQuests g = reportQuests g
@@ -1039,7 +1039,7 @@ restart g =
        (newGame g.dungeon [] 0)
   where
     again : Character -> Character
-    again c = recruitAs c.name c.race c.abilities c.cls
+    again c = { sex := c.sex } (recruitAs c.name c.race c.abilities c.cls)
 
 export
 step : Command -> Game -> Game

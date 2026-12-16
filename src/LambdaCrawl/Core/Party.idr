@@ -38,6 +38,11 @@ record Character where
   asleep : Bool
   silenced : Bool
   stoned : Bool
+  sex : Sex
+  ||| The age in months.
+  age : Nat
+  ||| Taken by old age: no temple or spell brings the member back.
+  expired : Bool
 
 public export
 alive : Character -> Bool
@@ -136,7 +141,7 @@ nextLevelAt n = 2000 + 700 * (n `minus` 7)
 ||| A character with nothing equipped.
 export
 plainCharacter : String -> Class -> (level : Nat) -> (hp, maxHp : Int) -> (sp, xp : Nat) -> Character
-plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing Nothing Nothing False False Human (standard c) [] False False False
+plainCharacter n c l hp m sp xp = MkCharacter n c l hp m sp xp Nothing Nothing Nothing Nothing False False Human (standard c) [] False False False Male (12 * startAge Human) False
 
 ||| The first class whose gear a class shares.
 kin : Class -> Class
@@ -218,7 +223,7 @@ export
 recruitAs : String -> Race -> Abilities -> Class -> Character
 recruitAs n r a c =
   let hp = max 1 (startHp c + modifier a.vit)
-      ch = { race := r, abilities := a } (plainCharacter n c 1 hp hp 0 0)
+      ch = { race := r, abilities := a, age := 12 * startAge r } (plainCharacter n c 1 hp hp 0 0)
   in { sp := maxSp ch } ch
 
 ||| A new level 1 human with the class's standard abilities.
@@ -248,8 +253,8 @@ goodName n =
 export
 startingParty : (names : List String) -> List Character
 startingParty names =
-  zipWith (\n, (c, hp) => mkCharacter n c hp) (names ++ replicate 6 "?")
-    [(Fighter, 12), (Fighter, 11), (Priest, 9), (Thief, 7), (Priest, 8), (Mage, 5)]
+  zipWith (\n, (c, hp, x) => { sex := x } (mkCharacter n c hp)) (names ++ replicate 6 "?")
+    [(Fighter, 12, Male), (Fighter, 11, Female), (Priest, 9, Male), (Thief, 7, Female), (Priest, 8, Female), (Mage, 5, Male)]
 
 ||| Indices of the living members, in party order.
 export
@@ -467,3 +472,8 @@ drain c =
   where
     half : Nat -> Nat -> Nat
     half a b = cast (the Integer (cast a) `div` cast b)
+
+||| The age in whole years.
+export
+years : Character -> Nat
+years c = cast (the Integer (cast c.age) `div` 12)

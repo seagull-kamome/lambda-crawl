@@ -41,7 +41,8 @@ data Menu
   | RaceMenu              -- the race of a new character
   | StatsMenu Race Abilities  -- spending the bonus points
   | ClassMenu Race Abilities  -- the class of a new character
-  | NameEntry Race Abilities Class String  -- typing the new character's name
+  | SexMenu Race Abilities Class  -- the sex of a new character
+  | NameEntry Race Abilities Class Sex String  -- typing the new character's name
   | JoinMenu              -- who waiting joins the party
   | LeaveMenu             -- which member goes to wait
   | ChangeWho             -- which member changes class
@@ -79,7 +80,8 @@ Eq Menu where
   RaceMenu == RaceMenu = True
   StatsMenu r a == StatsMenu q b = r == q && a == b
   ClassMenu r a == ClassMenu q b = r == q && a == b
-  NameEntry r a c s == NameEntry q b d t = r == q && a == b && c == d && s == t
+  SexMenu r a c == SexMenu q b d = r == q && a == b && c == d
+  NameEntry r a c x s == NameEntry q b d y t = r == q && a == b && c == d && x == y && s == t
   JoinMenu == JoinMenu = True
   LeaveMenu == LeaveMenu = True
   ChangeWho == ChangeWho = True
@@ -118,7 +120,8 @@ Show Menu where
   show RaceMenu = "RaceMenu"
   show (StatsMenu r a) = "StatsMenu " ++ show r ++ " " ++ show a
   show (ClassMenu r a) = "ClassMenu " ++ show r ++ " " ++ show a
-  show (NameEntry r a c s) = "NameEntry " ++ show r ++ " " ++ show a ++ " " ++ show c ++ " " ++ show s
+  show (SexMenu r a c) = "SexMenu " ++ show r ++ " " ++ show a ++ " " ++ show c
+  show (NameEntry r a c x s) = "NameEntry " ++ show r ++ " " ++ show a ++ " " ++ show c ++ " " ++ show x ++ " " ++ show s
   show JoinMenu = "JoinMenu"
   show LeaveMenu = "LeaveMenu"
   show ChangeWho = "ChangeWho"
@@ -329,9 +332,12 @@ pick g (StatsMenu r a) n =
     _ => (Nothing, if n < 6 && left > 0 then StatsMenu r (raise n a) else StatsMenu r a)
 pick g (ClassMenu r a) n =
   case getAt n allClasses of
-    Just c => (Nothing, if qualifies c a then NameEntry r a c "" else ClassMenu r a)
+    Just c => (Nothing, if qualifies c a then SexMenu r a c else ClassMenu r a)
     Nothing => (Nothing, ClassMenu r a)
-pick g (NameEntry r a c s) _ = (Just (Core (Recruit (trim s) r a c)), TavernMenu)
+pick g (SexMenu r a c) 0 = (Nothing, NameEntry r a c Male "")
+pick g (SexMenu r a c) 1 = (Nothing, NameEntry r a c Female "")
+pick g (SexMenu r a c) _ = (Nothing, SexMenu r a c)
+pick g (NameEntry r a c x s) _ = (Just (Core (Recruit x (trim s) r a c)), TavernMenu)
 pick g JoinMenu n = (Just (Core (Join n)), JoinMenu)
 pick g LeaveMenu n = (Just (Core (Leave n)), LeaveMenu)
 pick g ChangeWho n = (Nothing, if n < length g.party then ChangeTo n else ChangeWho)
@@ -380,7 +386,8 @@ back _ JoinMenu = TavernMenu
 back _ LeaveMenu = TavernMenu
 back _ ChangeWho = TavernMenu
 back _ (ChangeTo _) = ChangeWho
-back _ (NameEntry r a _ _) = ClassMenu r a
+back _ (SexMenu r a _) = ClassMenu r a
+back _ (NameEntry r a c _ _) = SexMenu r a c
 back _ (SpellTarget i _) = SpellMenu i
 back _ (FoeTarget i (Just _)) = SpellMenu i
 back _ (ItemAlly i _) = BattleItems i
@@ -391,23 +398,23 @@ back _ _ = NoMenu
 ||| Typing a name: the keys are letters, not choices.
 export
 typing : Menu -> Bool
-typing (NameEntry _ _ _ _) = True
+typing (NameEntry _ _ _ _ _) = True
 typing _ = False
 
 ||| Add a typed character to the name, if the longer name still `fits`.
 export
 typeChar : (String -> Bool) -> Char -> Menu -> Menu
-typeChar fits c (NameEntry r a k s) =
-  let s' = s ++ pack [c] in if fits s' then NameEntry r a k s' else NameEntry r a k s
+typeChar fits c (NameEntry r a k x s) =
+  let s' = s ++ pack [c] in if fits s' then NameEntry r a k x s' else NameEntry r a k x s
 typeChar _ _ m = m
 
-||| Backspace while typing: one character back, or back to the classes.
+||| Backspace while typing: one character back, or back to the sexes.
 export
 erase : Menu -> Menu
-erase (NameEntry r a k s) =
+erase (NameEntry r a k x s) =
   case unpack s of
-    [] => ClassMenu r a
-    cs => NameEntry r a k (pack (reverse (drop 1 (reverse cs))))
+    [] => SexMenu r a k
+    cs => NameEntry r a k x (pack (reverse (drop 1 (reverse cs))))
 erase m = m
 
 ||| The key of the n-th entry (0-based) of a menu: 1 to 9, then a to z.
