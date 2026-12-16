@@ -456,9 +456,8 @@ reward b g =
     award share (cs, ns, r) i =
       case memberAt i cs of
         Nothing => (cs, ns, r)
-        Just c => let (c1, ns1, r1) = gainXp share c r
-                      (c', ns', r') = ageBy (6 * (c1.level `minus` c.level)) c1 r1
-                  in (updateAt i (const c') cs, ns ++ ns1 ++ ns', r')
+        Just c => let (c', ns', r') = gainXp share c r
+                  in (updateAt i (const c') cs, ns ++ ns', r')
 
 ||| After a won battle in the lair: the lair is empty and the fang taken.
 slay : Battle -> Game -> Game
@@ -497,7 +496,7 @@ settle = go 20
                         Z => { mode := Fighting b } ({ party $= map ({ asleep := False }) } g')
                         S k => let (p, b2, r2, ns2, out, bag) = fightRoundWith g'.inventory party b r
                                in go k (p, b2, r2, ns2, out) ({ inventory := bag } g')
-           Won => hunted b (slay b (reward b (calm g')))
+           Won => checkWipe (hunted b (slay b (reward b (calm g'))))
            Lost => { mode := Defeated } (calm g')
            Fled => { mode := Exploring } (calm g')
 
@@ -576,7 +575,11 @@ travel (f, p) g =
     Just b => case townBar b of
                 Just bar => if admits bar g.party then go else addNotes [GateBarred b] g
                 Nothing => go
-    Nothing => go
+    Nothing =>
+      -- the way down from either town into the Spring is barred alike
+      case (townOf g.dungeon g.floor >>= townBar, placeOf g.dungeon f) of
+        (Just bar, Depth Spring _) => if admits bar g.party then go else addNotes [BarredDoor bar] g
+        _ => go
   where
     go : Game
     go = let g' = addNotes [Entered (placeOf g.dungeon f)] ({ floor := f, pos := p, visited $= add (f, p) } g)
@@ -873,7 +876,7 @@ reportQuests g =
   if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
   case filter (\q => questProgress g q >= questGoal q) (map fst g.quests) of
     [] => addNotes [NoQuestDone] g
-    qs => foldl pay g qs
+    qs => checkWipe (foldl pay g qs)
   where
     award : Nat -> (List Character, List Note, Rng) -> Nat -> (List Character, List Note, Rng)
     award xp (cs, ns, r) i =

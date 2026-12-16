@@ -1819,6 +1819,14 @@ ageTests =
   , check "a night at the inn is a month older" (Just 217) (map (.age) (memberAt 0 (step (Lodge Stables) ({ gold := 100 } inn)).party))
   , check "a level is half a year older" 222
       (let (c, _, _) = ageBy 6 (recruit "a" Fighter) (fromSeed 1) in c.age)
+  , check "a level from experience is half a year older" (2, 222)
+      (let (c, _, _) = gainXp 100 (recruit "a" Fighter) (fromSeed 1) in (c.level, c.age))
+  , check "one who dies of age after the last battle ends the game" True
+      (all (\s => let g' = foldl (flip step) (battleWith s (const [{ age := 12 * 75 + 6, xp := 99 } (recruit "a" Fighter)]) [MkGroup Slime [1] []])
+                                  [Give (Fight 0), Give (Fight 0), Give (Fight 0)]
+                   in case g'.mode of
+                        Exploring => any alive g'.party
+                        _ => True) seeds)
   , check "the dead do not grow older" 216
       (let (c, _, _) = ageBy 120 ({ hp := 0 } (recruit "a" Fighter)) (fromSeed 1) in c.age)
   , check "no toll before old age" True
@@ -1870,6 +1878,11 @@ townsTests =
       ((step Interact (allOf Female (onFloor 37 (MkPos 0 0) North))).floor)
   , check "men from the Spring are stopped at Selene" 37
       ((step Interact (allOf Male (onFloor 37 (MkPos 0 0) North))).floor)
+  , check "a woman who joined in Garm cannot go down into the Spring" (garmMap, [BarredDoor Men])
+      (let g = step Interact (doorIn garmMap garmRows 'D') in (g.floor, take 1 g.notes))
+  , check "a party of men goes down from Garm into the Spring" 36
+      ((step Interact (allOf Male (doorIn garmMap garmRows 'D'))).floor)
+  , check "B2 has a fountain too, by the men's door" SexFountain (featureOn 37 (MkPos 5 6))
   , check "Garm's shop sells the katana" True (elem (Gear Katana) (shopStock Garm))
   , check "the deliveries between the two towns" (Just Selene, Just Garm) (deliverTo WineToSelene, deliverTo SilkToGarm)
   , check "the Spring's cells" (SexFountain, YouthSpring, TimeRoom)

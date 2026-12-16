@@ -298,7 +298,7 @@ DUNGEONS = [
    "#.#####.#####.#",
    "#.....#.#.....#",
    "#####.#.#.#####",
-   "#$..M...#.....#",
+   "#$..M.f.#.....#",
    "#####.#####.#.#",
    "#y..O.#.....#.#",
    "#####.#.#####.#",
@@ -421,6 +421,42 @@ def check(name, rows, warps, nups=1):
                 assert door_side(t, x, y), (name, 'door with no way', x, y)
 
 
+def sexes(floors, entrances, exits):
+    """The Spring with the party's make-up: men, women or mixed.  A door
+    'M' or 'F' passes only men or women ('Y' and 'O' count as shut), a
+    fountain 'f' makes any make-up, and the stairs join the floors on the
+    same cell.  From every state reached from an entrance, some way out
+    must still let that party through: an exit, or a fountain on the way."""
+    ts = [strip(f) for f in floors]
+    def moves(st):
+        i, (x, y), who = st
+        out = []
+        if tile(ts[i], x, y) == 'f':
+            out += [(i, (x, y), w) for w in ('men', 'women', 'mixed') if w != who]
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            k = tile(ts[i], x + dx, y + dy)
+            if k in FLOOR and k not in 'YO' and not (k == 'M' and who != 'men') and not (k == 'F' and who != 'women'):
+                # a door tile's own door is on its side towards (x, y); either way it is passed
+                out.append((i, (x + dx, y + dy), who))
+            # leaving a door tile passes its door too
+        if tile(ts[i], x, y) == '>' and i + 1 < len(ts):
+            out.append((i + 1, (x, y), who))
+        if tile(ts[i], x, y) == '<' and i > 0 and tile(ts[i - 1], x, y) == '>':
+            out.append((i - 1, (x, y), who))
+        return out
+    def reach(starts):
+        seen = set(starts)
+        q = deque(starts)
+        while q:
+            for n in moves(q.popleft()):
+                if n not in seen:
+                    seen.add(n)
+                    q.append(n)
+        return seen
+    for st in reach(list(entrances)):
+        assert set(exits) & reach([st]), ('Spring', 'trapped', st)
+
+
 for site, look, floors in DUNGEONS:
     for i, f in enumerate(floors):
         check('%s B%d' % (site, i + 1), f, WARPS.get((site, i + 1), {}), UPS.get((site, i + 1), 1))
@@ -431,6 +467,13 @@ for site, look, floors in DUNGEONS:
             assert len(downs) == 1 and downs[0] in cells(floors[i + 1], '<'), (site, i, downs, cells(floors[i + 1], '<'))
         else:
             assert not cells(f, '>'), (site, 'stairs down from the bottom')
+
+spring = [fs for site, _, fs in DUNGEONS if site == 'Spring'][0]
+garm_in = cells(spring[0], '<')[0]
+selene_in = [c for c in cells(spring[1], '<') if c not in cells(spring[0], '>')][0]
+# Garm lets in only men and Selene only women, on the way in and out.
+ways = [(0, garm_in, 'men'), (1, selene_in, 'women')]
+sexes(spring, ways, ways)
 
 if '--idr' in sys.argv:
     out = []
