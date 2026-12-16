@@ -2,3 +2,4 @@ build/
 *.ttc
 *.ttm
 tests/LambdaCrawl
+__pycache__/

@@ -301,7 +301,7 @@ DUNGEONS = [
    "#$..M.f.#.....#",
    "#####.#####.#.#",
    "#y..O.#.....#.#",
-   "#####.#.#####.#",
+   "#&###.#.#####.#",
    "#.......#....<#",
    "###############"]]),
 ]
@@ -313,7 +313,8 @@ DOORS = 'DLMFYO'
 UPS = {('Spring', 2): 2}
 
 # Where each warp leads, on its own floor: (site, floor from 1) -> {tile: tile}.
-WARPS = {('Castle', 2): {(2, 6): (12, 0)}}
+WARPS = {('Castle', 2): {(2, 6): (12, 0)},
+         ('Spring', 2): {(0, 9): (4, 8)}}   # out of the elder's pocket
 
 
 def strip(rows):
@@ -422,27 +423,36 @@ def check(name, rows, warps, nups=1):
 
 
 def sexes(floors, entrances, exits):
-    """The Spring with the party's make-up: men, women or mixed.  A door
-    'M' or 'F' passes only men or women ('Y' and 'O' count as shut), a
-    fountain 'f' makes any make-up, and the stairs join the floors on the
-    same cell.  From every state reached from an entrance, some way out
-    must still let that party through: an exit, or a fountain on the way."""
+    """The Spring with the party's make-up, men, women or mixed, and its age,
+    young, middle or elder.  A door 'M' or 'F' passes only men or women, 'Y'
+    and 'O' only the young or the elder; a fountain 'f' makes any make-up,
+    the spring 'y' makes the party a step younger (growing older again is not
+    counted on), warps carry the party on, and the stairs join the floors on
+    the same cell.  From every state reached from an entrance, some way out
+    must still let that party through, whatever its age."""
     ts = [strip(f) for f in floors]
+    ws = [WARPS.get(('Spring', i + 1), {}) for i in range(len(floors))]
+    def passes(k, who, age):
+        return not ((k == 'M' and who != 'men') or (k == 'F' and who != 'women')
+                    or (k == 'Y' and age != 'young') or (k == 'O' and age != 'elder'))
     def moves(st):
-        i, (x, y), who = st
+        i, (x, y), who, age = st
         out = []
-        if tile(ts[i], x, y) == 'f':
-            out += [(i, (x, y), w) for w in ('men', 'women', 'mixed') if w != who]
+        here = tile(ts[i], x, y)
+        if here == 'f':
+            out += [(i, (x, y), w, age) for w in ('men', 'women', 'mixed') if w != who]
+        if here == 'y' and age != 'young':
+            out.append((i, (x, y), who, 'middle' if age == 'elder' else 'young'))
         for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-            k = tile(ts[i], x + dx, y + dy)
-            if k in FLOOR and k not in 'YO' and not (k == 'M' and who != 'men') and not (k == 'F' and who != 'women'):
-                # a door tile's own door is on its side towards (x, y); either way it is passed
-                out.append((i, (x + dx, y + dy), who))
-            # leaving a door tile passes its door too
-        if tile(ts[i], x, y) == '>' and i + 1 < len(ts):
-            out.append((i + 1, (x, y), who))
-        if tile(ts[i], x, y) == '<' and i > 0 and tile(ts[i - 1], x, y) == '>':
-            out.append((i - 1, (x, y), who))
+            n = (x + dx, y + dy)
+            k = tile(ts[i], *n)
+            # a door tile's door is passed both on the way onto it and off it
+            if k in FLOOR and passes(k, who, age) and passes(here, who, age):
+                out.append((i, ws[i].get(n, n) if k == '&' else n, who, age))
+        if here == '>' and i + 1 < len(ts):
+            out.append((i + 1, (x, y), who, age))
+        if here == '<' and i > 0 and tile(ts[i - 1], x, y) == '>':
+            out.append((i - 1, (x, y), who, age))
         return out
     def reach(starts):
         seen = set(starts)
@@ -453,9 +463,9 @@ def sexes(floors, entrances, exits):
                     seen.add(n)
                     q.append(n)
         return seen
-    for st in reach(list(entrances)):
-        assert set(exits) & reach([st]), ('Spring', 'trapped', st)
-
+    starts = [(i, c, who, age) for (i, c, who) in entrances for age in ('young', 'middle', 'elder')]
+    for st in reach(starts):
+        assert any(r[:3] in exits for r in reach([st])), ('Spring', 'trapped', st)
 
 for site, look, floors in DUNGEONS:
     for i, f in enumerate(floors):
@@ -484,9 +494,12 @@ if '--idr' in sys.argv:
                 site, i + 1, v, v, '\n'.join('  %s "%s"' % ('[' if j == 0 else ',', r) for j, r in enumerate(convert(f))) + '\n  ]'))
     print('\n'.join(out))
 elif '--warps' in sys.argv:
-    # The warps and chutes as Idris: ((map, cell), (map, cell)), maps from 13.
+    # The warps and chutes as Idris: ((map, cell), (map, cell)), maps from 13;
+    # Garm and Selene (34, 35) come before the Spring.
     out, m = [], 13
     for site, look, floors in DUNGEONS:
+        if site == 'Spring':
+            m += 2
         for i, f in enumerate(floors):
             for (x, y), (x2, y2) in sorted(WARPS.get((site, i + 1), {}).items()):
                 out.append('((%d, MkPos %d %d), (%d, MkPos %d %d))' % (m, x, y, m, x2, y2))

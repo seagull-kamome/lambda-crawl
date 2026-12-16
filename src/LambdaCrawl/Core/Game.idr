@@ -905,9 +905,9 @@ recruitAt x n r a c g =
   if not (withinRace r a && qualifies c a && spent r a <= cast g.bonus) then addNotes [NotQualified c] g else
   addNotes [Recruited n] ({ roster $= (++ [{ sex := x } (recruitAs n r a c)]), bonus := 0 } g)
 
-||| Member `i`, past old age (or taken by it), retires at the tavern and an
+||| Member `i`, past old age (fallen or not), retires at the tavern and an
 ||| heir of sex `x` and class `k` named `n` takes the place.  The gear the
-||| member wore goes to the inventory, but for cursed pieces, which go too.
+||| member wore goes to the inventory; cursed pieces are lost with it.
 retire : Nat -> String -> Sex -> Class -> Game -> Game
 retire i n x k g =
   if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else

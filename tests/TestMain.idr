@@ -1858,6 +1858,8 @@ ageTests =
   , check "the young's door in the Spring" (MkPos 12 0, MkPos 12 1)
       ((step Forward (onFloor 37 (MkPos 12 1) North)).pos,
        (step Forward ({ party $= map ({ age := 12 * 60 }) } (onFloor 37 (MkPos 12 1) North))).pos)
+  , check "the warp under the spring of youth leads out past the elder's door" (37, MkPos 4 8)
+      (let g = step Forward (onFloor 37 (MkPos 0 8) South) in (g.floor, g.pos))
   , check "the elder's door lets the old through" (True, False)
       (admits Elder [{ age := 12 * 50 } (recruit "a" Fighter)], admits Young [{ age := 12 * 50 } (recruit "a" Fighter)])
   ]
@@ -1935,11 +1937,11 @@ trickTests =
                  ({ party $= updateAt 5 ({ cls := Mage, level := 5, sp := 9, maxHp := 30, hp := 30 }) } (onFloor 25 (MkPos 4 8) North))
        in (length g.visited > 50, map (.sp) (memberAt 5 g.party)))
   , check "Linden sells the map scroll" True (elem MapScroll (shopStock Linden))
-  , check "no tricks outside the frost keep, the castle and the volcano" []
+  , check "no tricks outside the frost keep, the castle and the volcano, but the Spring's way out" [37]
       (filter (\f => length (cellsOf [Spinner, Warp, Chute, Dark] f) > 0)
               (filter (\f => f < 25 || f > 33) [0 .. length dun.floors `minus` 1]))
   , check "every warp and chute leads somewhere" True
-      (all (\f => all (\p => isJust (lookup (f, p) dun.warps)) (cellsOf [Warp, Chute] f)) [25 .. 33])
+      (all (\f => all (\p => isJust (lookup (f, p) dun.warps)) (cellsOf [Warp, Chute] f)) ([25 .. 33] ++ [37]))
   , check "unknown gear lies only in the far dungeons" True
       (all (\(f, _, c) => case c.loot of
                             Found (Unknown _) => case placeOf dun f of

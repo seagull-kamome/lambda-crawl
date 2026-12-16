@@ -499,6 +499,7 @@ depthWarps =
   [ ((29, MkPos 2 6), (29, MkPos 12 0))
   , ((31, MkPos 9 4), (32, MkPos 9 4))
   , ((32, MkPos 8 8), (33, MkPos 8 8))
+  , ((37, MkPos 0 9), (37, MkPos 4 8))
   ]
 
 export
