@@ -430,8 +430,8 @@ sameSet xs ys = all (\x => elem x ys) xs && all (\y => elem y xs) ys && length x
 dungeonTests : List Result
 dungeonTests =
   [ check "the dungeon parses" True (isRight dungeon)
-  , check "38 maps: the labyrinth, the world, the temple, seven towns, the deep floors, the ten new dungeons" 38 (length dun.floors)
-  , check "every map has its place and its monsters" (38, 38) (length dun.places, length dun.monsters)
+  , check "41 maps: the labyrinth, the world, the temple, seven towns, the deep floors, the eleven new dungeons" 41 (length dun.floors)
+  , check "every map has its place and its monsters" (41, 41) (length dun.places, length dun.monsters)
   , check "every floor is fully reachable" [True, True, True, True, True]
       (map (\f => let lv = floorAt f
                       from = maybe (MkPos 0 0) id (head' (findAll UpStairs lv))
@@ -448,7 +448,7 @@ dungeonTests =
        in [ p | p <- reachable lv (MkPos 9 0), not (elem p free) ])
   , check "the orb chest is reachable" True (elem (MkPos 9 0) (reachable (floorAt 2) (MkPos 0 9)))
   , check "chest cells match the chest table" True
-      (sameSet (concatMap chestCells ([0, 1, 2, 4, 5, labyrinthB4, labyrinthB5] ++ [13 .. 33] ++ [36, 37])) (map (\(f, p, _) => (f, p)) dun.chests))
+      (sameSet (concatMap chestCells ([0, 1, 2, 4, 5, labyrinthB4, labyrinthB5] ++ [13 .. 33] ++ [36 .. 40])) (map (\(f, p, _) => (f, p)) dun.chests))
   ]
 
 ||| Every map and cell the party can walk to from the town, through
@@ -474,7 +474,7 @@ linkTests =
       (map (\f => length (filter (\((g, _), (h, _)) => g == worldMap && h == f) dun.links)) [labyrinthB1, templeB1])
   , check "every chest can be reached from the town" True
       (all (\(f, p, _) => elem (f, p) everywhere) dun.chests)
-  , check "every map can be reached from the town" [0 .. 37]
+  , check "every map can be reached from the town" [0 .. 40]
       (sort (nub (map fst everywhere)))
   , check "the town is paved and has no monsters" (townMap, Cobble, Town Linden, [])
       (fst dun.town, groundAt (floorAt townMap) (snd dun.town), placeOf dun townMap, monstersOn dun townMap)
@@ -1067,7 +1067,7 @@ deepTests =
       , canUse Thief Mithril, canUse Mage Mithril ]
   , check "the deep gear and the fang are saved" (Just [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang])
       (map (.inventory) (loadText dun (saveText ({ inventory := [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang] } start))))
-  , check "a save from before the deep floors gets them fresh" (Just (38, True))
+  , check "a save from before the deep floors gets them fresh" (Just (41, True))
       (map (\g => (length g.floors, map (.grid) (getAt labyrinthB5 g.floors) == Just (floorAt labyrinthB5).grid))
            (loadText dun (unlines (takeWhile (/= "map 7") (lines (saveText start))))))
   , check "an older save's B3 gets the new stair down" DownStairs
@@ -1365,7 +1365,7 @@ deliveryTests =
 
 depthTests : List Result
 depthTests =
-  [ check "twelve dungeons" 12 (length (nub (mapMaybe siteOf dun.places)))
+  [ check "thirteen dungeons" 13 (length (nub (mapMaybe siteOf dun.places)))
   , check "each town has a dungeon below it" [True, True, True, True, True]
       (map belowTown
            [(townMap, townRows), (mareMap, mareRows), (sahalMap, sahalRows), (nordMap, nordRows), (karstMap, karstRows)])
@@ -1811,6 +1811,48 @@ puzzleAt p d =
 edgeIn : Game -> Pos -> Dir -> Edge
 edgeIn g p d = edgeAt (currentLevel g) p d
 
+||| Play these commands in turn.
+playAll : List Command -> Game -> Game
+playAll cs g = foldl (flip step) g cs
+
+||| Into the shutter room of the manor's first floor, through it by the
+||| levers, and on past both portcullises.
+manorThrough : Game
+manorThrough =
+  playAll [ Forward, Forward, Forward, Forward, Interact
+          , TurnRight, Forward, Forward, Interact
+          , TurnLeft, TurnLeft, Forward, TurnRight, Forward, Forward ]
+          (onFloor 38 (MkPos 3 0) East)
+
+manorTests : List Result
+manorTests =
+  [ check "the manor's door is on the world" (Just (38, MkPos 0 0))
+      (lookup (worldMap, MkPos 66 22) dun.links)
+  , check "the shutter floor shuts the party in" (MkPos 5 0, Gate, True)
+      (let g = playAll [Forward, Forward] (onFloor 38 (MkPos 3 0) East)
+       in (g.pos, edgeAt (currentLevel g) (MkPos 4 0) West, elem ShutIn g.notes))
+  , check "two levers open the way on, but shut the way back" (MkPos 9 1, Gate)
+      (manorThrough.pos, edgeAt (currentLevel manorThrough) (MkPos 4 0) West)
+  , check "the way back: a lever again, then round the shutter floor" (MkPos 3 0)
+      ((playAll [ TurnLeft, TurnLeft, Forward, Forward, TurnRight, Forward, Interact
+                , TurnLeft, Forward, TurnLeft, Forward, TurnRight, Forward, Forward
+                , TurnRight, Forward, TurnLeft, Forward ] manorThrough).pos)
+  , check "the plates of the second floor, in order, raise its portcullis" (Open, True)
+      (let g = playAll [ Forward, TurnLeft, Forward, TurnRight, Forward, Forward
+                       , TurnRight, Forward, Forward, TurnRight, Forward, Forward ] (onFloor 39 (MkPos 4 5) East)
+       in (edgeAt (currentLevel g) (MkPos 8 5) West, elem PlatesDone g.notes))
+  , check "the plates out of order do not" (Gate, True)
+      (let g = playAll [Forward, Forward, Forward, TurnRight, Forward] (onFloor 39 (MkPos 4 5) East)
+       in (edgeAt (currentLevel g) (MkPos 8 5) West, elem PlatesReset g.notes))
+  , check "the riddle of the second floor guards the brass cog" True
+      (elem BrassCog (playAll [Answer 1, Forward, Interact] (onFloor 39 (MkPos 1 0) West)).inventory)
+  , check "the cog door of the third floor" (MkPos 12 6, MkPos 12 5)
+      ((step Forward (onFloor 40 (MkPos 12 6) North)).pos,
+       (step Forward ({ inventory := [BrassCog] } (onFloor 40 (MkPos 12 6) North))).pos)
+  , check "the riddle doors of the manor: one on the second floor, two on the third" [(39, 0), (40, 1), (40, 2)]
+      (sort (nub (map (\((f, _, _), (n, _)) => (f, n)) dun.riddles)))
+  ]
+
 puzzleTests : List Result
 puzzleTests =
   [ check "a portcullis down bars the way" (MkPos 0 0, [GateShut])
@@ -2123,7 +2165,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = puzzleTests ++ successionTests ++ ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = manorTests ++ puzzleTests ++ successionTests ++ ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

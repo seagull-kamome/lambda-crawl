@@ -108,7 +108,7 @@ record ChestSpec where
   trapped : Bool
 
 public export
-data Site = Labyrinth | Temple | Sewer | Wreck | Tomb | IceCave | Mine | Shrine | FrostKeep | Castle | Volcano | Spring
+data Site = Labyrinth | Temple | Sewer | Wreck | Tomb | IceCave | Mine | Shrine | FrostKeep | Castle | Volcano | Spring | Manor
 
 public export
 Eq Site where
@@ -124,6 +124,7 @@ Eq Site where
   Castle == Castle = True
   Volcano == Volcano = True
   Spring == Spring = True
+  Manor == Manor = True
   _ == _ = False
 
 public export
@@ -140,6 +141,7 @@ Show Site where
   show Castle = "Castle"
   show Volcano = "Volcano"
   show Spring = "Spring"
+  show Manor = "Manor"
 
 ||| The towns of the world.
 public export

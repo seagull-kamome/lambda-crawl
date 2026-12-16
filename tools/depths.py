@@ -304,10 +304,63 @@ DUNGEONS = [
    "#&###.#.#####.#",
    "#.......#....<#",
    "###############"]]),
+ ('Manor', 'manor', [
+  ["###############",
+   "#<...gx.l#...$#",
+   "#.###....GG.#.#",
+   "#$###l..l#.##.#",
+   "##########....#",
+   "##...#...#.#.##",
+   "##.#.#.#.#.#.##",
+   "##.#...#...#.##",
+   "##.#######.#.##",
+   "##.....^...#.##",
+   "######.#####.##",
+   "#>.....#.....$#",
+   "###############"],
+  ["###############",
+   "#$Q......#....#",
+   "####.###.#.##.#",
+   "#..#.#...#.#..#",
+   "#.##.#.###.#.##",
+   "#.#..#1.2#....#",
+   "#.#.#....G.##.#",
+   "#.#.##4.3#.#..#",
+   "#.#.######.#.##",
+   "#.#......#.#..#",
+   "#.######.#.##.#",
+   "#<.......#...>#",
+   "###############"],
+  ["###############",
+   "#$D.....#.....#",
+   "###.###.#####.#",
+   "##.l..x.g..Q..#",
+   "#############.#",
+   "#$Q.........#.#",
+   "##.#######.#..#",
+   "##.#.....#.##K#",
+   "##...###...#..#",
+   "########.#.#.##",
+   "##.......#...##",
+   "##.#######...<#",
+   "###############"]]),
 ]
 
-FLOOR = set('.<>$^DL%*&!MFYOfy@')
-DOORS = 'DLMFYO'
+# The Clockwork Manor's wiring, by floor (from 1) and tile: what each lever
+# flips, what the last of the floor's plates raises, what a shutter floor
+# drops, and each riddle door's number and right answer.  Portcullises and
+# doors are named by their tile; the edge is the one `door_side` gives.
+MANOR = {
+  1: {'levers': {(7, 0): [(4, 0), (8, 1)], (4, 2): [(9, 1)], (7, 2): [(4, 0), (9, 1)]},
+      'plates': [], 'shutters': {(5, 0): [(4, 0)]}, 'riddles': {}},
+  2: {'levers': {}, 'plates': [(8, 5)], 'shutters': {}, 'riddles': {(1, 0): (0, 1)}},
+  3: {'levers': {(2, 2): [(7, 2)]}, 'plates': [], 'shutters': {(5, 2): [(7, 2)]},
+      'riddles': {(10, 2): (1, 2), (1, 4): (2, 1)}},
+}
+COG = (2, (0, 0))     # floor (from 1) and tile of the chest with the brass cog
+
+FLOOR = set('.<>$^DL%*&!MFYOfy@GgKQljx12345678')
+DOORS = 'DLMFYOGgKQ'
 
 # Floors with more than one up stair: (site, floor from 1) -> how many.
 UPS = {('Spring', 2): 2}
@@ -345,7 +398,7 @@ def convert(rows):
                 g[gy][gx] = '+'
             elif gx % 2 == 1 and gy % 2 == 1:
                 c = t[gy // 2][gx // 2]
-                g[gy][gx] = c if c in '.<>$^%*&!fy@' else '.'
+                g[gy][gx] = c if c in '.<>$^%*&!fy@ljx12345678' else '.'
             elif gx % 2 == 0:  # between (x-1, y) and (x, y)
                 x, y = gx // 2, gy // 2
                 a, b = tile(t, x - 1, y), tile(t, x, y)
@@ -485,6 +538,125 @@ selene_in = [c for c in cells(spring[1], '<') if c not in cells(spring[0], '>')]
 ways = [(0, garm_in, 'men'), (1, selene_in, 'women')]
 sexes(spring, ways, ways)
 
+SIDES = {'W': (-1, 0), 'N': (0, -1), 'E': (1, 0), 'S': (0, 1)}
+
+
+def door_between(t, a, b):
+    """The door tile whose door lies between neighbouring tiles a and b."""
+    for d, o in ((a, b), (b, a)):
+        if tile(t, *d) in DOORS:
+            dx, dy = SIDES[door_side(t, *d)]
+            if (d[0] + dx, d[1] + dy) == o:
+                return d
+    return None
+
+
+def manor_states(floors, wiring, cog):
+    """Every state of the manor reached from its entrance, with the moves
+    between them.  A state is the floor, the tile, the raised portcullises,
+    how many plates of each floor are down (they go down in order) and the
+    cog: 0 not found, 1 carried, 2 fitted.  A riddle door counts as open,
+    since its answer can always be given; Return does not work inside."""
+    ts = [strip(f) for f in floors]
+    up0 = frozenset((i, (x, y)) for i, t in enumerate(ts) for y, r in enumerate(t) for x, k in enumerate(r) if k == 'g')
+    nplates = [sum(1 for r in t for k in r if k in '1234') for t in ts]
+    start = (0, cells(floors[0], '<')[0], up0, tuple(0 for _ in ts), 0)
+
+    def arrive(i, b, up, pressed, c):
+        w = wiring[i + 1]
+        k = tile(ts[i], *b)
+        if b in w['shutters']:
+            up = up - {(i, g) for g in w['shutters'][b]}
+        if k in '1234':
+            m, done = int(k), pressed[i]
+            if m == done + 1:
+                done = m
+                if done == nplates[i]:
+                    up = up | {(i, g) for g in w['plates']}
+            elif m > done:
+                done = 0
+            pressed = pressed[:i] + (done,) + pressed[i + 1:]
+        if (i + 1, b) == cog and c == 0:
+            c = 1
+        return (i, b, up, pressed, c)
+
+    def moves(st):
+        i, (x, y), up, pressed, c = st
+        out = []
+        for dx, dy in SIDES.values():
+            b = (x + dx, y + dy)
+            if tile(ts[i], *b) not in FLOOR:
+                continue
+            d = door_between(ts[i], (x, y), b)
+            c2 = c
+            if d is not None:
+                k = tile(ts[i], *d)
+                if k in 'Gg' and (i, d) not in up:
+                    continue
+                if k == 'K':
+                    if c == 0:
+                        continue
+                    c2 = 2
+                assert k in 'GgKQD', ('Manor', 'door', k)
+            out.append(arrive(i, b, up, pressed, c2))
+        here = tile(ts[i], x, y)
+        lever = wiring[i + 1]['levers'].get((x, y))
+        if lever is not None:
+            out.append((i, (x, y), up ^ {(i, g) for g in lever}, pressed, c))
+        if here == '>':
+            out.append(arrive(i + 1, (x, y), up, pressed, c))
+        if here == '<' and i > 0:
+            out.append(arrive(i - 1, (x, y), up, pressed, c))
+        return out
+
+    seen, edges, q = {start}, {}, deque([start])
+    while q:
+        st = q.popleft()
+        edges[st] = moves(st)
+        for n in edges[st]:
+            if n not in seen:
+                seen.add(n)
+                q.append(n)
+    return start, seen, edges
+
+
+def manor_check(floors, wiring, cog):
+    """From every state reached, the way out (the entrance's up stair) can
+    still be reached: one search backwards from the way out, not one per
+    state.  Also, the treasure at the bottom can be reached."""
+    start, seen, edges = manor_states(floors, wiring, cog)
+    back = {}
+    for a, ns in edges.items():
+        for n in ns:
+            back.setdefault(n, []).append(a)
+    exit0 = start[1]
+    good = {st for st in seen if st[0] == 0 and st[1] == exit0}
+    q = deque(good)
+    while q:
+        for a in back.get(q.popleft(), []):
+            if a not in good:
+                good.add(a)
+                q.append(a)
+    stuck = [st for st in seen if st not in good]
+    assert not stuck, ('Manor', 'trapped', len(stuck), sorted(stuck, key=lambda st: (st[0], st[1]))[0][:2])
+    last = len(floors) - 1
+    assert any(st[0] == last and st[1] == (0, 0) for st in seen), ('Manor', 'treasure out of reach')
+    return len(seen)
+
+
+manor = [fs for site, _, fs in DUNGEONS if site == 'Manor'][0]
+for i, f in enumerate(manor):
+    t = strip(f)
+    w = MANOR[i + 1]
+    gates = [g for ls in list(w['levers'].values()) + list(w['shutters'].values()) for g in ls] + w['plates']
+    assert all(tile(t, *g) in 'Gg' for g in gates), ('Manor', i + 1, 'wired to no portcullis')
+    assert all(tile(t, *l) == 'l' for l in w['levers']), ('Manor', i + 1, 'lever')
+    assert all(tile(t, *x) == 'x' for x in w['shutters']), ('Manor', i + 1, 'shutter')
+    assert sorted(w['riddles']) == sorted(cells(f, 'Q')), ('Manor', i + 1, 'riddles')
+    assert bool(w['plates']) == bool(cells(f, '1')), ('Manor', i + 1, 'plates')
+assert tile(strip(manor[COG[0] - 1]), *COG[1]) == '$'
+manor_size = manor_check(manor, MANOR, COG)
+
 if '--idr' in sys.argv:
     out = []
     for site, look, floors in DUNGEONS:
@@ -511,5 +683,28 @@ elif '--chests' in sys.argv:
     for site, look, floors in DUNGEONS:
         for i, f in enumerate(floors):
             print(site, i + 1, 'chests', cells(f, '$'), 'plain', len(cells(f, '.')))
+elif '--manor' in sys.argv:
+    # The manor's wiring as Idris: switches, then riddles; maps from 38.
+    sw, rd = [], []
+    dirs = {'W': 'West', 'N': 'North', 'E': 'East', 'S': 'South'}
+    opposite = {'W': 'East', 'N': 'South', 'E': 'West', 'S': 'North'}
+    def gate(t, g):
+        return '(MkPos %d %d, %s)' % (g[0], g[1], dirs[door_side(t, *g)])
+    for i, f in enumerate(manor):
+        t, w, m = strip(f), MANOR[i + 1], 38 + i
+        for (x, y), gs in sorted(w['levers'].items()):
+            sw.append('((%d, MkPos %d %d), Pulls [%s])' % (m, x, y, ', '.join(gate(t, g) for g in gs)))
+        for (x, y), gs in sorted(w['shutters'].items()):
+            sw.append('((%d, MkPos %d %d), Shuts [%s])' % (m, x, y, ', '.join(gate(t, g) for g in gs)))
+        if w['plates']:
+            (x, y), = cells(f, str(max(int(k) for r in t for k in r if k in '1234')))
+            sw.append('((%d, MkPos %d %d), Opens [%s])' % (m, x, y, ', '.join(gate(t, g) for g in w['plates'])))
+        for (x, y), (n, right) in sorted(w['riddles'].items()):
+            sd = door_side(t, x, y)
+            dx, dy = SIDES[sd]
+            rd.append('((%d, MkPos %d %d, %s), (%d, %d))' % (m, x, y, dirs[sd], n, right))
+            rd.append('((%d, MkPos %d %d, %s), (%d, %d))' % (m, x + dx, y + dy, opposite[sd], n, right))
+    print('  [ ' + '\n  , '.join(sw) + '\n  ]')
+    print('  [ ' + '\n  , '.join(rd) + '\n  ]')
 else:
-    print('depths ok:', sum(len(f) for _, _, f in DUNGEONS), 'floors')
+    print('depths ok:', sum(len(f) for _, _, f in DUNGEONS), 'floors;', manor_size, 'manor states')

@@ -113,6 +113,7 @@ siteName FrostKeep = "霜の砦"
 siteName Castle = "古城"
 siteName Volcano = "火山洞"
 siteName Spring = "泉の洞窟"
+siteName Manor = "からくり屋敷"
 
 export
 facilityName : Facility -> String
@@ -289,6 +290,8 @@ writingJa 11 = "沼の民は祠を守る。刃を向けるなら覚悟せよ"
 writingJa 12 = "砦の主は死してなお、黒き鎧で門を守る"
 writingJa 13 = "王の剣はルーンを刻まれ、最も深き部屋に眠る"
 writingJa 14 = "炎の巨人は溶岩の底で、竜の目覚めを待つ"
+writingJa 15 = "歯車の館に帰還の術は届かぬ。出たくば、からくりを解け"
+writingJa 16 = "四つの床は時計の針の回るままに。始まりは北西の隅"
 writingJa _ = ""
 
 storyJa : Nat -> String

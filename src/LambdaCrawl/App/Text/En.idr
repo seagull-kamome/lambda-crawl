@@ -113,6 +113,7 @@ siteName FrostKeep = "Frost Keep"
 siteName Castle = "Old Castle"
 siteName Volcano = "Volcano"
 siteName Spring = "Spring Cave"
+siteName Manor = "Clockwork Manor"
 
 export
 facilityName : Facility -> String
@@ -272,6 +273,8 @@ writingEn 11 = "The marsh folk guard the shrine. Beware their blades."
 writingEn 12 = "The lord of the keep, though dead, guards the gate in black."
 writingEn 13 = "The king's rune blade sleeps in the deepest room."
 writingEn 14 = "The fire giant waits below the lava for the dragon to wake."
+writingEn 15 = "No spell of return reaches this house of cogs. Solve its works to leave."
+writingEn 16 = "Step on the four plates as the clock hand turns, starting at the northwest corner."
 writingEn _ = ""
 
 storyEn : Nat -> String
