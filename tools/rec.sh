@@ -4,7 +4,8 @@
 # colours kept); tools/rec2gif.py turns the grabs into a GIF.
 # A STEP is KEY or KEY@MS: send KEY, then wait MS (default 300) ms.  KEY is a
 # tmux key name (Enter, BSpace, Up, ...), literal text, or `-` to send
-# nothing and just wait.  A save to start from may be given in REC_SAVE.
+# nothing and just wait.  A save to start from may be given in REC_SAVE; then
+# SEED is not passed (--seed starts a new game), so the save's own one is used.
 set -u
 bin=$1 out=$2 seed=$3
 shift 3
@@ -12,10 +13,11 @@ work=$(pwd)/build/rec
 sock=$work/tmux.sock
 rm -rf "$work/xdg" "$out"
 mkdir -p "$work/xdg/config" "$work/xdg/data/lambda-crawl" "$out"
-[ -n "${REC_SAVE:-}" ] && cp "$REC_SAVE" "$work/xdg/data/lambda-crawl/save"
+seedarg="--seed $seed"
+[ -n "${REC_SAVE:-}" ] && cp "$REC_SAVE" "$work/xdg/data/lambda-crawl/save" && seedarg=
 tmux -S "$sock" kill-server 2>/dev/null
 tmux -S "$sock" new-session -d -x 80 -y 24 \
-  "env XDG_CONFIG_HOME=$work/xdg/config XDG_DATA_HOME=$work/xdg/data COLORTERM=truecolor LC_ALL=C.UTF-8 $bin --seed $seed --lang ja"
+  "env XDG_CONFIG_HOME=$work/xdg/config XDG_DATA_HOME=$work/xdg/data COLORTERM=truecolor LC_ALL=C.UTF-8 $bin $seedarg --lang ja"
 tmux -S "$sock" set -s escape-time 0
 sleep 0.5
 ( while tmux -S "$sock" capture-pane -e -p > "$out/grab" 2>/dev/null; do

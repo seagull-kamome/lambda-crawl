@@ -13,7 +13,9 @@ import LambdaCrawl.Core.Monster
 ||| `DragonFang` is the proof of the dragon's fall: coming home with it wins.
 public export
 data Item = Potion | Antidote | Herb | IronKey | Orb | DragonFang | Gear GearKind
-  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll
+  | ManaPotion | Restorative | Elixir | FireFlask | SmokeBall | ReturnScroll | GoldNeedle | MapScroll
+  -- Unknown: a piece of gear not yet identified; the name shows only the slot.
+  | Unknown GearKind
 
 public export
 Eq Item where
@@ -26,10 +28,13 @@ Eq Item where
   ManaPotion == ManaPotion = True
   Restorative == Restorative = True
   Elixir == Elixir = True
+  GoldNeedle == GoldNeedle = True
+  MapScroll == MapScroll = True
   FireFlask == FireFlask = True
   SmokeBall == SmokeBall = True
   ReturnScroll == ReturnScroll = True
   Gear a == Gear b = a == b
+  Unknown a == Unknown b = a == b
   _ == _ = False
 
 public export
@@ -43,10 +48,13 @@ Show Item where
   show ManaPotion = "ManaPotion"
   show Restorative = "Restorative"
   show Elixir = "Elixir"
+  show GoldNeedle = "GoldNeedle"
+  show MapScroll = "MapScroll"
   show FireFlask = "FireFlask"
   show SmokeBall = "SmokeBall"
   show ReturnScroll = "ReturnScroll"
   show (Gear k) = "Gear " ++ show k
+  show (Unknown k) = "Unknown " ++ show k
 
 export
 itemPrice : Item -> Nat
@@ -57,16 +65,33 @@ itemPrice (Gear k) = gearPrice k
 itemPrice ManaPotion = 80
 itemPrice Restorative = 40
 itemPrice Elixir = 400
+itemPrice GoldNeedle = 250
+itemPrice MapScroll = 200
 itemPrice FireFlask = 30
 itemPrice SmokeBall = 50
 itemPrice ReturnScroll = 150
 itemPrice _ = 0
 
-||| What the shop pays for an item: half its price.  Items without a
-||| price (the key and the orb) are not bought.
+||| What the shop pays for an item: half its price, an eighth for gear not
+||| identified, nothing for cursed gear.  Items without a price (the key
+||| and the orb) are not bought.
 export
 sellPrice : Item -> Nat
+sellPrice (Unknown k) = cast (the Integer (cast (gearPrice k) `div` 8))
+sellPrice (Gear k) = if cursed k then 0 else cast (the Integer (cast (gearPrice k) `div` 2))
 sellPrice i = cast (the Integer (cast (itemPrice i) `div` 2))
+
+||| What the shop asks to identify a piece: half its price.
+export
+appraiseFee : GearKind -> Nat
+appraiseFee k = cast (the Integer (cast (gearPrice k) `div` 2))
+
+||| The gear an item is, known or not.
+export
+gearOf : Item -> Maybe GearKind
+gearOf (Gear k) = Just k
+gearOf (Unknown k) = Just k
+gearOf _ = Nothing
 
 public export
 data Loot = Gold Nat | Found Item
@@ -284,6 +309,8 @@ record Dungeon where
   ||| Parts of a map with monsters of their own, as (map, west, north,
   ||| east, south); the first that holds the cell wins over `monsters`.
   zones : List (Nat, (Int, Int, Int, Int), List MonsterKind)
+  ||| Where a warp or a chute takes the party.
+  warps : List ((Nat, Pos), (Nat, Pos))
 
 export
 chestAt : Dungeon -> Nat -> Pos -> Maybe ChestSpec
@@ -349,11 +376,11 @@ shopStock b =
   ++ map Gear [Mace, Leather, Sword, ChainMail, OakStaff, SmallShield, LeatherCap] ++ map Gear (more b)
   where
     remedies : Burg -> List Item
-    remedies Mare = [ManaPotion]
+    remedies Mare = [ManaPotion, GoldNeedle]
     remedies Nord = [ManaPotion]
     remedies Sahal = [FireFlask]
-    remedies Karst = [FireFlask]
-    remedies Linden = []
+    remedies Karst = [FireFlask, GoldNeedle]
+    remedies Linden = [MapScroll]
 
     more : Burg -> List GearKind
     more Mare = [CoralMail, LargeShield]

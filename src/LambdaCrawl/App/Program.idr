@@ -152,6 +152,8 @@ parameters (t : Catalog) (cm : ColorMode)
 
   statusMarks : Character -> String
   statusMarks c = (if c.poisoned then t.poisonMark else "") ++ (if c.paralyzed then t.paralysisMark else "")
+                  ++ (if c.asleep then t.label SleepMark else "") ++ (if c.silenced then t.label SilenceMark else "")
+                  ++ (if c.stoned then t.label StoneMark else "")
 
   ||| The colour of the HP of a living member: plain, yellow, then red.
   hpStyle : Style -> Character -> Style
@@ -166,7 +168,7 @@ parameters (t : Catalog) (cm : ColorMode)
     let st = if current == Just i then withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)
              else if canAct c then plain else dim
         front = show (S i) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " L" ++ show c.level ++ " "
-        sp = if casts c.cls then " SP" ++ show c.sp else ""
+        sp = if casts c then " SP" ++ show c.sp else ""
         hp = pack [hpGauge c.hp c.maxHp] ++ "HP" ++ show c.hp ++ "/" ++ show c.maxHp
         rest = statusMarks c ++ sp
     in if not (alive c) then truncated st (front ++ t.dead) else
@@ -228,7 +230,7 @@ parameters (t : Catalog) (cm : ColorMode)
   orderLines : Game -> Battle -> List String
   orderLines g b =
     take 2 (wrapWords 80 (zipWith (\i, o => maybe "?" (.name) (memberAt i g.party) ++ ":" ++ t.orderName o)
-                                  (actingIndices g.party) b.orders))
+                                  (orderIndices g.party) b.orders))
 
   battleGuide : Game -> Nat -> List (Node Msg)
   battleGuide g i =
@@ -293,7 +295,18 @@ parameters (t : Catalog) (cm : ColorMode)
     (t.label (InnTitle g.gold), map (\(n, r) => entry n (g.gold >= innCost r g) (t.label (StayFor r (innCost r g))))
                                     (numbered allRooms))
   menuLines g ShopMenu =
-    (t.shopTitle g.gold, [entry 0 True (t.label BuyEntry), entry 1 True (t.label SellEntry)])
+    (t.shopTitle g.gold, [entry 0 True (t.label BuyEntry), entry 1 True (t.label SellEntry), entry 2 True (t.label AppraiseEntry)])
+  menuLines g AppraiseMenu =
+    ( t.label (AppraiseTitle g.gold)
+    , case unknowns g.inventory of
+        [] => [styled dim (t.label NothingToAppraise)]
+        is => map (\(n, i) => let fee = maybe 0 appraiseFee (gearOf i)
+                              in entry n (g.gold >= fee) (padTo 16 (t.itemName i) ++ show fee ++ " G")) (numbered is) )
+  menuLines g BishopMenu =
+    ( t.label BishopTitle
+    , case unknowns g.inventory of
+        [] => [styled dim (t.label NothingToAppraise)]
+        is => map (\(n, i) => entry n True (t.itemName i)) (numbered is) )
   menuLines g BuyMenu =
     ( t.shopTitle g.gold
     , map (\(n, i) => entry n (g.gold >= itemPrice i) (padTo 16 (t.itemName i) ++ show (itemPrice i) ++ " G"))
@@ -311,12 +324,14 @@ parameters (t : Catalog) (cm : ColorMode)
     (t.label (TempleTitle g.gold), memberEntries needsCare careText g)
     where
       needsCare : Character -> Bool
-      needsCare c = not (alive c) || c.poisoned || c.paralyzed
+      needsCare c = not (alive c) || c.stoned || c.poisoned || c.paralyzed || bewitched c
 
       careText : Character -> String
       careText c =
         if not (alive c) then t.dead ++ "  " ++ t.label (ReviveFor (reviveCost c))
+        else if c.stoned then hpText c ++ statusMarks c ++ "  " ++ t.label (UnstoneFor unstoneCost)
         else if c.poisoned || c.paralyzed then hpText c ++ statusMarks c ++ "  " ++ t.label (TreatFor treatCost)
+        else if bewitched c then hpText c ++ "  " ++ t.label (UncurseFor uncurseCost)
         else hpText c ++ "  " ++ t.label Healthy
   menuLines g ItemMenu =
     ( t.itemsTitle
@@ -336,7 +351,8 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g CampMenu =
     ( t.label (CampTitle g.day)
     , [ entry 0 True (t.label CampItems), entry 1 True (t.label CampSpells), entry 2 True (t.label CampMembers)
-      , entry 3 True (t.label CampQuests), entry 4 True (t.label CampSleep), entry 5 True (t.label CampBreak) ] )
+      , entry 3 True (t.label CampQuests), entry 4 True (t.label CampSleep)
+      , entry 5 (any (\c => c.cls == Bishop && alive c) g.party) (t.label CampAppraise), entry 6 True (t.label CampBreak) ] )
   menuLines g QuestLog =
     ( t.label QuestLogTitle
     , (case g.quests of
@@ -366,11 +382,11 @@ parameters (t : Catalog) (cm : ColorMode)
                 , entry 0 (isJust (gearIn w c)) (t.label (TakeOff (maybe "-" t.gearName (gearIn w c))))
                   :: (case gearChoices g w of
                         [] => [styled dim (t.label NoGearToUse)]
-                        ks => map (\(n, k) => entry (S n) (alive c && canUse c.cls k) (t.gearName k)) (numbered ks)) )
+                        ks => map (\(n, i) => entry (S n) (alive c && maybe False (canUse c.cls) (gearOf i)) (t.itemName i)) (numbered ks)) )
   menuLines g TavernMenu =
     ( t.label (TavernTitle (length g.party) (length g.roster))
     , [ entry 0 True (t.label RecruitEntry), entry 1 True (t.label JoinEntry), entry 2 True (t.label LeaveEntry)
-      , entry 3 True (t.label QuestBoardEntry), entry 4 True (t.label ReportEntry) ] )
+      , entry 3 True (t.label QuestBoardEntry), entry 4 True (t.label ReportEntry), entry 5 True (t.label ChangeEntry) ] )
   menuLines g RaceMenu =
     ( t.label RaceTitle
     , map (\(n, r) => entry n True (padTo 10 (t.label (RaceName r)) ++ t.label (AbilitiesLine (raceBase r)))) (numbered allRaces) )
@@ -391,6 +407,15 @@ parameters (t : Catalog) (cm : ColorMode)
                              ++ t.label (ClassNeed c))) (numbered allClasses) )
   menuLines g (NameEntry r _ c s) =
     (t.label NameTitle, [text (t.label (RaceName r) ++ " " ++ t.label (ClassFull c)), text ("> " ++ s ++ "_")])
+  menuLines g ChangeWho = (t.label ChangeWhoTitle, memberEntries alive (\c => t.className c.cls ++ " L" ++ show c.level) g)
+  menuLines g (ChangeTo i) =
+    case memberAt i g.party of
+      Nothing => ("", [])
+      Just c =>
+        ( t.label (ChangeToTitle c.name)
+        , text (t.label (AbilitiesLine c.abilities))
+          :: map (\(n, k) => entry n (k /= c.cls && qualifies k c.abilities)
+                                 (padTo 8 (t.label (ClassFull k)) ++ t.label (ClassNeed k))) (numbered allClasses) )
   menuLines g JoinMenu =
     ( t.label JoinTitle
     , case g.roster of
@@ -414,8 +439,8 @@ parameters (t : Catalog) (cm : ColorMode)
       Nothing => ("", [])
       Just c =>
         let dice = diceText (damageDice c)
-            sp = if casts c.cls then "  SP " ++ show c.sp ++ "/" ++ show (maxSp c) else ""
-            spells = map t.spellName (knownSpells c.cls c.level)
+            sp = if casts c then "  SP " ++ show c.sp ++ "/" ++ show (maxSp c) else ""
+            spells = map t.spellName (spellsOf c)
         in ( c.name
            , [ text (t.label (DetailHead c.cls c.level))
              , text (t.label (RaceName c.race) ++ "  " ++ t.label (AbilitiesLine c.abilities))
@@ -436,7 +461,7 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g (ItemTarget Restorative) =
     (t.giveTitle Restorative, memberEntries (\c => alive c && c.paralyzed) hpText g)
   menuLines g (ItemTarget ManaPotion) =
-    (t.giveTitle ManaPotion, memberEntries (\c => alive c && casts c.cls && c.sp < maxSp c) (\c => hpText c ++ " SP" ++ show c.sp) g)
+    (t.giveTitle ManaPotion, memberEntries (\c => alive c && casts c && c.sp < maxSp c) (\c => hpText c ++ " SP" ++ show c.sp) g)
   menuLines g (ItemTarget i) = (t.giveTitle i, memberEntries alive hpText g)
   menuLines g (BattleItems i) =
     ( t.label (BattleItemsTitle (maybe "?" (.name) (memberAt i g.party)))
@@ -469,6 +494,12 @@ parameters (t : Catalog) (cm : ColorMode)
   menuRows : Nat
   menuRows = cast (viewH `div` 2 - 4)
 
+  twoColumns : Menu -> Bool
+  twoColumns ItemMenu = True
+  twoColumns SellMenu = True
+  twoColumns (SpellMenu _) = True
+  twoColumns _ = False
+
   menuBox : Game -> Menu -> Node Msg
   menuBox g menu =
     let (title, entries) = menuLines g menu
@@ -477,8 +508,8 @@ parameters (t : Catalog) (cm : ColorMode)
                   Detail _ => if camping g then t.menuGuide else t.label DetailGuide
                   History _ => t.label HistoryGuide
                   _ => t.menuGuide
-        -- Long lists of things carried go into two columns to fit the box.
-        body = if length entries > menuRows && (menu == ItemMenu || menu == SellMenu)
+        -- Long lists of things carried, and of spells, go into two columns to fit the box.
+        body = if length entries > menuRows && twoColumns menu
                  then [row [] [column [width (Cells (cast (viewW `div` 2)))] (take menuRows entries), column [] (drop menuRows entries)]]
                  else entries
     in column [] ([styled (withAttr Bold plain) title, text ""] ++ body ++ [text "", styled dim guide])

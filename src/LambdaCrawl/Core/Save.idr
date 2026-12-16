@@ -15,12 +15,13 @@ import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Rng
+import LambdaCrawl.Core.Spell
 
 %default total
 
 export
 header : String
-header = "lambda-crawl save 10"
+header = "lambda-crawl save 11"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -36,9 +37,13 @@ classCode Fighter = "fighter"
 classCode Thief = "thief"
 classCode Priest = "priest"
 classCode Mage = "mage"
+classCode Samurai = "samurai"
+classCode Lord = "lord"
+classCode Ninja = "ninja"
+classCode Bishop = "bishop"
 
 parseClass : String -> Maybe Class
-parseClass s = find (\c => classCode c == s) [Fighter, Thief, Priest, Mage]
+parseClass s = find (\c => classCode c == s) allClasses
 
 parseGear : String -> Maybe GearKind
 parseGear s = find (\k => show k == s) allGear
@@ -57,9 +62,12 @@ itemCode IronKey = "key"
 itemCode Orb = "orb"
 itemCode DragonFang = "fang"
 itemCode (Gear k) = "gear:" ++ show k
+itemCode (Unknown k) = "unknown:" ++ show k
 itemCode ManaPotion = "mana"
 itemCode Restorative = "salts"
 itemCode Elixir = "elixir"
+itemCode GoldNeedle = "needle"
+itemCode MapScroll = "map"
 itemCode FireFlask = "flask"
 itemCode SmokeBall = "smoke"
 itemCode ReturnScroll = "scroll"
@@ -74,10 +82,13 @@ parseItem "fang" = Just DragonFang
 parseItem "mana" = Just ManaPotion
 parseItem "salts" = Just Restorative
 parseItem "elixir" = Just Elixir
+parseItem "needle" = Just GoldNeedle
+parseItem "map" = Just MapScroll
 parseItem "flask" = Just FireFlask
 parseItem "smoke" = Just SmokeBall
 parseItem "scroll" = Just ReturnScroll
-parseItem s = if isPrefixOf "gear:" s then map Gear (parseGear (pack (drop 5 (unpack s)))) else Nothing
+parseItem s = if isPrefixOf "gear:" s then map Gear (parseGear (pack (drop 5 (unpack s))))
+              else if isPrefixOf "unknown:" s then map Unknown (parseGear (pack (drop 8 (unpack s)))) else Nothing
 
 modeCode : Mode -> String
 modeCode Defeated = "defeated"
@@ -141,7 +152,9 @@ memberCode c =
              , maybe "-" show c.wielded, maybe "-" show c.worn
              , if c.poisoned then "poisoned" else "-", if c.paralyzed then "paralyzed" else "-"
              , raceCode c.race, joinBy "," (map show (abilityList c.abilities))
-             , maybe "-" show c.shield, maybe "-" show c.helm ]
+             , maybe "-" show c.shield, maybe "-" show c.helm
+             , if null c.learned then "-" else joinBy "," (map show c.learned)
+             , if c.stoned then "stoned" else "-" ]
 
 parseMember : String -> Maybe Character
 parseMember s =
@@ -149,19 +162,24 @@ parseMember s =
     [n, c, l, hp, m, sp, xp, w, a] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (Just False) (Just False)
-                     (Just Human) (map standard (parseClass c)) |]
+                     (Just Human) (map standard (parseClass c)) (Just []) (Just False) (Just False) (Just False) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (flag "poisoned" p) (flag "paralyzed" z)
-                     (Just Human) (map standard (parseClass c)) |]
+                     (Just Human) (map standard (parseClass c)) (Just []) (Just False) (Just False) (Just False) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (Just Nothing) (Just Nothing) (flag "poisoned" p) (flag "paralyzed" z)
-                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) |]
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (Just []) (Just False) (Just False) (Just False) |]
     [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab, sh, he] =>
       [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
                      (parseNat sp) (parseNat xp) (gear w) (gear a) (gear sh) (gear he) (flag "poisoned" p) (flag "paralyzed" z)
-                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) |]
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (Just []) (Just False) (Just False) (Just False) |]
+    [n, c, l, hp, m, sp, xp, w, a, p, z, r, ab, sh, he, ls, st] =>
+      [| MkCharacter (Just n) (parseClass c) (parseNat l) (parseInt hp) (parseInt m)
+                     (parseNat sp) (parseNat xp) (gear w) (gear a) (gear sh) (gear he) (flag "poisoned" p) (flag "paralyzed" z)
+                     (parseRace r) (traverse parseInt (forget (split (== ',') ab)) >>= fitting) (spells ls)
+                     (Just False) (Just False) (flag "stoned" st) |]
     _ => Nothing
   where
     flag : String -> String -> Maybe Bool
@@ -173,6 +191,10 @@ parseMember s =
     gear : String -> Maybe (Maybe GearKind)
     gear "-" = Just Nothing
     gear g = map Just (parseGear g)
+
+    spells : String -> Maybe (List Spell)
+    spells "-" = Just []
+    spells v = traverse (\x => find (\s => show s == x) allSpells) (forget (split (== ',') v))
 
 numbered : List a -> List (Nat, a)
 numbered = go 0
@@ -247,7 +269,7 @@ loadText d text = do
   -- version 6 has no quests; version 5 also has no races or abilities; version 4 also counts no days;
   -- version 3 also has nobody waiting at the tavern; version 2 also has
   -- no poison or paralysis.
-  if not (elem h [header, "lambda-crawl save 9", "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
+  if not (elem h [header, "lambda-crawl save 10", "lambda-crawl save 9", "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
   let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
@@ -277,7 +299,7 @@ loadText d text = do
   if null party then Nothing else Just ()
   -- Before version 9 the world was the region at (18, 12) of today's:
   -- cells outside move there, and a party in the town starts at its gate.
-  let wide = h == header || h == "lambda-crawl save 9"
+  let wide = elem h [header, "lambda-crawl save 10", "lambda-crawl save 9"]
       moved : (Nat, Pos) -> Maybe (Nat, Pos)
       moved (f, p) =
         if wide then Just (f, p) else

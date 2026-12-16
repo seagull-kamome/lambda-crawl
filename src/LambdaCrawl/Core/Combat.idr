@@ -164,7 +164,7 @@ startBattle (k :: ks) g =
 ||| The member whose order is asked for next, while orders are missing.
 export
 chooser : List Character -> Battle -> Maybe Nat
-chooser party b = memberAt (length b.orders) (actingIndices party)
+chooser party b = memberAt (length b.orders) (orderIndices party)
 
 ||| The items that can be used in battle.
 export
@@ -177,6 +177,7 @@ battleItem Restorative = True
 battleItem Elixir = True
 battleItem FireFlask = True
 battleItem SmokeBall = True
+battleItem GoldNeedle = True
 battleItem _ = False
 
 ||| Whom an item is used on: a member, a group, or nobody (the smoke ball).
@@ -193,7 +194,7 @@ canOrder party i (Fight _) = elem i (frontRow party)
 canOrder party i Parry = True
 canOrder party i (Cast s t) =
   case memberAt i party of
-    Just c => battleSpell s && elem s (knownSpells c.cls c.level) && c.sp >= spellCost s
+    Just c => battleSpell s && not c.silenced && elem s (spellsOf c) && c.sp >= spellCost s
               && (aim s /= OneAlly || maybe False (\j => maybe False alive (memberAt j party)) t)
     Nothing => False
 canOrder party i (UseItem it t) =
@@ -289,7 +290,10 @@ melee j c st =
       in if d20 + attackBonus c + blessing + (if isAsleep f st'.pack then 4 else 0) >= ac
             then let (dmg, g2) = roll (damageDice c) g1
                      dmg' = max 1 (dmg + holy)
-                 in woundFoe f dmg' (say (Hit c.name k dmg') ({ gen := g2 } st'))
+                     (deadly, g3) = if c.cls == Ninja && not (elem k [Dragon, Golem, DeathKnight])
+                                      then chance (min 30 (2 * c.level)) 100 g2 else (False, g2)
+                 in if deadly then woundFoe f 10000 (say (Critical c.name k) ({ gen := g3 } st'))
+                    else woundFoe f dmg' (say (Hit c.name k dmg') ({ gen := g3 } st'))
             else say (Miss c.name k) ({ gen := g1 } st')
 
 spendSp : Nat -> Nat -> RoundState -> RoundState
@@ -311,7 +315,7 @@ healMember dice t st =
   case memberAt t st.crew of
     Nothing => st
     Just target =>
-      if not (alive target) then st else
+      if not (present target) then st else
       let (amount, g) = maybe (target.maxHp, st.gen) (\d => roll d st.gen) dice
           healed = min amount (target.maxHp - target.hp)
           st' : RoundState = { gen := g, crew $= updateAt t ({ hp $= (+ healed) }) } st
@@ -327,7 +331,7 @@ blastWith dice st f =
 ||| A spell goes off.  The SP is spent even if the target has fallen.
 castSpell : Nat -> Character -> Spell -> Maybe Nat -> RoundState -> RoundState
 castSpell i c s t st =
-  if c.sp < spellCost s then st else
+  if c.sp < spellCost s || c.silenced then st else
   let st0 = say (SpellCast c.name s) (spendSp i (spellCost s) st)
       heal = join (healDice s c.level)
       blast = blastWith (maybe (MkDice 0 6 0) id (blastDice s))
@@ -350,6 +354,7 @@ castSpell i c s t st =
        Meteor => foldl blast st0 (standing st0.pack)
        Return => st0 -- never ordered: not a battle spell
        Raise => st0 -- nor this one
+       Clairvoyance => st0 -- nor this one
        Blizzard => foldl blast st0 (standing st0.pack)
        HolyLight => foldl blast st0
                       (filter (\(j, _) => undead (kindOf j st0)) (standing st0.pack))
@@ -362,6 +367,9 @@ castSpell i c s t st =
        Prayer => say (PartyWarded 2)
                    ({ shields $= \ws => foldl (\acc, j => setWard j 2 acc) ws (livingIndices st0.crew) } st0)
        Cure => onAlly (\j, who => say (Cured who) ({ crew $= updateAt j cure } st0))
+       StoneCure => onAlly (\j, who => if maybe False (.stoned) (memberAt j st0.crew)
+                                         then say (Unpetrified who) ({ crew $= updateAt j ({ stoned := False }) } st0)
+                                         else say (Fizzled c.name) st0)
        GreatHeal => foldl (\acc, j => healMember heal j acc) st0 (livingIndices st0.crew)
   where
     ||| The full heal also cures poison and paralysis.
@@ -419,7 +427,8 @@ useItem c it t st =
         Antidote => m.poisoned
         Restorative => m.paralyzed
         Elixir => m.hp < m.maxHp || m.poisoned || m.paralyzed
-        ManaPotion => casts m.cls && m.sp < maxSp m
+        ManaPotion => casts m && m.sp < maxSp m
+        GoldNeedle => m.stoned
         _ => False
 
     cureWith : Nat -> String -> (Character -> Character) -> RoundState -> RoundState
@@ -432,6 +441,7 @@ useItem c it t st =
         Herb => healMember (Just (MkDice 1 4 2)) j st
         Antidote => if m.poisoned then cureWith j m.name ({ poisoned := False }) st else st
         Restorative => if m.paralyzed then cureWith j m.name ({ paralyzed := False }) st else st
+        GoldNeedle => if m.stoned then say (Unpetrified m.name) ({ crew $= updateAt j ({ stoned := False }) } st) else st
         Elixir => let st' = healMember Nothing j st
                   in if m.poisoned || m.paralyzed then cureWith j m.name cure st' else st'
         ManaPotion => let gain = min 3 (maxSp m `minus` m.sp)
@@ -444,28 +454,38 @@ unlessLucky c hurt st =
   let (escaped, g) = lucky c st.gen
   in if escaped then say (Resisted c.name) ({ gen := g } st) else { gen := g } hurt
 
-||| A giant rat's bite may poison and a zombie's touch may paralyse, one
-||| time in four, a member who is not already so.
+||| What a blow that lands may bring, a member's luck aside: a rat's
+||| bite or a lizardman's claw poisons, a zombie's or a mummy's touch
+||| paralyses, a bat's bite lulls to sleep, and a wraith's touch drains a
+||| level (no luck helps there).
 afflict : MonsterKind -> Nat -> RoundState -> RoundState
 afflict k t st =
   case (k, memberAt t st.crew) of
-    (GiantRat, Just c) => if c.poisoned then st else
-                          let (yes, g) = chance 1 4 st.gen
-                              st' : RoundState = { gen := g } st
-                          in if yes then unlessLucky c (say (Poisoned c.name) ({ crew $= updateAt t ({ poisoned := True }) } st')) st' else st'
-    (Zombie, Just c) => paralyse c
-    (Wraith, Just c) => paralyse c
+    (GiantRat, Just c) => befall 4 c c.poisoned True (Poisoned c.name) ({ poisoned := True })
+    (Lizardman, Just c) => befall 3 c c.poisoned True (Poisoned c.name) ({ poisoned := True })
+    (Zombie, Just c) => befall 4 c c.paralyzed True (Paralyzed c.name) ({ paralyzed := True })
+    (Mummy, Just c) => befall 4 c c.paralyzed True (Paralyzed c.name) ({ paralyzed := True })
+    (Bat, Just c) => befall 4 c c.asleep True (FellAsleep c.name) ({ asleep := True })
+    (Wraith, Just c) => befall 4 c (c.level <= 1) False (Drained c.name (c.level `minus` 1)) drain
     _ => st
   where
-    paralyse : Character -> RoundState
-    paralyse c = if c.paralyzed then st else
-                        let (yes, g) = chance 1 4 st.gen
-                            st' : RoundState = { gen := g } st
-                        in if yes then unlessLucky c (say (Paralyzed c.name) ({ crew $= updateAt t ({ paralyzed := True }) } st')) st' else st'
+    befall : Nat -> Character -> Bool -> Bool -> Note -> (Character -> Character) -> RoundState
+    befall d c already luck note f =
+      if already then st else
+      let (yes, g) = chance 1 d st.gen
+          st' : RoundState = { gen := g } st
+          hurt = say note ({ crew $= updateAt t f } st')
+      in if not yes then st' else if luck then unlessLucky c hurt st' else hurt
 
-foeAttack : MonsterKind -> RoundState -> RoundState
-foeAttack k st =
-  let (target, g0) = pick (frontRow st.crew) st.gen
+||| The members a monster can reach: the front row, statues aside.
+targets : List Character -> List Nat
+targets cs = filter (\i => maybe False present (memberAt i cs)) (frontRow cs)
+
+||| An ordinary attack on the front row, its damage times `x`.  A blow
+||| that lands wakes a sleeper.
+foeStrike : Int -> MonsterKind -> RoundState -> RoundState
+foeStrike x k st =
+  let (target, g0) = pick (targets st.crew) st.gen
   in case target >>= \t => map (\c => (t, c)) (memberAt t st.crew) of
        Nothing => { gen := g0 } st
        Just (t, c) =>
@@ -474,17 +494,20 @@ foeAttack k st =
              (d20, g1) = roll (MkDice 1 20 0) g0
          in if d20 + (stats k).toHit >= ac
                then let (dmg, g2) = roll (stats k).damage g1
-                        dmg' = max 1 dmg
+                        dmg' = max 1 dmg * x
                         hp' = max 0 (c.hp - dmg')
                         st1 = say (FoeHit k c.name dmg')
-                                ({ gen := g2, crew $= updateAt t ({ hp := hp' }) } st0)
+                                ({ gen := g2, crew $= updateAt t ({ hp := hp', asleep := False }) } st0)
                     in if hp' == 0 then say (Fallen c.name) st1 else afflict k t st1
                else say (FoeMiss k c.name) ({ gen := g1 } st0)
 
-||| Fire over the front row: each living member there takes a roll of
-||| `dice`, whatever the armour.
-breathe : MonsterKind -> Dice -> RoundState -> RoundState
-breathe k dice st = foldl scorch (say (Breath k) st) (frontRow st.crew)
+foeAttack : MonsterKind -> RoundState -> RoundState
+foeAttack = foeStrike 1
+
+||| A breath over the front row: each member there takes a roll of
+||| `dice`, whatever the armour.  It wakes a sleeper.
+breatheWith : Note -> (String -> Int -> Note) -> Dice -> RoundState -> RoundState
+breatheWith first hit dice st = foldl scorch (say first st) (targets st.crew)
   where
     scorch : RoundState -> Nat -> RoundState
     scorch st i =
@@ -494,8 +517,33 @@ breathe k dice st = foldl scorch (say (Breath k) st) (frontRow st.crew)
           let (dmg, g) = roll dice st.gen
               dmg' = max 1 dmg
               hp' = max 0 (c.hp - dmg')
-              st1 = say (Burned c.name dmg') ({ gen := g, crew $= updateAt i ({ hp := hp' }) } st)
+              st1 = say (hit c.name dmg') ({ gen := g, crew $= updateAt i ({ hp := hp', asleep := False }) } st)
           in if hp' == 0 then say (Fallen c.name) st1 else st1
+
+||| Fire over the front row.
+breathe : MonsterKind -> Dice -> RoundState -> RoundState
+breathe k = breatheWith (Breath k) Burned
+
+||| A golem's gaze turns one member to stone, luck aside.
+gaze : MonsterKind -> RoundState -> RoundState
+gaze k st =
+  let st0 = say (Gaze k) st
+      (target, g) = pick (filter (\i => maybe False present (memberAt i st0.crew)) (livingIndices st0.crew)) st0.gen
+      st1 : RoundState = { gen := g } st0
+  in case target >>= \t => map (\c => (t, c)) (memberAt t st1.crew) of
+       Nothing => st1
+       Just (t, c) => unlessLucky c (say (Petrified c.name) ({ crew $= updateAt t ({ stoned := True, asleep := False }) } st1)) st1
+
+||| A dark mage's mist puts each member to sleep, luck aside.
+sleepMist : MonsterKind -> RoundState -> RoundState
+sleepMist k st = foldl lull (say (SleepMist k) st) (livingIndices st.crew)
+  where
+    lull : RoundState -> Nat -> RoundState
+    lull st i =
+      case memberAt i st.crew of
+        Just c => if not (present c) || c.asleep then st
+                  else unlessLucky c (say (FellAsleep c.name) ({ crew $= updateAt i ({ asleep := True }) } st)) st
+        Nothing => st
 
 ||| A dark mage's fire bolt: 2d6 to any living member, back row too.
 bolt : MonsterKind -> RoundState -> RoundState
@@ -517,10 +565,32 @@ orAttack n d special k st =
       st' : RoundState = { gen := g } st
   in if yes then special st' else foeAttack k st'
 
+||| A dark mage silences one caster, luck aside; with none to silence it
+||| throws its bolt.
+silence : MonsterKind -> RoundState -> RoundState
+silence k st =
+  let (target, g) = pick (filter (\i => maybe False (\c => present c && casts c && not c.silenced) (memberAt i st.crew)) (livingIndices st.crew)) st.gen
+      st0 : RoundState = { gen := g } st
+  in case target >>= \t => map (\c => (t, c)) (memberAt t st0.crew) of
+       Nothing => bolt k st0
+       Just (t, c) => unlessLucky c (say (Silenced c.name) ({ crew $= updateAt t ({ silenced := True }) } st0)) st0
+
 foeTurn : MonsterKind -> RoundState -> RoundState
 foeTurn Salamander = orAttack 1 3 (breathe Salamander (MkDice 2 4 0)) Salamander
 foeTurn Dragon = orAttack 1 3 (breathe Dragon (MkDice 2 8 0)) Dragon
-foeTurn DarkMage = orAttack 1 2 (bolt DarkMage) DarkMage
+foeTurn FireGiant = orAttack 1 3 (breathe FireGiant (MkDice 3 6 0)) FireGiant
+foeTurn Yeti = orAttack 1 3 (breatheWith (ColdBreath Yeti) Chilled (MkDice 2 6 0)) Yeti
+foeTurn Golem = orAttack 1 4 (gaze Golem) Golem
+foeTurn DeathKnight = orAttack 1 5 (\st => foeStrike 2 DeathKnight (say (DeadlyBlow DeathKnight) st)) DeathKnight
+foeTurn DarkMage = orAttack 1 2 spell DarkMage
+  where
+    spell : RoundState -> RoundState
+    spell st = let (n, g) = uniform 3 st.gen
+                   st' : RoundState = { gen := g } st
+               in case n of
+                    0 => sleepMist DarkMage st'
+                    1 => silence DarkMage st'
+                    _ => bolt DarkMage st'
 foeTurn k = foeAttack k
 
 setHp : List Int -> Group -> Group
@@ -550,7 +620,7 @@ act st (Member i o) =
   case memberAt i st.crew of
     Nothing => st
     Just c =>
-      if st.fled || not (canAct c) || null (standing st.pack) then st else
+      if st.fled || not (orderable c) || null (standing st.pack) then st else
       case o of
         Fight j => melee j c st
         Parry => st
@@ -610,12 +680,25 @@ wakeUp (gr :: rest) g =
     keep : List Nat -> Group -> Group
     keep ks gr = { asleep := filter (\k => maybe False (> 0) (getAt k gr.hp)) ks } gr
 
+||| At the end of a round each sleeping member wakes one time in two.
+rouse : RoundState -> RoundState
+rouse st = foldl wake st (livingIndices st.crew)
+  where
+    wake : RoundState -> Nat -> RoundState
+    wake st i =
+      case memberAt i st.crew of
+        Just c => if not c.asleep then st else
+                  let (yes, g) = chance 1 2 st.gen
+                  in if yes then { gen := g, crew $= updateAt i ({ asleep := False }) } st else { gen := g } st
+        Nothing => st
+
 runRound : List Item -> List (Nat, Order) -> List Character -> Battle -> Rng -> List Note
         -> (List Character, Battle, Rng, List Note, Outcome, List Item)
 runRound bag members party b g pre =
   let (actors, g1) = initiative b.boons.hasted members b.groups party g
       parrying = parryingOf members
-      st : RoundState = regrow (foldl act (MkRound party b.groups g1 pre parrying b.wards bag False b.boons) actors)
+      st0 : RoundState = regrow (foldl act (MkRound party b.groups g1 pre parrying b.wards bag False b.boons) actors)
+      st = rouse st0
       outcome = if st.fled then Fled else outcomeOf st.crew st.pack
       notes = if outcome == Lost then st.log ++ [Wiped] else st.log
       (groups', g2) = wakeUp st.pack st.gen
@@ -625,7 +708,7 @@ runRound bag members party b g pre =
 ||| party's items; the items left come back last.
 export
 fightRoundWith : List Item -> List Character -> Battle -> Rng -> (List Character, Battle, Rng, List Note, Outcome, List Item)
-fightRoundWith bag party b g = runRound bag (zip (actingIndices party) b.orders) party b g []
+fightRoundWith bag party b g = runRound bag (zip (orderIndices party) b.orders) party b g []
 
 ||| Resolve a round once every living member has an order.
 export

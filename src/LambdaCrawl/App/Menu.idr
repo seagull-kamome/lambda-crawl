@@ -25,6 +25,8 @@ data Menu
   | ShopMenu              -- buy or sell
   | BuyMenu
   | SellMenu
+  | AppraiseMenu          -- the shop identifies gear
+  | BishopMenu            -- a bishop identifies gear, from the camp
   | TempleMenu
   | ItemMenu
   | ItemTarget Item       -- whom to give the potion or the gear
@@ -42,6 +44,8 @@ data Menu
   | NameEntry Race Abilities Class String  -- typing the new character's name
   | JoinMenu              -- who waiting joins the party
   | LeaveMenu             -- which member goes to wait
+  | ChangeWho             -- which member changes class
+  | ChangeTo Nat          -- the class this member takes up
   | History Nat           -- the messages, this many back from the newest
   | HelpMenu
   | DetailPick            -- whose details to show
@@ -59,6 +63,8 @@ Eq Menu where
   ShopMenu == ShopMenu = True
   BuyMenu == BuyMenu = True
   SellMenu == SellMenu = True
+  AppraiseMenu == AppraiseMenu = True
+  BishopMenu == BishopMenu = True
   TempleMenu == TempleMenu = True
   ItemMenu == ItemMenu = True
   ItemTarget a == ItemTarget b = a == b
@@ -76,6 +82,8 @@ Eq Menu where
   NameEntry r a c s == NameEntry q b d t = r == q && a == b && c == d && s == t
   JoinMenu == JoinMenu = True
   LeaveMenu == LeaveMenu = True
+  ChangeWho == ChangeWho = True
+  ChangeTo a == ChangeTo b = a == b
   History a == History b = a == b
   HelpMenu == HelpMenu = True
   DetailPick == DetailPick = True
@@ -94,6 +102,8 @@ Show Menu where
   show ShopMenu = "ShopMenu"
   show BuyMenu = "BuyMenu"
   show SellMenu = "SellMenu"
+  show AppraiseMenu = "AppraiseMenu"
+  show BishopMenu = "BishopMenu"
   show TempleMenu = "TempleMenu"
   show ItemMenu = "ItemMenu"
   show (ItemTarget i) = "ItemTarget " ++ show i
@@ -111,6 +121,8 @@ Show Menu where
   show (NameEntry r a c s) = "NameEntry " ++ show r ++ " " ++ show a ++ " " ++ show c ++ " " ++ show s
   show JoinMenu = "JoinMenu"
   show LeaveMenu = "LeaveMenu"
+  show ChangeWho = "ChangeWho"
+  show (ChangeTo i) = "ChangeTo " ++ show i
   show (History n) = "History " ++ show n
   show HelpMenu = "HelpMenu"
   show DetailPick = "DetailPick"
@@ -160,7 +172,7 @@ spellsFor : Game -> Nat -> List Spell
 spellsFor g i =
   case memberAt i g.party of
     Nothing => []
-    Just c => let known = knownSpells c.cls c.level
+    Just c => let known = if fighting g && c.silenced then [] else spellsOf c
               in filter (if fighting g then battleSpell else outsideBattle) known
 
 ||| The groups still standing, numbered from 0 on the screen in this order.
@@ -195,18 +207,15 @@ battleStock g = nub (filter battleItem g.inventory)
 ||| The gear in the inventory a member could change to, one entry per kind:
 ||| weapons, or armour.
 export
-gearChoices : Game -> Slot -> List GearKind
-gearChoices g w = nub (mapMaybe slot g.inventory)
-  where
-    slot : Item -> Maybe GearKind
-    slot (Gear k) = if slotOf k == w then Just k else Nothing
-    slot _ = Nothing
+gearChoices : Game -> Slot -> List Item
+gearChoices g w = nub (filter (\i => maybe False (\k => slotOf k == w) (gearOf i)) g.inventory)
 
 ||| Whom a spell aimed at one member can touch: the dead for the raising,
 ||| the living otherwise.
 export
 fitTarget : Spell -> Character -> Bool
 fitTarget Raise c = not (alive c)
+fitTarget StoneCure c = alive c && c.stoned
 fitTarget _ c = alive c
 
 ||| The bonus points not yet spent.
@@ -228,6 +237,9 @@ pick g InnMenu n =
     Nothing => (Nothing, InnMenu)
 pick g ShopMenu 0 = (Nothing, BuyMenu)
 pick g ShopMenu 1 = (Nothing, SellMenu)
+pick g ShopMenu 2 = (Nothing, AppraiseMenu)
+pick g AppraiseMenu n = (Just (Core (Appraise n)), AppraiseMenu)
+pick g BishopMenu n = (Just (Core (BishopAppraise n)), BishopMenu)
 pick g ShopMenu _ = (Nothing, ShopMenu)
 pick g BuyMenu n = (Just (Core (Buy n)), BuyMenu)
 pick g SellMenu n = (Just (Core (Sell n)), SellMenu)
@@ -237,7 +249,8 @@ pick g CampMenu 1 = (Nothing, CasterMenu)
 pick g CampMenu 2 = (Nothing, DetailPick)
 pick g CampMenu 3 = (Nothing, QuestLog)
 pick g CampMenu 4 = (Just (Core Bivouac), CampMenu)
-pick g CampMenu 5 = (Nothing, NoMenu)
+pick g CampMenu 5 = (Nothing, BishopMenu)
+pick g CampMenu 6 = (Nothing, NoMenu)
 pick g QuestLog _ = (Nothing, QuestLog)
 pick g CampMenu _ = (Nothing, CampMenu)
 pick g ItemMenu n =
@@ -248,7 +261,9 @@ pick g ItemMenu n =
     Just (ManaPotion, _) => (Nothing, ItemTarget ManaPotion)
     Just (Restorative, _) => (Nothing, ItemTarget Restorative)
     Just (Elixir, _) => (Nothing, ItemTarget Elixir)
+    Just (GoldNeedle, _) => (Nothing, ItemTarget GoldNeedle)
     Just (ReturnScroll, _) => (Just (Core ReadScroll), NoMenu)
+    Just (MapScroll, _) => (Just (Core ReadMap), NoMenu)
     _ => (Nothing, ItemMenu)
 pick g (ItemTarget Potion) n = (Just (Core (PotionOn n)), ItemMenu)
 pick g (ItemTarget Antidote) n = (Just (Core (AntidoteOn n)), ItemMenu)
@@ -256,6 +271,7 @@ pick g (ItemTarget Herb) n = (Just (Core (HerbOn n)), ItemMenu)
 pick g (ItemTarget ManaPotion) n = (Just (Core (UseOn ManaPotion n)), ItemMenu)
 pick g (ItemTarget Restorative) n = (Just (Core (UseOn Restorative n)), ItemMenu)
 pick g (ItemTarget Elixir) n = (Just (Core (UseOn Elixir n)), ItemMenu)
+pick g (ItemTarget GoldNeedle) n = (Just (Core (UseOn GoldNeedle n)), ItemMenu)
 pick g (ItemTarget _) _ = (Nothing, ItemMenu)
 pick g CasterMenu n =
   if not (maybe False canAct (memberAt n g.party)) || null (spellsFor g n) then (Nothing, CasterMenu) else (Nothing, SpellMenu n)
@@ -294,6 +310,7 @@ pick g TavernMenu 1 = (Nothing, JoinMenu)
 pick g TavernMenu 2 = (Nothing, LeaveMenu)
 pick g TavernMenu 3 = (Nothing, QuestBoard)
 pick g TavernMenu 4 = (Just (Core ReportQuests), TavernMenu)
+pick g TavernMenu 5 = (Nothing, ChangeWho)
 pick g QuestBoard n =
   case getAt n (boardOf g) of
     Just q => (Just (Core (TakeQuest q)), QuestBoard)
@@ -317,6 +334,11 @@ pick g (ClassMenu r a) n =
 pick g (NameEntry r a c s) _ = (Just (Core (Recruit (trim s) r a c)), TavernMenu)
 pick g JoinMenu n = (Just (Core (Join n)), JoinMenu)
 pick g LeaveMenu n = (Just (Core (Leave n)), LeaveMenu)
+pick g ChangeWho n = (Nothing, if n < length g.party then ChangeTo n else ChangeWho)
+pick g (ChangeTo i) n =
+  case getAt n allClasses of
+    Just k => (Just (Core (ChangeClass i k)), ChangeWho)
+    Nothing => (Nothing, ChangeTo i)
 pick g (History n) _ = (Nothing, History n)
 pick g HelpMenu _ = (Nothing, HelpMenu)
 pick g DetailPick n = (Nothing, if n < length g.party then Detail n else DetailPick)
@@ -328,7 +350,9 @@ pick g (Detail i) n =
 pick g (GearPick i w) 0 = (Just (Core (Unequip i w)), Detail i)
 pick g (GearPick i w) (S n) =
   case getAt n (gearChoices g w) of
-    Just k => (Just (Core (Equip k i)), Detail i)
+    Just (Unknown k) => (Just (Core (EquipUnknown k i)), Detail i)
+    Just (Gear k) => (Just (Core (Equip k i)), Detail i)
+    Just _ => (Nothing, GearPick i w)
     Nothing => (Nothing, GearPick i w)
 pick g OptionsMenu 0 = (Just ToggleLang, OptionsMenu)
 pick g OptionsMenu 1 = (Just ToggleColor, OptionsMenu)
@@ -340,6 +364,8 @@ back : Game -> Menu -> Menu
 back _ (ItemTarget _) = ItemMenu
 back _ BuyMenu = ShopMenu
 back _ SellMenu = ShopMenu
+back _ AppraiseMenu = ShopMenu
+back _ BishopMenu = CampMenu
 back g ItemMenu = if camping g then CampMenu else NoMenu
 back g CasterMenu = if camping g then CampMenu else NoMenu
 back g DetailPick = if camping g then CampMenu else NoMenu
@@ -352,6 +378,8 @@ back _ (StatsMenu _ _) = RaceMenu
 back _ (ClassMenu r a) = StatsMenu r a
 back _ JoinMenu = TavernMenu
 back _ LeaveMenu = TavernMenu
+back _ ChangeWho = TavernMenu
+back _ (ChangeTo _) = ChangeWho
 back _ (NameEntry r a _ _) = ClassMenu r a
 back _ (SpellTarget i _) = SpellMenu i
 back _ (FoeTarget i (Just _)) = SpellMenu i

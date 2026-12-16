@@ -25,6 +25,7 @@ data Command
   | HerbOn Nat          -- a herb for this member, from the camp
   | UseOn Item Nat      -- a mana potion, smelling salts or an elixir for this member
   | ReadScroll          -- the return scroll
+  | ReadMap             -- the map scroll
   | PotionOn Nat        -- on this member
   | AntidoteOn Nat      -- on this member
   | Buy Nat             -- the n-th item of `shopStock`, at the shop
@@ -38,8 +39,12 @@ data Command
   | ReportQuests        -- at the tavern, for the quests done
   | Join Nat            -- the n-th waiting character joins the party
   | Leave Nat           -- this member goes to wait at the tavern
+  | ChangeClass Nat Class  -- this member takes up another class, at the tavern
   | Bivouac             -- a night in the open, from the camp
   | Equip GearKind Nat  -- give this gear to this member
+  | EquipUnknown GearKind Nat  -- give this gear, not yet identified, to this member
+  | Appraise Nat        -- the shop identifies the n-th of `unknowns`
+  | BishopAppraise Nat  -- a bishop tries to identify the n-th of `unknowns`, from the camp
   | CastOutside Nat Spell (Maybe Nat)  -- caster, spell, ally target
   | Give Order   -- the order of the member whose turn it is to choose
   | Run          -- the whole party tries to flee
@@ -59,6 +64,7 @@ Show Command where
   show (HerbOn i) = "HerbOn " ++ show i
   show (UseOn it i) = "UseOn " ++ show it ++ " " ++ show i
   show ReadScroll = "ReadScroll"
+  show ReadMap = "ReadMap"
   show (PotionOn i) = "PotionOn " ++ show i
   show (AntidoteOn i) = "AntidoteOn " ++ show i
   show (Buy n) = "Buy " ++ show n
@@ -72,8 +78,12 @@ Show Command where
   show ReportQuests = "ReportQuests"
   show (Join i) = "Join " ++ show i
   show (Leave i) = "Leave " ++ show i
+  show (ChangeClass i k) = "ChangeClass " ++ show i ++ " " ++ show k
   show Bivouac = "Bivouac"
   show (Equip k i) = "Equip " ++ show k ++ " " ++ show i
+  show (EquipUnknown k i) = "EquipUnknown " ++ show k ++ " " ++ show i
+  show (Appraise n) = "Appraise " ++ show n
+  show (BishopAppraise n) = "BishopAppraise " ++ show n
   show (CastOutside i s t) = "CastOutside " ++ show i ++ " " ++ show s ++ " " ++ show t
   show (Give o) = "Give (" ++ show o ++ ")"
   show Run = "Run"
@@ -331,7 +341,28 @@ arrive g =
   case facilityHere g of
     Just f => addNotes [AtDoor f] g
     Nothing =>
-      if featureAt (currentLevel g) g.pos == Lair then lairBattle g else
+      case featureAt (currentLevel g) g.pos of
+        Lair => lairBattle g
+        Spinner => let (n, r) = uniform 4 g.rng
+                   in afterwards ({ rng := r, facing := spin n g.facing } g)
+        Warp => afterwards (carried Warped g)
+        Chute => afterwards (carried FellThrough g)
+        _ => afterwards g
+  where
+    spin : Nat -> Dir -> Dir
+    spin Z d = d
+    spin (S k) d = spin k (turnRight d)
+
+    ||| To where the warp or chute leads; the cell there is seen if lit.
+    carried : Note -> Game -> Game
+    carried n g =
+      case lookup (g.floor, g.pos) g.dungeon.warps of
+        Nothing => g
+        Just (f, p) => let g' : Game = addNotes [n] ({ floor := f, pos := p } g)
+                       in if featureAt (currentLevel g') p == Dark then g' else { visited $= add (f, p) } g'
+
+    afterwards : Game -> Game
+    afterwards g =
       let g0 = notice g
           g' = if featureAt (currentLevel g) g.pos == Trap then springTrap g0 else g0
       in case g'.mode of
@@ -358,6 +389,10 @@ shut Locked = LockedDoor
 shut Sealed = SealedDoor
 shut _ = Bumped
 
+||| A cell walked into goes on the automap, unless it is dark.
+markSeen : Bool -> (Nat, Pos) -> List (Nat, Pos) -> List (Nat, Pos)
+markSeen dark p vs = if dark then vs else add p vs
+
 move : Dir -> Game -> Game
 move d g =
   let target = offset d g.pos
@@ -366,7 +401,9 @@ move d g =
      case passEdge d g of
        Nothing => addNotes [shut (edgeAt lv g.pos d)] g
        Just (g', ns) =>
-         let g2 = arrive (addNotes ns ({ pos := target, steps $= S, visited $= add (g.floor, target)
+         let dark = featureAt lv target == Dark
+             ns' = ns ++ (if dark && featureAt lv g.pos /= Dark then [InDarkness] else [])
+             g2 = arrive (addNotes ns' ({ pos := target, steps $= S, visited $= markSeen dark (g.floor, target)
                                        , party $= map poisonTick } g'))
          in if g2.sanctuary == 0 then g2
             else addNotes (if g2.sanctuary == 1 then [SanctuaryFaded] else []) ({ sanctuary $= (`minus` 1) } g2)
@@ -376,7 +413,7 @@ reward : Battle -> Game -> Game
 reward b g =
   let xp = sum (map (\gr => length gr.hp * (stats gr.kind).xp) b.groups)
       gold = sum (map (\gr => length gr.hp * (stats gr.kind).gold) b.groups)
-      living = livingIndices g.party
+      living = filter (\i => maybe False present (memberAt i g.party)) (livingIndices g.party)
       share = cast {to = Nat} ((cast {to = Integer} xp) `div` cast (max 1 (length living)))
       (party', ups, rng') = foldl (award share) (g.party, [], g.rng) living
   in addNotes (Victory share gold :: ups)
@@ -408,14 +445,27 @@ hunted b g = foldl count g allQuests
                     n => advance q n g
         Nothing => g
 
+||| After a round.  While nobody can take an order but someone still
+||| stands (all asleep), the monsters go on alone, for 20 rounds at most;
+||| then the sleepers wake.  Sleep and silence end with the battle.
 settle : (List Character, Battle, Rng, List Note, Outcome) -> Game -> Game
-settle (party, b, r, ns, outcome) g =
-  let g' = addNotes ns ({ party := party, rng := r } g)
-  in case outcome of
-       Ongoing => { mode := Fighting b } g'
-       Won => hunted b (slay b (reward b g'))
-       Lost => { mode := Defeated } g'
-       Fled => { mode := Exploring } g'
+settle = go 20
+  where
+    calm : Game -> Game
+    calm g = { party $= map ({ asleep := False, silenced := False }) } g
+
+    go : Nat -> (List Character, Battle, Rng, List Note, Outcome) -> Game -> Game
+    go fuel (party, b, r, ns, outcome) g =
+      let g' = addNotes ns ({ party := party, rng := r } g)
+      in case outcome of
+           Ongoing => if not (null (orderIndices party)) then { mode := Fighting b } g' else
+                      case fuel of
+                        Z => { mode := Fighting b } ({ party $= map ({ asleep := False }) } g')
+                        S k => let (p, b2, r2, ns2, out, bag) = fightRoundWith g'.inventory party b r
+                               in go k (p, b2, r2, ns2, out) ({ inventory := bag } g')
+           Won => hunted b (slay b (reward b (calm g')))
+           Lost => { mode := Defeated } (calm g')
+           Fled => { mode := Exploring } (calm g')
 
 fight : Command -> Battle -> Game -> Game
 fight (Give (UseItem it t)) b g =
@@ -502,7 +552,7 @@ potionOn i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (alive c) || c.hp >= c.maxHp then addNotes [NoNeed] g else
+      if not (present c) || c.hp >= c.maxHp then addNotes [NoNeed] g else
       let (amount, r) = roll (MkDice 2 8 0) g.rng
           healed = min amount (c.maxHp - c.hp)
       in addNotes [UsedPotion c.name healed]
@@ -570,7 +620,61 @@ treatCost : Nat
 treatCost = 20
 
 raise : Character -> Character
-raise c = cure ({ hp := 1 } c)
+raise c = cure ({ hp := 1, stoned := False } c)
+
+||| The temple turns stone back to flesh for this much.
+export
+unstoneCost : Nat
+unstoneCost = 300
+
+||| The temple breaks a member's cursed gear for this much.
+export
+uncurseCost : Nat
+uncurseCost = 200
+
+||| Whether a member wears a cursed piece.
+export
+bewitched : Character -> Bool
+bewitched c = any (maybe False cursed . flip gearIn c) allSlots
+
+||| The pieces not yet identified, one entry per kind, in the order found.
+export
+unknowns : List Item -> List Item
+unknowns inv = nub (filter (\i => case i of
+                                    Unknown _ => True
+                                    _ => False) inv)
+
+||| Identify one piece: it becomes the gear it is.
+identify : GearKind -> Game -> Game
+identify k g = addNotes [Appraised k] ({ inventory $= replaceOne (Unknown k) (Gear k) } g)
+  where
+    replaceOne : Item -> Item -> List Item -> List Item
+    replaceOne _ _ [] = []
+    replaceOne a b (x :: xs) = if x == a then b :: xs else x :: replaceOne a b xs
+
+appraise : Nat -> Game -> Game
+appraise n g =
+  if not (atDoor Shop g) then addNotes [NotHere Shop] g else
+  case getAt n (unknowns g.inventory) of
+    Just (Unknown k) =>
+      let fee = appraiseFee k
+      in if g.gold < fee then addNotes [TooPoor fee] g
+         else identify k ({ gold $= (`minus` fee) } g)
+    _ => g
+
+||| The bishop of the highest level who can act tries: (50 + 5 x level) %,
+||| at most 95 %.  A failure leaves the piece as it was.
+bishopAppraise : Nat -> Game -> Game
+bishopAppraise n g =
+  case getAt n (unknowns g.inventory) of
+    Just (Unknown k) =>
+      case sortBy (\a, b => compare b.level a.level) (filter (\c => canAct c && c.cls == Bishop) g.party) of
+        [] => addNotes [NoBishop] g
+        (b :: _) =>
+          let (ok, r) = chance (min 95 (50 + 5 * b.level)) 100 g.rng
+              g' : Game = { rng := r } g
+          in if ok then identify k g' else addNotes [AppraiseFailed b.name] g'
+    _ => g
 
 ||| The temple's care for member `i`: raising the dead, or curing.
 care : Nat -> Game -> Game
@@ -583,10 +687,19 @@ care i g =
         then let cost = reviveCost c
              in if g.gold < cost then addNotes [CannotAfford c.name cost] g
                 else addNotes [Revived c.name] ({ gold $= (`minus` cost), party $= updateAt i raise } g)
+      else if c.stoned
+        then if g.gold < unstoneCost then addNotes [TooPoor unstoneCost] g
+             else addNotes [Unpetrified c.name] ({ gold $= (`minus` unstoneCost), party $= updateAt i ({ stoned := False }) } g)
       else if c.poisoned || c.paralyzed
         then if g.gold < treatCost then addNotes [TooPoor treatCost] g
              else addNotes [Treated c.name] ({ gold $= (`minus` treatCost), party $= updateAt i cure } g)
+      else if bewitched c
+        then if g.gold < uncurseCost then addNotes [TooPoor uncurseCost] g
+             else addNotes [Uncursed c.name] ({ gold $= (`minus` uncurseCost), party $= updateAt i breakCurses } g)
       else addNotes [NoTreatment c.name] g
+  where
+    breakCurses : Character -> Character
+    breakCurses m = foldl (\ch, s => if maybe False cursed (gearIn s ch) then setGear s Nothing ch else ch) m allSlots
 
 ||| Take off what a member has in a slot, even from the dead, and put it
 ||| in the inventory.
@@ -597,8 +710,9 @@ unequip i s g =
     Just c =>
       case gearIn s c of
         Nothing => g
-        Just k => addNotes [TookOff c.name k]
-                    ({ party $= updateAt i (setGear s Nothing), inventory $= (++ [Gear k]) } g)
+        Just k => if cursed k then addNotes [StuckCursed c.name k] g
+                  else addNotes [TookOff c.name k]
+                         ({ party $= updateAt i (setGear s Nothing), inventory $= (++ [Gear k]) } g)
 
 ||| An antidote cures one living member of poison.
 ||| A herb heals 1d4+2.
@@ -608,7 +722,7 @@ herbOn i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (alive c) || c.hp >= c.maxHp then addNotes [NoNeed] g else
+      if not (present c) || c.hp >= c.maxHp then addNotes [NoNeed] g else
       let (amount, r) = roll (MkDice 1 4 2) g.rng
           healed = min amount (c.maxHp - c.hp)
       in addNotes [UsedHerb c.name healed]
@@ -620,7 +734,7 @@ antidoteOn i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (alive c) || not c.poisoned then addNotes [NotPoisoned c.name] g
+      if not (present c) || not c.poisoned then addNotes [NotPoisoned c.name] g
       else addNotes [UsedAntidote c.name] ({ party $= updateAt i cure', inventory $= removeOne Antidote } g)
   where
     cure' : Character -> Character
@@ -705,6 +819,17 @@ recruitAt n r a c g =
   if not (withinRace r a && qualifies c a && spent r a <= cast g.bonus) then addNotes [NotQualified c] g else
   addNotes [Recruited n] ({ roster $= (++ [recruitAs n r a c]), bonus := 0 } g)
 
+||| Member `i` takes up class `k` at the tavern, if the abilities allow it.
+changeClassAt : Nat -> Class -> Game -> Game
+changeClassAt i k g =
+  if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      if not (present c) || c.cls == k || not (qualifies k c.abilities) then addNotes [NotQualified k] g
+      else let (c', off) = changeClass k c
+           in addNotes [ClassChanged c.name k] ({ party $= updateAt i (const c'), inventory $= (++ map Gear off) } g)
+
 join : Nat -> Game -> Game
 join i g =
   if not (atDoor Tavern g) then addNotes [NotHere Tavern] g else
@@ -744,31 +869,60 @@ leave i g =
     dropAt Z (_ :: xs) = xs
     dropAt (S k) (x :: xs) = x :: dropAt k xs
 
-||| Equip a living member who may use the gear; what they had goes back to
-||| the inventory.
-equip : GearKind -> Nat -> Game -> Game
-equip k i g =
+||| Put on `item`, which is the gear `k`, known or not; it is known once
+||| worn.  A cursed piece already in the slot stays.
+equipAs : Item -> GearKind -> Nat -> Game -> Game
+equipAs item k i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (has (Gear k) g) || not (alive c) || not (canUse c.cls k)
+      if not (has item g) || not (present c) || not (canUse c.cls k)
          then addNotes [CannotEquip c.name k] g
-         else let old = gearIn (slotOf k) c
-                  c' = setGear (slotOf k) (Just k) c
-              in addNotes [Equipped c.name k]
-                   ({ party $= updateAt i (const c')
-                    , inventory $= \inv => removeOne (Gear k) inv ++ maybe [] (\o => [Gear o]) old } g)
+         else let old = gearIn (slotOf k) c in
+              case old of
+                Just o => if cursed o then addNotes [StuckCursed c.name o] g else put c old
+                Nothing => put c old
+  where
+    put : Character -> Maybe GearKind -> Game
+    put c old =
+      let c' = setGear (slotOf k) (Just k) c
+      in addNotes (Equipped c.name k :: (if cursed k then [CurseStruck c.name k] else []))
+           ({ party $= updateAt i (const c')
+            , inventory $= \inv => removeOne item inv ++ maybe [] (\o => [Gear o]) old } g)
+
+||| Equip a living member who may use the gear; what they had goes back to
+||| the inventory.
+equip : GearKind -> Nat -> Game -> Game
+equip k = equipAs (Gear k) k
 
 ||| Heal member `t` by a roll of `dice` while exploring; no dice heal fully.
 healOutside : Maybe Dice -> Game -> Nat -> Game
 healOutside dice g t =
   case memberAt t g.party of
-    Just c => if not (alive c) then g else
+    Just c => if not (present c) then g else
               let (amount, r) = maybe (c.maxHp, g.rng) (\d => roll d g.rng) dice
                   healed = min amount (c.maxHp - c.hp)
               in addNotes [Healed c.name healed]
                    ({ party $= updateAt t ({ hp $= (+ healed) }), rng := r } g)
     Nothing => g
+
+||| Whether the party stands in the dark, where nothing is seen.
+export
+inDarkness : Game -> Bool
+inDarkness g = featureAt (currentLevel g) g.pos == Dark
+
+||| Every cell of this map that is not solid rock goes on the automap.
+reveal : Game -> Game
+reveal g =
+  let lv = currentLevel g
+      cells = [ MkPos x y | y <- [0 .. cast lv.height - 1], x <- [0 .. cast lv.width - 1]
+                         , any (\d => edgeAt lv (MkPos x y) d /= Wall) [North, East, South, West] ]
+  in addNotes [MapRevealed] ({ visited $= \vs => foldl (\acc, p => add (g.floor, p) acc) vs cells } g)
+
+readMap : Game -> Game
+readMap g =
+  if not (has MapScroll g) then addNotes [NoneLeft MapScroll] g
+  else reveal (addNotes [UsedItem "" MapScroll] ({ inventory $= removeOne MapScroll } g))
 
 ||| Back to the gate of the home town, by the spell or the scroll.
 returnHome : Game -> Game
@@ -784,21 +938,23 @@ useOn it i g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (alive c) || not (needs it c) then addNotes [NoNeed] g else
+      if not (alive c) || not (needs it c) || (c.stoned && it /= GoldNeedle) then addNotes [NoNeed] g else
       let g0 = addNotes [UsedItem c.name it] ({ inventory $= removeOne it } g)
       in case it of
            ManaPotion => let gain = min 3 (maxSp c `minus` c.sp)
                          in addNotes [SpRestored c.name gain] ({ party $= updateAt i ({ sp $= (+ gain) }) } g0)
            Restorative => addNotes [Cured c.name] ({ party $= updateAt i ({ paralyzed := False }) } g0)
+           GoldNeedle => addNotes [Unpetrified c.name] ({ party $= updateAt i ({ stoned := False }) } g0)
            Elixir => let healed = c.maxHp - c.hp
                          g1 = addNotes [Healed c.name healed] ({ party $= updateAt i ({ hp := c.maxHp }) } g0)
                      in if c.poisoned || c.paralyzed then addNotes [Cured c.name] ({ party $= updateAt i cure } g1) else g1
            _ => g
   where
     needs : Item -> Character -> Bool
-    needs ManaPotion c = casts c.cls && c.sp < maxSp c
+    needs ManaPotion c = casts c && c.sp < maxSp c
     needs Restorative c = c.paralyzed
     needs Elixir c = c.hp < c.maxHp || c.poisoned || c.paralyzed
+    needs GoldNeedle c = c.stoned
     needs _ _ = False
 
 readScroll : Game -> Game
@@ -812,7 +968,7 @@ castOutside i s t g =
   case memberAt i g.party of
     Nothing => g
     Just c =>
-      if not (canAct c) || not (outsideBattle s) || not (elem s (knownSpells c.cls c.level))
+      if not (canAct c) || not (outsideBattle s) || not (elem s (spellsOf c))
          || c.sp < spellCost s
          then addNotes [CannotCast c.name s] g
          else let g0 = addNotes [SpellCast c.name s]
@@ -821,10 +977,15 @@ castOutside i s t g =
               in case s of
                    Return => returnHome g0
                    Sanctuary => addNotes [Sanctified] ({ sanctuary := 100 } g0)
+                   Clairvoyance => reveal g0
                    Raise => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
                               Just (j, m) => if alive m then addNotes [Fizzled c.name] g0
                                              else addNotes [Raised m.name] ({ party $= updateAt j revive } g0)
                               Nothing => addNotes [Fizzled c.name] g0
+                   StoneCure => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
+                                  Just (j, m) => if alive m && m.stoned then addNotes [Unpetrified m.name] ({ party $= updateAt j ({ stoned := False }) } g0)
+                                                 else addNotes [Fizzled c.name] g0
+                                  Nothing => addNotes [Fizzled c.name] g0
                    Cure => case t >>= \j => map (\m => (j, m)) (memberAt j g0.party) of
                              Just (j, m) => if alive m then addNotes [Cured m.name] ({ party $= updateAt j cure } g0)
                                             else addNotes [Fizzled c.name] g0
@@ -846,6 +1007,7 @@ explore (PotionOn i) g = potionOn i g
 explore (HerbOn i) g = herbOn i g
 explore (UseOn it i) g = useOn it i g
 explore ReadScroll g = readScroll g
+explore ReadMap g = readMap g
 explore (Buy n) g = buy n g
 explore (AntidoteOn i) g = antidoteOn i g
 explore (Sell n) g = sell n g
@@ -858,8 +1020,12 @@ explore (TakeQuest q) g = takeQuest q g
 explore ReportQuests g = reportQuests g
 explore (Join i) g = join i g
 explore (Leave i) g = leave i g
+explore (ChangeClass i k) g = changeClassAt i k g
 explore Bivouac g = bivouac g
 explore (Equip k i) g = equip k i g
+explore (EquipUnknown k i) g = equipAs (Unknown k) k i g
+explore (Appraise n) g = appraise n g
+explore (BishopAppraise n) g = bishopAppraise n g
 explore (CastOutside i s t) g = castOutside i s t g
 explore c g = maybe g (\d => move d g) (moveDir c g.facing)
 

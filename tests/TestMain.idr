@@ -54,7 +54,7 @@ level = case parseLevel "floor1" floor1 of
 dun : Dungeon
 dun = case dungeon of
         Right d => d
-        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] [] [] [] [] [] []
+        Left _ => MkDungeon [] [] (0, MkPos 0 0, North) (0, MkPos 0 0) [] [] [] [] [] [] [] [] [] []
 
 ||| The Japanese names, so the notes in the tests do not depend on a catalogue.
 names : List String
@@ -222,7 +222,10 @@ partyTests =
   , check "no level below the threshold" 1
       (let (c, _, _) = gainXp 59 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in c.level)
   , check "several levels at once" (4, [LevelUp "a" 2, LevelUp "a" 3, LevelUp "a" 4])
-      (let (c, ns, _) = gainXp 300 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in (c.level, ns))
+      (let (c, ns, _) = gainXp 300 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1)
+       in (c.level, filter (\n => case n of
+                                    LevelUp _ _ => True
+                                    _ => False) ns))
   , check "a level raises max HP" True
       (let (c, _, _) = gainXp 60 (plainCharacter "a" Fighter 1 10 10 0 0) (fromSeed 1) in c.maxHp > 10)
   , check "rest does not raise the dead" 0 (restFor 4 True (plainCharacter "a" Fighter 1 0 10 0 0)).hp
@@ -580,11 +583,11 @@ exploreTests =
 gearTests : List Result
 gearTests =
   [ check "buy at the shop" (Just 40, [Gear Mace])
-      (let g = step (Buy 5) ({ gold := 100 } shop) in (Just g.gold, g.inventory))
+      (let g = step (Buy 6) ({ gold := 100 } shop) in (Just g.gold, g.inventory))
   , check "no buying away from the shop" [NotHere Shop]
       (step (Buy 1) ({ gold := 100 } town)).notes
   , check "too poor" ([TooPoor 150], 100)
-      (let g = step (Buy 8) ({ gold := 100 } shop) in (g.notes, g.gold))
+      (let g = step (Buy 9) ({ gold := 100 } shop) in (g.notes, g.gold))
   , check "the shop sells antidotes" (Just 85, [Antidote])
       (let g = step (Buy 1) ({ gold := 100 } shop) in (Just g.gold, g.inventory))
   , check "the shop buys for half the price" (Just 60, [Potion])
@@ -842,8 +845,8 @@ menuTests =
       (pick start InnMenu 0, pick start InnMenu 4, pick start InnMenu 5)
   , check "the temple cares for the member chosen" (Just (Core (Care 3)), TempleMenu) (pick start TempleMenu 3)
   , check "the camp leads to items, spells, members, quests, sleep and away"
-      [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Nothing, QuestLog), (Just (Core Bivouac), CampMenu), (Nothing, NoMenu)]
-      (map (pick start CampMenu) [0, 1, 2, 3, 4, 5])
+      [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Nothing, QuestLog), (Just (Core Bivouac), CampMenu), (Nothing, BishopMenu), (Nothing, NoMenu)]
+      (map (pick start CampMenu) [0, 1, 2, 3, 4, 5, 6])
   , check "back from the camp's lists is the camp" [CampMenu, CampMenu, CampMenu]
       (map (back start) [ItemMenu, CasterMenu, DetailPick])
   , check "gear in the items is not used from there" (Nothing, ItemMenu) (pick ({ inventory := [Gear Sword] } start) ItemMenu 0)
@@ -854,7 +857,7 @@ menuTests =
       (pick start (GearPick 1 Arm) 0)
   , check "the gear to change to, by kind" (Just (Core (Equip Mace 2)), Detail 2)
       (pick ({ inventory := [Gear Leather, Gear Sword, Gear Mace, Gear Sword] } start) (GearPick 2 Hand) 2)
-  , check "each slot is offered its own gear" ([Sword, Mace], [Leather], [SmallShield], [IronHelm])
+  , check "each slot is offered its own gear" ([Gear Sword, Gear Mace], [Gear Leather], [Gear SmallShield], [Gear IronHelm])
       (let g = { inventory := [Gear Leather, Gear Sword, Gear IronHelm, Gear Mace, Gear SmallShield, Gear Sword] } start
        in (gearChoices g Hand, gearChoices g Body, gearChoices g Arm, gearChoices g Head))
   , check "a shield and a helm add to the armour class" (Just 3)
@@ -1025,10 +1028,10 @@ deepTests =
                                _ => False) (roundNotes (foesOnly [MkGroup DarkMage [20, 20] []] s))) seeds)
   , check "trolls regrow, the dead do not" True
       (all (\s => map (.hp) (roundGroups (foesOnly [MkGroup Troll [0, 10] []] s)) == [[0, 13]]) seeds)
-  , check "a wraith's touch may paralyse" True
+  , check "a mummy's touch may paralyse" True
       (any (\s => any (\n => case n of
                                Paralyzed _ => True
-                               _ => False) (roundNotes (foesOnly [MkGroup Wraith [20, 20, 20] []] s))) seeds)
+                               _ => False) (roundNotes (foesOnly [MkGroup Mummy [20, 20, 20] []] s))) seeds)
   , check "the holy mace strikes the undead harder" True
       (let p = updateAt 0 ({ wielded := Just HolyMace }) start.party
            hits = concatMap (\s => let (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Skeleton [99] []] [Fight 0, Parry, Parry, Parry, Parry, Parry] 1 [] noBoons) (fromSeed s)
@@ -1100,7 +1103,7 @@ raceTests =
       (all (\s => let c = { abilities.vit := 18 } (plainCharacter "a" Fighter 1 10 10 0 0)
                       (c', _, _) = gainXp 60 c (fromSeed s)
                   in c'.maxHp >= 14) seeds)
-  , check "the classes ask for an ability" [True, False, False, False]
+  , check "the classes ask for an ability" [True, False, False, False, False, False, False, False]
       (map (\c => qualifies c (MkAbilities 11 10 10 10 10 10)) allClasses)
   , check "the bonus is 6 to 10, or 10 more" True
       (all (\s => let b = (step RollBonus ({ rng := fromSeed s } tavern)).bonus in (b >= 6 && b <= 10) || (b >= 16 && b <= 20)) seeds)
@@ -1190,7 +1193,7 @@ worldTownTests =
   , check "each town is its own place" (map Just allBurgs) [townOf dun townMap, townOf dun mareMap, townOf dun sahalMap, townOf dun nordMap, townOf dun karstMap]
   , check "Sahal's shop sells the flame sword" [Gear FlameSword]
       (step (Buy 13) ({ gold := 900 } (doorIn sahalMap sahalRows 's'))).inventory
-  , check "Linden's shop has nothing past its twelve" [] (step (Buy 12) ({ gold := 500 } (atDoorOf 's'))).inventory
+  , check "Linden's shop has nothing past its thirteen" [] (step (Buy 13) ({ gold := 500 } (atDoorOf 's'))).inventory
   , check "a night at an inn makes that town home" (Mare, Linden)
       ((step (Lodge Stables) (doorIn mareMap mareRows 'i')).home, (step (Lodge Stables) inn).home)
   , check "Return takes the party to the gate of home" (Just (mareMap, maybe (MkPos 0 0) snd (lookup Mare dun.towns)))
@@ -1378,11 +1381,11 @@ depthTests =
   , check "the new monsters have 16 by 16 pictures" True
       (all (\k => length (sprite k) == 16 && all ((== 16) . length) (sprite k)) [Lizardman, Yeti, Mummy, Golem, DeathKnight, FireGiant])
   , check "Mare's shop sells coral mail" [Gear CoralMail]
-      (step (Buy 13) ({ gold := 900 } (doorIn mareMap mareRows 's'))).inventory
+      (step (Buy 14) ({ gold := 900 } (doorIn mareMap mareRows 's'))).inventory
   , check "only a fighter wields the rune blade" [Fighter] (filter (\c => canUse c RuneBlade) [Fighter, Thief, Priest, Mage])
   , check "the rune blade lies in the deepest room of the old castle" [Just (Depth Castle 2)]
       (map (\(f, _, _) => Just (placeOf dun f)) (filter (\(_, _, c) => case c.loot of
-                                                                        Found (Gear RuneBlade) => True
+                                                                        Found (Unknown RuneBlade) => True
                                                                         _ => False) dun.chests))
   ]
 
@@ -1637,6 +1640,248 @@ worldTests =
 goldenWith : String -> Pos -> Dir -> Maybe (List (List Char)) -> IO Result
 goldenWith file = goldenOn level file
 
+eliteTests : List Result
+eliteTests =
+  [ check "the elite classes ask for several abilities" [True, True, True, True]
+      [ qualifies Samurai (MkAbilities 12 10 3 12 10 3), qualifies Lord (MkAbilities 12 3 12 12 3 10)
+      , qualifies Ninja (MkAbilities 11 11 11 11 11 11), qualifies Bishop (MkAbilities 3 12 12 3 3 3) ]
+  , check "one point short is not enough" [False, False]
+      [qualifies Samurai (MkAbilities 12 10 3 11 10 3), qualifies Ninja (MkAbilities 11 11 11 11 11 10)]
+  , check "a samurai learns mage spells from level 4" ([], [FireBolt])
+      (spellsOf (plainCharacter "a" Samurai 3 10 10 0 0), spellsOf (plainCharacter "a" Samurai 4 10 10 0 0))
+  , check "a lord learns priest spells from level 4" [Heal]
+      (spellsOf (plainCharacter "a" Lord 4 10 10 0 0))
+  , check "a bishop learns both schools slowly" ([FireBolt, Heal], [FireBolt, IronSkin, Sleep, Heal, Prayer])
+      (spellsOf (plainCharacter "a" Bishop 1 10 10 0 0), spellsOf (plainCharacter "a" Bishop 3 10 10 0 0))
+  , check "a ninja and a fighter know no spells" (0, 0)
+      (maxSp (plainCharacter "a" Ninja 9 10 10 0 0), maxSp (plainCharacter "a" Fighter 9 10 10 0 0))
+  , check "a samurai's SP grow with the step reached" (0, 2, 7)
+      (maxSp (plainCharacter "a" Samurai 3 10 10 0 0), maxSp (plainCharacter "a" Samurai 4 10 10 0 0), maxSp (plainCharacter "a" Samurai 9 10 10 0 0))
+  , check "the elite classes use their kin's gear" [True, True, True, True, False, False]
+      [canUse Samurai Sword, canUse Lord ChainMail, canUse Ninja ThiefDagger, canUse Bishop MageStaff, canUse Ninja ChainMail, canUse Bishop Sword]
+  , check "each has a piece of its own" [True, False, True, False, True, False]
+      [canUse Samurai Katana, canUse Fighter Katana, canUse Lord LordPlate, canUse Samurai LordPlate, canUse Ninja Shuriken, canUse Thief Shuriken]
+  , check "a ninja without armour is harder to hit" (12 + 3, 12 + 2)
+      (armourClass ({ abilities := MkAbilities 11 11 11 11 11 11 } (plainCharacter "a" Ninja 6 10 10 0 0)),
+       armourClass ({ abilities := MkAbilities 11 11 11 11 11 11, worn := Just Leather } (plainCharacter "a" Ninja 6 10 10 0 0)))
+  , check "a ninja disarms like a thief" (Just 1)
+      (livingThief [plainCharacter "a" Fighter 1 10 10 0 0, plainCharacter "b" Ninja 1 10 10 0 0])
+  , check "abilities grow on level ups, never past 18" True
+      (let (c, ns, _) = gainXp 20000 ({ abilities := MkAbilities 17 8 8 12 10 9 } (plainCharacter "a" Fighter 1 10 10 0 0)) (fromSeed 3)
+       in sum (abilityList c.abilities) > 64 && all (<= 18) (abilityList c.abilities)
+          && any (\n => case n of
+                          Grew _ _ => True
+                          _ => False) ns)
+  , check "a mage who becomes a fighter keeps the spells" (Fighter, 1, 0, [FireBolt, IronSkin, Sleep, FlameLance, Weaken], [OakStaff])
+      (let (c, off) = changeClass Fighter ({ wielded := Just OakStaff } (plainCharacter "a" Mage 3 10 10 4 300))
+       in (c.cls, c.level, c.xp, spellsOf c, off))
+  , check "and has SP for them" True
+      (let (c, _) = changeClass Fighter (plainCharacter "a" Mage 3 10 10 4 300) in maxSp c >= 4 && c.sp <= maxSp c)
+  , check "the tavern changes a member who qualifies" (Just (Samurai, 1))
+      (let g = { party $= updateAt 0 ({ abilities := MkAbilities 13 10 8 12 10 9 }) } tavern
+       in map (\c => (c.cls, c.level)) (memberAt 0 (step (ChangeClass 0 Samurai) g).party))
+  , check "but not one who falls short" (Just Fighter)
+      (map (.cls) (memberAt 0 (step (ChangeClass 0 Ninja) tavern).party))
+  , check "nor away from the tavern" (Just Fighter)
+      (map (.cls) (memberAt 0 (step (ChangeClass 0 Samurai) ({ party $= updateAt 0 ({ abilities := MkAbilities 13 10 8 12 10 9 }) } start)).party))
+  , check "gear the new class cannot use goes to the bag" True
+      (let g = { party $= updateAt 0 ({ abilities := MkAbilities 13 10 8 12 10 9, worn := Just ChainMail }) } tavern
+           g' = step (ChangeClass 0 Ninja) ({ party $= updateAt 0 ({ abilities := MkAbilities 11 11 11 11 11 11 }) } g)
+       in map (.worn) (memberAt 0 g'.party) == Just Nothing && elem (Gear ChainMail) g'.inventory)
+  , check "a ninja sometimes kills outright" True
+      (let p = updateAt 0 ({ cls := Ninja, level := 15 }) start.party
+       in any (\s => let (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Ogre [99] []] [Fight 0, Parry, Parry, Parry, Parry, Parry] 1 [] noBoons) (fromSeed s)
+                     in any (\n => case n of
+                                     Critical _ _ => True
+                                     _ => False) ns) seeds)
+  , check "but never the dragon" False
+      (let p = updateAt 0 ({ cls := Ninja, level := 15 }) start.party
+       in any (\s => let (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Dragon [999] []] [Fight 0, Parry, Parry, Parry, Parry, Parry] 1 [] noBoons) (fromSeed s)
+                     in any (\n => case n of
+                                     Critical _ _ => True
+                                     _ => False) ns) seeds)
+  , check "the save keeps the class and the spells kept" (Just (Bishop, [FireBolt, Heal, Raise]))
+      (loadText dun (saveText ({ party $= updateAt 0 ({ cls := Bishop, learned := [FireBolt, Heal, Raise] }) } start))
+         >>= \g => map (\c => (c.cls, c.learned)) (memberAt 0 g.party))
+  , check "a version 10 save still loads" True
+      (let v10 = unlines (map (\l => if l == "lambda-crawl save 11" then "lambda-crawl save 10" else l) (lines (saveText start)))
+       in isJust (loadText dun v10))
+  ]
+
+appraiseTests : List Result
+appraiseTests =
+  [ check "an unknown piece shows only its slot and sells for an eighth" (187, 0)
+      (sellPrice (Unknown Katana), sellPrice (Gear CursedBlade))
+  , check "the shop identifies for half the price" (Just [Gear Katana], 250)
+      (let g = step (Appraise 0) ({ gold := 1000, inventory := [Unknown Katana] } (atDoorOf 's'))
+       in (Just g.inventory, g.gold))
+  , check "only what is unknown is offered, once per kind" [Unknown Katana, Unknown Mithril]
+      (unknowns [Potion, Unknown Katana, Gear Sword, Unknown Mithril, Unknown Katana])
+  , check "a bishop identifies from the camp, sooner or later" True
+      (let g = { party $= updateAt 2 ({ cls := Bishop, level := 9 }), inventory := [Unknown Shuriken] } start
+       in any (\s => (step (BishopAppraise 0) ({ rng := fromSeed s } g)).inventory == [Gear Shuriken]) seeds)
+  , check "without a bishop nothing happens" [Unknown Shuriken]
+      (step (BishopAppraise 0) ({ inventory := [Unknown Shuriken] } start)).inventory
+  , check "an unknown piece can be worn and is known then" (Just (Just Katana), [])
+      (let g = step (EquipUnknown Katana 0) ({ party $= updateAt 0 ({ cls := Samurai }), inventory := [Unknown Katana] } start)
+       in (map (.wielded) (memberAt 0 g.party), g.inventory))
+  , check "a cursed piece will not come off" (Just (Just CursedBlade), True)
+      (let g = step (Unequip 0 Hand) (step (EquipUnknown CursedBlade 0) ({ inventory := [Unknown CursedBlade] } start))
+       in (map (.wielded) (memberAt 0 g.party), any (\n => case n of
+                                                              StuckCursed _ _ => True
+                                                              _ => False) g.notes))
+  , check "nor be swapped for another" (Just (Just CursedBlade))
+      (let g = step (Equip Sword 0) (step (EquipUnknown CursedBlade 0) ({ inventory := [Unknown CursedBlade, Gear Sword] } start))
+       in map (.wielded) (memberAt 0 g.party))
+  , check "the curse weakens the blow" True
+      (maybe False (\c => attackBonus ({ wielded := Just CursedBlade } c) < attackBonus c) (memberAt 0 start.party))
+  , check "the temple breaks the curse for 200 G" (Just Nothing, 100)
+      (let g = { gold := 300, party $= updateAt 0 ({ wielded := Just CursedBlade }) } (atDoorOf 't')
+           g' = step (Care 0) g
+       in (map (.wielded) (memberAt 0 g'.party), g'.gold))
+  , check "a cursed piece stays on through a change of class" (Just (Just CursedMail))
+      (let (c, _) = changeClass Mage ({ worn := Just CursedMail } (plainCharacter "a" Fighter 3 10 10 0 0)) in Just c.worn)
+  , check "the castle holds the katana and the lord's plate, unknown" True
+      (all (\k => any (\(_, _, c) => case c.loot of
+                                        Found (Unknown k') => k' == k
+                                        _ => False) dun.chests) [Katana, LordPlate, Shuriken, CursedBlade, CursedMail])
+  , check "unknown gear is saved as unknown" (Just [Unknown Katana, Gear Katana])
+      (map (.inventory) (loadText dun (saveText ({ inventory := [Unknown Katana, Gear Katana] } start))))
+  ]
+
+||| The start, fighting these groups, with the party changed by `f`.
+battleWith : Bits64 -> (List Character -> List Character) -> List Group -> Game
+battleWith s f gs = { rng := fromSeed s, mode := Fighting (MkBattle gs [] 1 [] noBoons), party $= f } start
+
+||| The feature of cell `p` on map `f` of the dungeon.
+featureOn : Nat -> Pos -> Feature
+featureOn f p = case drop f dun.floors of
+                  (lv :: _) => featureAt lv p
+                  [] => Plain
+
+||| The cells of map `f` with one of these features.
+cellsOf : List Feature -> Nat -> List Pos
+cellsOf ks f = case drop f dun.floors of
+                 (lv :: _) => concatMap (\k => findAll k lv) ks
+                 [] => []
+
+trickTests : List Result
+trickTests =
+  [ check "every warp and chute stands on its trick" True
+      (all (\((f, p), _) => elem (featureOn f p) [Warp, Chute]) dun.warps)
+  , check "the castle warp carries the party" (29, MkPos 12 0, True)
+      (let g = step Forward (onFloor 29 (MkPos 3 6) West) in (g.floor, g.pos, elem Warped g.notes))
+  , check "a chute drops to the floor below" (32, MkPos 9 4, True)
+      (let g = step Forward (onFloor 31 (MkPos 8 4) East) in (g.floor, g.pos, elem FellThrough g.notes))
+  , check "a spinner turns the party around" True
+      (any (\s => (step Forward ({ rng := fromSeed s } (onFloor 25 (MkPos 7 5) East))).facing /= East) seeds)
+  , check "the dark is not mapped" (MkPos 4 7, False, True, True)
+      (let g = step Forward (onFloor 25 (MkPos 4 8) North)
+       in (g.pos, elem (25, MkPos 4 7) g.visited, inDarkness g, elem InDarkness g.notes))
+  , check "the map scroll shows the whole floor" (True, [])
+      (let g = step ReadMap ({ inventory := [MapScroll] } (onFloor 25 (MkPos 4 8) North))
+       in (length g.visited > 50, g.inventory))
+  , check "the clairvoyance shows the whole floor" (True, Just 6)
+      (let g = step (CastOutside 5 Clairvoyance Nothing)
+                 ({ party $= updateAt 5 ({ cls := Mage, level := 5, sp := 9, maxHp := 30, hp := 30 }) } (onFloor 25 (MkPos 4 8) North))
+       in (length g.visited > 50, map (.sp) (memberAt 5 g.party)))
+  , check "Linden sells the map scroll" True (elem MapScroll (shopStock Linden))
+  , check "no tricks outside the frost keep, the castle and the volcano" []
+      (filter (\f => length (cellsOf [Spinner, Warp, Chute, Dark] f) > 0)
+              (filter (\f => f < 25 || f > 33) [0 .. length dun.floors `minus` 1]))
+  , check "every warp and chute leads somewhere" True
+      (all (\f => all (\p => isJust (lookup (f, p) dun.warps)) (cellsOf [Warp, Chute] f)) [25 .. 33])
+  , check "unknown gear lies only in the far dungeons" True
+      (all (\(f, _, c) => case c.loot of
+                            Found (Unknown _) => case placeOf dun f of
+                                                   Depth FrostKeep _ => True
+                                                   Depth Castle _ => True
+                                                   Depth Volcano _ => True
+                                                   _ => False
+                            _ => True) dun.chests)
+  ]
+
+ailmentTests : List Result
+ailmentTests =
+  [ check "a sleeper takes no order but the party is not lost" (False, True, [0, 1, 2, 3, 4])
+      (let p = updateAt 5 ({ asleep := True }) start.party
+       in (maybe True orderable (memberAt 5 p), maybe False canAct (memberAt 5 p), orderIndices p))
+  , check "a statue is out of the fight" (False, False)
+      (let c = { stoned := True } (plainCharacter "a" Fighter 3 10 10 0 0) in (canAct c, present c))
+  , check "a party of statues is wiped out" Lost
+      (let (_, _, _, _, o) = fightRound (map ({ stoned := True }) start.party) (MkBattle [MkGroup Slime [5] []] [] 1 [] noBoons) (fromSeed 1) in o)
+  , check "the wraith drains a level" True
+      (let p = map ({ level := 5, xp := 600, maxHp := 40, hp := 40 }) start.party
+       in any (\s => let (_, _, _, ns, _) = fightRound p (MkBattle [MkGroup Wraith [20, 20, 20] []] (replicate 6 Parry) 1 [] noBoons) (fromSeed s)
+                     in any (\n => case n of
+                                     Drained _ 4 => True
+                                     _ => False) ns) seeds)
+  , check "a drained level takes its experience and HP" (4, 300, True)
+      (let c = drain (plainCharacter "a" Fighter 5 40 40 0 600) in (c.level, c.xp, c.maxHp < 40))
+  , check "level 1 has nothing to lose" (1, 0)
+      (let c = drain (plainCharacter "a" Fighter 1 10 10 0 0) in (c.level, c.xp))
+  , check "a drained level 2 falls to 0 experience" (1, 0)
+      (let c = drain (plainCharacter "a" Fighter 2 20 20 0 100) in (c.level, c.xp))
+  , check "a bat's bite may put a member to sleep" True
+      (any (\s => any (\n => case n of
+                               FellAsleep _ => True
+                               _ => False) (roundNotes (foesOnly [MkGroup Bat [20, 20, 20] []] s))) seeds)
+  , check "the golem's gaze turns a member to stone" True
+      (any (\s => let (p, _, _, _, _) = foesOnly [MkGroup Golem [99, 99] []] s in any (.stoned) p) seeds)
+  , check "the yeti breathes frost" True
+      (any (\s => any (\n => case n of
+                               ColdBreath _ => True
+                               _ => False) (roundNotes (foesOnly [MkGroup Yeti [99, 99] []] s))) seeds)
+  , check "the death knight swings a deadly blow" True
+      (any (\s => any (\n => case n of
+                               DeadlyBlow _ => True
+                               _ => False) (roundNotes (foesOnly [MkGroup DeathKnight [99] []] s))) seeds)
+  , check "a dark mage silences or lulls" (True, True)
+      (let ns = concatMap (\s => roundNotes (foesOnly [MkGroup DarkMage [99, 99, 99] []] s)) seeds
+       in (any (\n => case n of
+                        Silenced _ => True
+                        _ => False) ns,
+           any (\n => case n of
+                        SleepMist _ => True
+                        _ => False) ns))
+  , check "a silenced caster cannot be ordered to cast" False
+      (canOrder (updateAt 5 ({ silenced := True }) start.party) 5 (Cast FireBolt (Just 0)))
+  , check "sleep and silence end with the battle" (True, True)
+      (let after = \s => foldl (flip step) (battleWith s (updateAt 4 ({ silenced := True }) . updateAt 5 ({ asleep := True })) [MkGroup Slime [1] []])
+                                 [Give (Fight 0), Give (Fight 0), Give (Fight 0), Give Parry, Give Parry]
+           ended = filter (\g => case g.mode of
+                                   Fighting _ => False
+                                   _ => True) (map after seeds)
+       in (not (null ended), all (\g => all (\c => not c.asleep && not c.silenced) g.party) ended))
+  , check "a party all asleep is not stuck" True
+      (all (\s => let g' = step (Give (Fight 0)) (battleWith s (updateAt 0 ({ asleep := False }) . map ({ asleep := True })) [MkGroup Slime [5] []])
+                   in case g'.mode of
+                        Fighting b => isJust (chooser g'.party b)
+                        _ => True) seeds)
+  , check "the gold needle and the stone cure" (False, False)
+      (let g = { party $= updateAt 1 ({ stoned := True }) . updateAt 2 ({ stoned := True }), inventory := [GoldNeedle] } start
+           g1 = step (UseOn GoldNeedle 1) g
+           g2 = step (CastOutside 4 StoneCure (Just 2)) ({ party $= updateAt 4 ({ level := 5, sp := 9 }) } g1)
+       in (maybe True (.stoned) (memberAt 1 g1.party), maybe True (.stoned) (memberAt 2 g2.party)))
+  , check "the temple turns stone back for 300 G" (Just False, 0)
+      (let g' = step (Care 0) ({ gold := 300, party $= updateAt 0 ({ stoned := True, poisoned := True }) } (atDoorOf 't'))
+       in (map (.stoned) (memberAt 0 g'.party), g'.gold))
+  , check "a statue is not healed at the inn" (Just 3)
+      (map (.hp) (memberAt 0 (map (restFor 4 True) (updateAt 0 ({ stoned := True, hp := 3 }) start.party))))
+  , check "stone is saved" (Just True)
+      (loadText dun (saveText ({ party $= updateAt 0 ({ stoned := True }) } start)) >>= \g => map (.stoned) (memberAt 0 g.party))
+  , check "a statue leaves the front row" [0, 2, 3]
+      (frontRow (updateAt 1 ({ stoned := True }) start.party))
+  , check "the gold needle works in battle" (Just False)
+      (let p = updateAt 1 ({ stoned := True }) start.party
+           (p', _, _, _, _, _) = fightRoundWith [GoldNeedle] p (MkBattle [MkGroup Slime [99] []] (UseItem GoldNeedle (Just 1) :: replicate 4 Parry) 1 [] noBoons) (fromSeed 1)
+       in map (.stoned) (memberAt 1 p'))
+  , check "a statue cannot drink an elixir" [NoNeed]
+      ((step (UseOn Elixir 0) ({ inventory := [Elixir], party $= updateAt 0 ({ stoned := True, hp := 3 }) } start)).notes)
+  , check "Mare and Karst sell the gold needle" True
+      (elem GoldNeedle (shopStock Mare) && elem GoldNeedle (shopStock Karst) && not (elem GoldNeedle (shopStock Linden)))
+  ]
+
 main : IO ()
 main = do
   goldens <- sequence
@@ -1651,7 +1896,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

@@ -77,6 +77,10 @@ standard Fighter = MkAbilities 13 8 8 12 10 9
 standard Thief = MkAbilities 10 9 8 10 13 10
 standard Priest = MkAbilities 10 9 13 10 9 9
 standard Mage = MkAbilities 8 13 9 9 10 9
+standard Samurai = MkAbilities 13 10 8 12 10 9
+standard Lord = MkAbilities 13 8 12 12 9 10
+standard Ninja = MkAbilities 11 11 11 11 13 11
+standard Bishop = MkAbilities 8 12 12 9 9 9
 
 ||| What an ability is worth: 0 from 8 to 13.
 export
@@ -90,13 +94,22 @@ export
 abilityMax : Int
 abilityMax = 18
 
+||| The least each ability must be for the class; 3 asks nothing.
+export
+requirement : Class -> Abilities
+requirement Fighter = MkAbilities 11 3 3 3 3 3
+requirement Thief = MkAbilities 3 3 3 3 11 3
+requirement Priest = MkAbilities 3 3 11 3 3 3
+requirement Mage = MkAbilities 3 11 3 3 3 3
+requirement Samurai = MkAbilities 12 10 3 12 10 3
+requirement Lord = MkAbilities 12 3 12 12 3 10
+requirement Ninja = MkAbilities 11 11 11 11 11 11
+requirement Bishop = MkAbilities 3 12 12 3 3 3
+
 ||| Whether these abilities allow the class.
 export
 qualifies : Class -> Abilities -> Bool
-qualifies Fighter a = a.str >= 11
-qualifies Thief a = a.agi >= 11
-qualifies Priest a = a.piety >= 11
-qualifies Mage a = a.iq >= 11
+qualifies c a = all id (zipWith (<=) (abilityList (requirement c)) (abilityList a))
 
 ||| Abilities a race could have: none below its base or above 18.
 export

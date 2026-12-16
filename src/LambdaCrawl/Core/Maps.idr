@@ -420,28 +420,38 @@ depthChests =
   , (24, MkPos 12 0, MkChest (Found Antidote) False)
   , (24, MkPos 5 8, MkChest (Gold 300) False)
   , (24, MkPos 7 8, MkChest (Gold 250) True)
-  , (25, MkPos 2 2, MkChest (Gold 250) False)
+  , (25, MkPos 2 2, MkChest (Found (Unknown CursedBlade)) False)
   , (25, MkPos 10 2, MkChest (Found Potion) True)
-  , (26, MkPos 0 0, MkChest (Found (Gear MirrorShield)) False)
+  , (26, MkPos 0 0, MkChest (Found (Unknown MirrorShield)) False)
   , (27, MkPos 2 2, MkChest (Found Potion) False)
   , (27, MkPos 10 2, MkChest (Gold 500) False)
-  , (27, MkPos 6 6, MkChest (Found (Gear Mithril)) False)
-  , (28, MkPos 4 4, MkChest (Gold 300) False)
+  , (27, MkPos 6 6, MkChest (Found (Unknown Mithril)) False)
+  , (28, MkPos 4 4, MkChest (Found (Unknown Katana)) False)
   , (28, MkPos 10 6, MkChest (Found Potion) False)
   , (29, MkPos 0 0, MkChest (Gold 500) True)
-  , (29, MkPos 12 4, MkChest (Found Antidote) False)
+  , (29, MkPos 12 4, MkChest (Found (Unknown LordPlate)) False)
   , (30, MkPos 2 2, MkChest (Gold 600) False)
   , (30, MkPos 10 2, MkChest (Found Elixir) False)
-  , (30, MkPos 2 8, MkChest (Found (Gear RuneBlade)) False)
+  , (30, MkPos 2 8, MkChest (Found (Unknown RuneBlade)) False)
   , (30, MkPos 10 8, MkChest (Gold 800) True)
-  , (31, MkPos 12 0, MkChest (Gold 400) False)
+  , (31, MkPos 12 0, MkChest (Found (Unknown Shuriken)) False)
   , (31, MkPos 4 6, MkChest (Found Potion) False)
-  , (32, MkPos 12 0, MkChest (Gold 600) True)
-  , (32, MkPos 2 8, MkChest (Found (Gear FlameSword)) False)
+  , (32, MkPos 12 0, MkChest (Found (Unknown CursedMail)) True)
+  , (32, MkPos 2 8, MkChest (Found (Unknown FlameSword)) False)
   , (33, MkPos 0 0, MkChest (Gold 1000) False)
   , (33, MkPos 12 0, MkChest (Found Elixir) False)
-  , (33, MkPos 0 8, MkChest (Found (Gear MithrilHelm)) False)
+  , (33, MkPos 0 8, MkChest (Found (Unknown MithrilHelm)) False)
   , (33, MkPos 12 8, MkChest (Gold 1000) True)
+  ]
+
+||| Where the warps of the castle and the chutes of the volcano lead.
+||| Made by tools/depths.py --warps.
+export
+depthWarps : List ((Nat, Pos), (Nat, Pos))
+depthWarps =
+  [ ((29, MkPos 2 6), (29, MkPos 12 0))
+  , ((31, MkPos 9 4), (32, MkPos 9 4))
+  , ((32, MkPos 8 8), (33, MkPos 8 8))
   ]
 
 export
@@ -652,4 +662,4 @@ dungeon = do
           , ((13, MkPos 1 0), 6), ((15, MkPos 9 0), 7), ((17, MkPos 6 8), 8), ((19, MkPos 6 8), 9), ((21, MkPos 1 0), 10), ((23, MkPos 1 10), 11), ((25, MkPos 6 9), 12), ((28, MkPos 1 10), 13), ((31, MkPos 6 9), 14) ]
           [ (worldMap, MkPos 20 16), (worldMap, MkPos 24 17), (worldMap, MkPos 30 20), (worldMap, MkPos 35 21) ]
           [ (Linden, lindenGate), (Mare, mareGate), (Sahal, sahalGate), (Nord, nordGate), (Karst, karstGate) ]
-          zonesOf)
+          zonesOf depthWarps)

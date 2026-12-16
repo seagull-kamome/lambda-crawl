@@ -62,6 +62,17 @@ gearName MithrilHelm = "ミスリルの兜"
 gearName OakStaff = "樫の杖"
 gearName MageStaff = "魔導の杖"
 gearName ThiefDagger = "盗賊の短剣"
+gearName Katana = "刀"
+gearName LordPlate = "君主の鎧"
+gearName Shuriken = "手裏剣"
+gearName CursedBlade = "呪いの剣"
+gearName CursedMail = "呪いの鎧"
+
+slotNoun : Slot -> String
+slotNoun Hand = "武器"
+slotNoun Body = "鎧"
+slotNoun Arm = "盾"
+slotNoun Head = "兜"
 
 export
 itemName : Item -> String
@@ -72,9 +83,12 @@ itemName IronKey = "鉄の鍵"
 itemName Orb = "古の宝珠"
 itemName DragonFang = "竜の牙"
 itemName (Gear k) = gearName k
+itemName (Unknown k) = "？の" ++ slotNoun (slotOf k)
 itemName ManaPotion = "魔力の薬"
 itemName Restorative = "気付け薬"
 itemName Elixir = "万能薬"
+itemName GoldNeedle = "金の針"
+itemName MapScroll = "地図の巻物"
 itemName FireFlask = "火炎瓶"
 itemName SmokeBall = "煙玉"
 itemName ReturnScroll = "帰還の巻物"
@@ -105,6 +119,10 @@ classFull Fighter = "戦士"
 classFull Thief = "盗賊"
 classFull Priest = "僧侶"
 classFull Mage = "魔術師"
+classFull Samurai = "侍"
+classFull Lord = "君主"
+classFull Ninja = "忍者"
+classFull Bishop = "司教"
 
 raceJa : Race -> String
 raceJa Human = "人間"
@@ -112,6 +130,19 @@ raceJa Elf = "エルフ"
 raceJa Dwarf = "ドワーフ"
 raceJa Gnome = "ノーム"
 raceJa Hobbit = "ホビット"
+
+abilityShortJa : Nat -> String
+abilityShortJa 0 = "力"
+abilityShortJa 1 = "知"
+abilityShortJa 2 = "信"
+abilityShortJa 3 = "生"
+abilityShortJa 4 = "速"
+abilityShortJa _ = "運"
+
+||| What a class asks of the abilities, one word per ability it names.
+needs : (Nat -> String) -> Class -> List String
+needs name c =
+  map (\(n, v) => name n ++ show v) (filter (\(_, v) => v > 3) (zip [0 .. 5] (abilityList (requirement c))))
 
 abilityJa : Nat -> String
 abilityJa 0 = "力"
@@ -263,12 +294,6 @@ epilogueJa 8 = "　お前たちの名は"
 epilogueJa 9 = "　語り継がれよう」"
 epilogueJa _ = ""
 
-||| The ability a class asks for, in screen order.
-needed : Class -> Nat
-needed Fighter = 0
-needed Thief = 4
-needed Priest = 2
-needed Mage = 1
 
 export
 label : Label -> String
@@ -320,7 +345,7 @@ label (AbilityName n) = abilityJa n
 label ResetPoints = "割り振りを戻す"
 label Reroll = "ボーナスを振り直す"
 label Decide = "決める"
-label (ClassNeed c) = "（" ++ abilityJa (needed c) ++ " 11 以上）"
+label (ClassNeed c) = "（" ++ unwords (needs abilityShortJa c) ++ "）"
 label (AbilitiesLine a) =
   "力" ++ show a.str ++ " 知" ++ show a.iq ++ " 信" ++ show a.piety
   ++ " 生" ++ show a.vit ++ " 速" ++ show a.agi ++ " 運" ++ show a.luck
@@ -330,6 +355,19 @@ label NameGuide = "Enter 決定  BS 1 文字消す  Esc 閉じる"
 label JoinTitle = "誰をパーティに入れますか？"
 label NobodyWaiting = "（控えの仲間はいない）"
 label LeaveTitle = "誰をパーティから外しますか？"
+label ChangeEntry = "転職"
+label AppraiseEntry = "鑑定"
+label (AppraiseTitle g) = "何を鑑定しますか？  所持金 " ++ show g ++ " G"
+label NothingToAppraise = "（正体の分からない品はない）"
+label CampAppraise = "鑑定（司教）"
+label BishopTitle = "司教は何を鑑定しますか？"
+label (UncurseFor n) = "解呪 " ++ show n ++ " G"
+label (UnstoneFor n) = "石化を解く " ++ show n ++ " G"
+label SleepMark = " 眠"
+label SilenceMark = " 黙"
+label StoneMark = " 石"
+label ChangeWhoTitle = "誰が転職しますか？"
+label (ChangeToTitle a) = a ++ "の転職先（Lv1 から・呪文は残る）"
 label DetailPickTitle = "誰を見ますか？"
 label (DetailHead c l) = classFull c ++ "  レベル " ++ show l
 label (DetailFight ac h d) = "AC " ++ show ac ++ "  命中 " ++ (if h >= 0 then "+" else "") ++ show h ++ "  ダメージ " ++ d
@@ -358,6 +396,10 @@ className Fighter = "戦"
 className Thief = "盗"
 className Priest = "僧"
 className Mage = "魔"
+className Samurai = "侍"
+className Lord = "君"
+className Ninja = "忍"
+className Bishop = "司"
 
 export
 spellName : Spell -> String
@@ -372,6 +414,8 @@ spellName Cure = "治療"
 spellName GreatHeal = "大いなる癒し"
 spellName Blizzard = "吹雪"
 spellName Raise = "蘇生"
+spellName StoneCure = "石化解き"
+spellName Clairvoyance = "透視"
 spellName HolyLight = "聖光"
 spellName DeepHeal = "深い癒し"
 spellName HealCircle = "癒しの輪"
@@ -421,6 +465,15 @@ noteText Escaped = "うまく逃げ出した。"
 noteText NoEscape = "逃げられなかった！"
 noteText (Victory x g) = "勝利！ 経験 " ++ show x ++ " 金 " ++ show g
 noteText (LevelUp a l) = a ++ "は Lv" ++ show l ++ " になった！"
+noteText (Grew a n) = a ++ "の" ++ abilityJa n ++ "が上がった。"
+noteText (Critical a k) = a ++ "は" ++ monsterName k ++ "の急所を突いた！"
+noteText (ClassChanged a c) = a ++ "は" ++ classFull c ++ "になった。"
+noteText (CurseStruck a k) = gearName k ++ "は呪われていた！ " ++ a ++ "は外せなくなった。"
+noteText (StuckCursed a k) = a ++ "の" ++ gearName k ++ "は呪われていて外せない。"
+noteText (Appraised k) = "正体が分かった。" ++ gearName k ++ "だ。"
+noteText (AppraiseFailed a) = a ++ "には正体が分からなかった。"
+noteText NoBishop = "鑑定できる司教がいない。"
+noteText (Uncursed a) = "寺院が呪いを解いた。" ++ a ++ "の呪われた品は砕け散った。"
 noteText Wiped = "パーティは全滅した…"
 noteText Unlocked = "鉄の鍵で扉を開けた。"
 noteText LockedDoor = "鍵が掛かっている。"
@@ -429,6 +482,20 @@ noteText Unsealed = "古の宝珠が輝き、封印が解けた。"
 noteText DragonRoars = "巣の奥で魔竜が目を覚ました！"
 noteText NoFleeing = "魔竜からは逃げられない！"
 noteText (Breath k) = monsterName k ++ "が炎を吐いた！"
+noteText (ColdBreath k) = monsterName k ++ "が冷気を吐いた！"
+noteText Warped = "足元が光り、どこかへ飛ばされた！"
+noteText FellThrough = "床が抜けた！ 下の階へ落ちた。"
+noteText InDarkness = "真っ暗で何も見えない。"
+noteText MapRevealed = "この階の地図が頭に浮かんだ。"
+noteText (Chilled a d) = a ++ "は冷気で " ++ show d
+noteText (FellAsleep a) = a ++ "は眠ってしまった"
+noteText (Silenced a) = a ++ "は声を封じられた"
+noteText (Petrified a) = a ++ "は石になった！"
+noteText (Unpetrified a) = a ++ "の石化が解けた。"
+noteText (Drained a l) = a ++ "はレベルを吸い取られた（Lv" ++ show l ++ "）"
+noteText (SleepMist k) = monsterName k ++ "は眠りの霧を唱えた"
+noteText (Gaze k) = monsterName k ++ "の目が光った"
+noteText (DeadlyBlow k) = monsterName k ++ "が渾身の一撃を放った！"
 noteText (Burned a d) = a ++ "は炎で " ++ show d
 noteText (FoeBolt k a d) = monsterName k ++ "の炎の矢が" ++ a ++ "に " ++ show d
 noteText (Regenerated k) = monsterName k ++ "の傷がふさがっていく"

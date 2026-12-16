@@ -61,7 +61,18 @@ gearName MithrilHelm = "Mithril helm"
 gearName OakStaff = "Oak staff"
 gearName MageStaff = "Mage staff"
 gearName ThiefDagger = "Thief's dagger"
+gearName Katana = "Katana"
+gearName LordPlate = "Lord's plate"
+gearName Shuriken = "Shuriken"
+gearName CursedBlade = "Cursed blade"
+gearName CursedMail = "Cursed mail"
 gearName Cloak = "Ward Cloak"
+
+slotNoun : Slot -> String
+slotNoun Hand = "weapon"
+slotNoun Body = "armour"
+slotNoun Arm = "shield"
+slotNoun Head = "helm"
 
 export
 itemName : Item -> String
@@ -72,9 +83,12 @@ itemName IronKey = "Iron Key"
 itemName DragonFang = "Dragon Fang"
 itemName Orb = "Ancient Orb"
 itemName (Gear k) = gearName k
+itemName (Unknown k) = "unknown " ++ slotNoun (slotOf k)
 itemName ManaPotion = "Mana potion"
 itemName Restorative = "Smelling salts"
 itemName Elixir = "Elixir"
+itemName GoldNeedle = "Gold needle"
+itemName MapScroll = "Map scroll"
 itemName FireFlask = "Fire flask"
 itemName SmokeBall = "Smoke ball"
 itemName ReturnScroll = "Return scroll"
@@ -99,6 +113,19 @@ facilityName Inn = "the inn"
 facilityName Shop = "the shop"
 facilityName Chapel = "the temple"
 facilityName Tavern = "the tavern"
+
+abilityShortEn : Nat -> String
+abilityShortEn 0 = "St"
+abilityShortEn 1 = "IQ"
+abilityShortEn 2 = "Pi"
+abilityShortEn 3 = "Vi"
+abilityShortEn 4 = "Ag"
+abilityShortEn _ = "Lu"
+
+||| What a class asks of the abilities, one word per ability it names.
+needs : (Nat -> String) -> Class -> List String
+needs name c =
+  map (\(n, v) => name n ++ show v) (filter (\(_, v) => v > 3) (zip [0 .. 5] (abilityList (requirement c))))
 
 abilityEn : Nat -> String
 abilityEn 0 = "Strength"
@@ -249,12 +276,6 @@ epilogueEn 7 = "\"Well done. Your names"
 epilogueEn 8 = " will long be told.\""
 epilogueEn _ = ""
 
-||| The ability a class asks for, in screen order.
-needed : Class -> Nat
-needed Fighter = 0
-needed Thief = 4
-needed Priest = 2
-needed Mage = 1
 
 export
 label : Label -> String
@@ -306,7 +327,7 @@ label (AbilityName n) = abilityEn n
 label ResetPoints = "Undo the points"
 label Reroll = "Roll the bonus again"
 label Decide = "Done"
-label (ClassNeed c) = "(" ++ abilityEn (needed c) ++ " 11+)"
+label (ClassNeed c) = "(" ++ unwords (needs abilityShortEn c) ++ ")"
 label (AbilitiesLine a) =
   "St" ++ show a.str ++ " IQ" ++ show a.iq ++ " Pi" ++ show a.piety
   ++ " Vi" ++ show a.vit ++ " Ag" ++ show a.agi ++ " Lu" ++ show a.luck
@@ -316,6 +337,19 @@ label NameGuide = "Enter done  BS erase  Esc close"
 label JoinTitle = "Who joins the party?"
 label NobodyWaiting = "(nobody is waiting)"
 label LeaveTitle = "Who leaves the party?"
+label ChangeEntry = "Change class"
+label AppraiseEntry = "Identify"
+label (AppraiseTitle g) = "Identify what?  Gold " ++ show g ++ " G"
+label NothingToAppraise = "(nothing unknown)"
+label CampAppraise = "Identify (bishop)"
+label BishopTitle = "What does the bishop identify?"
+label (UncurseFor n) = "Lift curse " ++ show n ++ " G"
+label (UnstoneFor n) = "Unstone " ++ show n ++ " G"
+label SleepMark = " Slp"
+label SilenceMark = " Sil"
+label StoneMark = " Stn"
+label ChangeWhoTitle = "Who changes class?"
+label (ChangeToTitle a) = a ++ "'s new class (Lv1, spells kept)"
 label DetailPickTitle = "Look at whom?"
 label (DetailHead c l) = show c ++ "  level " ++ show l
 label (DetailFight ac h d) = "AC " ++ show ac ++ "  hit " ++ (if h >= 0 then "+" else "") ++ show h ++ "  damage " ++ d
@@ -344,6 +378,10 @@ className Fighter = "Ftr"
 className Thief = "Thf"
 className Priest = "Prs"
 className Mage = "Mag"
+className Samurai = "Sam"
+className Lord = "Lrd"
+className Ninja = "Nin"
+className Bishop = "Bsh"
 
 export
 spellName : Spell -> String
@@ -358,6 +396,8 @@ spellName Cure = "Cure"
 spellName GreatHeal = "Great Heal"
 spellName Blizzard = "Blizzard"
 spellName Raise = "Raise"
+spellName StoneCure = "Unstone"
+spellName Clairvoyance = "Clairvoyance"
 spellName HolyLight = "Holy Light"
 spellName DeepHeal = "Deep Heal"
 spellName HealCircle = "Healing Ring"
@@ -407,6 +447,15 @@ noteText Escaped = "You got away."
 noteText NoEscape = "No escape!"
 noteText (Victory x g) = "Victory! XP " ++ show x ++ " Gold " ++ show g
 noteText (LevelUp a l) = a ++ " reaches Lv" ++ show l ++ "!"
+noteText (Grew a n) = a ++ "'s " ++ abilityEn n ++ " goes up."
+noteText (Critical a k) = a ++ " strikes the " ++ monsterName k ++ " in a vital spot!"
+noteText (ClassChanged a c) = a ++ " becomes a " ++ show c ++ "."
+noteText (CurseStruck a k) = "The " ++ gearName k ++ " is cursed! " ++ a ++ " cannot take it off."
+noteText (StuckCursed a k) = a ++ "'s " ++ gearName k ++ " is cursed and will not come off."
+noteText (Appraised k) = "It is a " ++ gearName k ++ "."
+noteText (AppraiseFailed a) = a ++ " cannot tell what it is."
+noteText NoBishop = "No bishop can identify it."
+noteText (Uncursed a) = "The temple lifts the curse; " ++ a ++ "'s cursed gear crumbles."
 noteText Wiped = "The party is wiped out..."
 noteText Unlocked = "The iron key opens the door."
 noteText LockedDoor = "The door is locked."
@@ -415,6 +464,20 @@ noteText Unsealed = "The Ancient Orb shines and the seal breaks."
 noteText DragonRoars = "The dragon wakes in its lair!"
 noteText NoFleeing = "There is no running from the dragon!"
 noteText (Breath k) = monsterName k ++ " breathes fire!"
+noteText (ColdBreath k) = monsterName k ++ " breathes frost!"
+noteText Warped = "The floor glows and you are carried away!"
+noteText FellThrough = "The floor gives way! You fall to the level below."
+noteText InDarkness = "It is pitch dark here."
+noteText MapRevealed = "The map of this level comes to mind."
+noteText (Chilled a d) = a ++ " is frozen for " ++ show d
+noteText (FellAsleep a) = a ++ " falls asleep"
+noteText (Silenced a) = a ++ " is silenced"
+noteText (Petrified a) = a ++ " turns to stone!"
+noteText (Unpetrified a) = a ++ " is flesh again."
+noteText (Drained a l) = a ++ " loses a level (Lv" ++ show l ++ ")"
+noteText (SleepMist k) = monsterName k ++ " casts a sleep mist"
+noteText (Gaze k) = monsterName k ++ "'s eyes flash"
+noteText (DeadlyBlow k) = monsterName k ++ " swings a deadly blow!"
 noteText (Burned a d) = a ++ " is burned for " ++ show d
 noteText (FoeBolt k a d) = monsterName k ++ "'s fire bolt hits " ++ a ++ " for " ++ show d
 noteText (Regenerated k) = monsterName k ++ "'s wounds close"

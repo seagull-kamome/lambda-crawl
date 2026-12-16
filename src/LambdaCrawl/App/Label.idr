@@ -67,6 +67,19 @@ data Label
   | JoinTitle
   | NobodyWaiting
   | LeaveTitle
+  | AppraiseEntry
+  | AppraiseTitle Nat     -- the gold
+  | NothingToAppraise
+  | CampAppraise
+  | BishopTitle
+  | UncurseFor Nat
+  | UnstoneFor Nat
+  | SleepMark
+  | SilenceMark
+  | StoneMark
+  | ChangeEntry
+  | ChangeWhoTitle
+  | ChangeToTitle String  -- the member's name
   | DetailPickTitle
   | DetailHead Class Nat          -- class and level
   | DetailFight Int Int String    -- AC, to-hit bonus, damage dice
