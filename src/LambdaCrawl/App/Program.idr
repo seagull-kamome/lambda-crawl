@@ -494,6 +494,12 @@ parameters (t : Catalog) (cm : ColorMode)
   menuRows : Nat
   menuRows = cast (viewH `div` 2 - 4)
 
+  twoColumns : Menu -> Bool
+  twoColumns ItemMenu = True
+  twoColumns SellMenu = True
+  twoColumns (SpellMenu _) = True
+  twoColumns _ = False
+
   menuBox : Game -> Menu -> Node Msg
   menuBox g menu =
     let (title, entries) = menuLines g menu
@@ -502,8 +508,8 @@ parameters (t : Catalog) (cm : ColorMode)
                   Detail _ => if camping g then t.menuGuide else t.label DetailGuide
                   History _ => t.label HistoryGuide
                   _ => t.menuGuide
-        -- Long lists of things carried go into two columns to fit the box.
-        body = if length entries > menuRows && (menu == ItemMenu || menu == SellMenu)
+        -- Long lists of things carried, and of spells, go into two columns to fit the box.
+        body = if length entries > menuRows && twoColumns menu
                  then [row [] [column [width (Cells (cast (viewW `div` 2)))] (take menuRows entries), column [] (drop menuRows entries)]]
                  else entries
     in column [] ([styled (withAttr Bold plain) title, text ""] ++ body ++ [text "", styled dim guide])
