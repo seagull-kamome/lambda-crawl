@@ -5,6 +5,7 @@ import LambdaCrawl.Core.Race
 import Data.List
 import Data.Maybe
 import LambdaCrawl.Core.Combat
+import LambdaCrawl.Core.Casino
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Geometry
@@ -30,6 +31,10 @@ data Command
   | Bathe Nat           -- this member steps into the fountain of the Spring
   | DrinkYouth Nat          -- this member drinks from the spring of youth
   | Answer Nat          -- the answer chosen at a riddle door
+  | Spin Nat            -- the slot machine, for this stake
+  | Deal Nat            -- a poker hand, for this stake
+  | Draw (List Bool)    -- the cards held; the others are changed
+  | Wheel Nat Bet       -- the roulette wheel, for this stake on this bet
   | Retire Nat String Sex Class  -- at the tavern: this member hands over to an heir
   | PotionOn Nat        -- on this member
   | AntidoteOn Nat      -- on this member
@@ -73,6 +78,10 @@ Show Command where
   show (Bathe i) = "Bathe " ++ show i
   show (DrinkYouth i) = "DrinkYouth " ++ show i
   show (Answer k) = "Answer " ++ show k
+  show (Spin n) = "Spin " ++ show n
+  show (Deal n) = "Deal " ++ show n
+  show (Draw hs) = "Draw " ++ show hs
+  show (Wheel n b) = "Wheel " ++ show n ++ " " ++ show b
   show (Retire i n x k) = "Retire " ++ show i ++ " " ++ show n ++ " " ++ show x ++ " " ++ show k
   show (PotionOn i) = "PotionOn " ++ show i
   show (AntidoteOn i) = "AntidoteOn " ++ show i
@@ -152,6 +161,11 @@ record Game where
   ||| How many notes have been added since the game was made or loaded;
   ||| the app uses it to show a round's notes one at a time.
   told : Nat
+  ||| The poker hand on the table: the five dealt and the five to draw from;
+  ||| empty between hands.  Not saved.
+  hand : List Card
+  ||| The stake of that hand.
+  stake : Nat
 
 noteLimit : Nat
 noteLimit = 100
@@ -178,7 +192,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -734,6 +748,49 @@ export
 atDoor : Facility -> Game -> Bool
 atDoor f g = facilityHere g == Just f
 
+||| A stake the casino takes and the party can pay, at the casino.
+canStake : Nat -> Game -> Bool
+canStake n g = atDoor Casino g && elem n stakes && n <= g.gold
+
+||| Why a stake was not taken.
+refuse : Nat -> Game -> Game
+refuse n g = if atDoor Casino g then addNotes [TooPoor n] g else addNotes [NotHere Casino] g
+
+||| The slot machine: the stake goes in, the reels pay what they show.
+spin : Nat -> Game -> Game
+spin n g =
+  if not (canStake n g) then refuse n g else
+  let (ss, r) = spinReels g.rng
+      won = n * slotPay ss
+  in addNotes [SlotStop ss won] ({ gold := (g.gold `minus` n) + won, rng := r } g)
+
+||| A poker hand: the stake goes in, five cards are dealt and five more set
+||| aside to draw from.  Only one hand is on the table at a time.
+deal : Nat -> Game -> Game
+deal n g =
+  if not (null g.hand) then g else
+  if not (canStake n g) then refuse n g else
+  let (cs, r) = drawCards 10 g.rng
+  in addNotes [Dealt (take 5 cs)] ({ gold := g.gold `minus` n, hand := cs, stake := n, rng := r } g)
+
+||| Change the cards not held, once, and be paid by the 8/5 table.
+draw : List Bool -> Game -> Game
+draw hs g =
+  case g.hand of
+    [] => addNotes [NothingHere] g
+    cs => let final = drawHand hs cs
+              rank = rankHand final
+              won = g.stake * pokerPay rank
+          in addNotes [PokerShow final rank won] ({ gold := g.gold + won, hand := [], stake := 0 } g)
+
+||| The roulette wheel: the stake goes on the bet, the ball picks a pocket.
+wheel : Nat -> Bet -> Game -> Game
+wheel n b g =
+  if not (canStake n g) then refuse n g else
+  let (k, r) = spinWheel g.rng
+      won = n * wheelPay b k
+  in addNotes [WheelStop k won] ({ gold := (g.gold `minus` n) + won, rng := r } g)
+
 buy : Nat -> Game -> Game
 buy n g =
   if not (atDoor Shop g) then addNotes [NotHere Shop] g else
@@ -1210,6 +1267,10 @@ explore ReadMap g = readMap g
 explore (Bathe i) g = bathe i g
 explore (DrinkYouth i) g = drinkYouth i g
 explore (Answer k) g = answer k g
+explore (Spin n) g = spin n g
+explore (Deal n) g = deal n g
+explore (Draw hs) g = draw hs g
+explore (Wheel n b) g = wheel n b g
 explore (Retire i n x k) g = retire i n x k g
 explore (Buy n) g = buy n g
 explore (AntidoteOn i) g = antidoteOn i g

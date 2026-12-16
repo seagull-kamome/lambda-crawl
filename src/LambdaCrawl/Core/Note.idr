@@ -11,6 +11,7 @@ import LambdaCrawl.Core.Quest
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Spell
+import LambdaCrawl.Core.Casino
 
 %default total
 
@@ -63,6 +64,10 @@ data Note
   | PlatesDone
   | ShutIn
   | ReturnJammed
+  | SlotStop (List Symbol) Nat       -- the reels, and what they paid
+  | Dealt (List Card)
+  | PokerShow (List Card) HandRank Nat  -- the hand after the draw, and what it paid
+  | WheelStop Nat Nat                -- the pocket, and what the bet paid
   | Critical String MonsterKind      -- a ninja's blow kills outright
   | ClassChanged String Class
   | CurseStruck String GearKind      -- the piece just put on is cursed
@@ -220,6 +225,10 @@ Show Note where
   show PlatesDone = "PlatesDone"
   show ShutIn = "ShutIn"
   show ReturnJammed = "ReturnJammed"
+  show (SlotStop ss n) = "SlotStop " ++ show ss ++ " " ++ show n
+  show (Dealt cs) = "Dealt " ++ show cs
+  show (PokerShow cs r n) = "PokerShow " ++ show cs ++ " " ++ show r ++ " " ++ show n
+  show (WheelStop k n) = "WheelStop " ++ show k ++ " " ++ show n
   show (Critical a k) = "Critical " ++ a ++ " " ++ show k
   show (ClassChanged a c) = "ClassChanged " ++ a ++ " " ++ show c
   show (CurseStruck a k) = "CurseStruck " ++ a ++ " " ++ show k

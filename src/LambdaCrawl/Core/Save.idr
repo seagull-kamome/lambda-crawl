@@ -6,6 +6,7 @@ module LambdaCrawl.Core.Save
 import Data.List
 import Data.List1
 import Data.String
+import LambdaCrawl.Core.Casino
 import LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Game
@@ -336,7 +337,7 @@ loadText d text = do
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
-  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked home sanctuary 0)
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked home sanctuary 0 [] 0)
   where
     ||| The world never changes in play, so it always comes from the
     ||| definition: its walls must match its terrain.

@@ -57,6 +57,25 @@ data Label
   | SexTitle
   | FountainTitle
   | RiddleTitle
+  | CasinoTitle Nat
+  | SlotEntry
+  | PokerEntry
+  | RouletteEntry
+  | StakeEntry Nat
+  | SlotTitle Nat
+  | SlotTable
+  | PokerTitle Nat
+  | PokerTable1
+  | PokerTable2
+  | HoldTitle Nat
+  | NoHand
+  | HeldMark
+  | DrawEntry
+  | RouletteTitle Nat
+  | BetTitle Nat
+  | BetName Nat
+  | NumberTitle
+  | NumberGuide
   | RiddleAsk Nat Nat     -- riddle, line
   | RiddleChoice Nat Nat  -- riddle, answer
   | YouthTitle

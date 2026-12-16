@@ -16,6 +16,7 @@ import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Spell
 import LambdaCrawl.Core.Race
 import LambdaCrawl.Core.Quest
+import LambdaCrawl.Core.Casino
 import LambdaCrawl.Render.Theme
 
 %default total
@@ -121,6 +122,7 @@ facilityName Inn = "宿屋"
 facilityName Shop = "商店"
 facilityName Chapel = "寺院"
 facilityName Tavern = "酒場"
+facilityName Casino = "カジノ"
 
 classFull : Class -> String
 classFull Fighter = "戦士"
@@ -188,6 +190,7 @@ burgName Nord = "ノルド"
 burgName Karst = "カルスト"
 burgName Garm = "ガルム"
 burgName Selene = "セレネ"
+burgName Raul = "ラウル"
 
 shortJa : Quest -> String
 shortJa RatHunt = "大ネズミ×10"
@@ -362,6 +365,29 @@ label (RaceName r) = raceJa r
 label SexTitle = "性別は？"
 label FountainTitle = "誰が泉に入る？（性別が入れ替わる）"
 label RiddleTitle = "謎かけの扉"
+label (CasinoTitle g) = "カジノ（所持金 " ++ show g ++ " G）"
+label SlotEntry = "スロット"
+label PokerEntry = "ポーカー"
+label RouletteEntry = "ルーレット"
+label (StakeEntry n) = show n ++ " G 賭ける"
+label (SlotTitle g) = "スロット（所持金 " ++ show g ++ " G）"
+label SlotTable = "7×3 50倍 BAR×3 20倍 BEL×3 10倍 CHR×3 5倍 CHR×2 2倍"
+label (PokerTitle g) = "ポーカー（所持金 " ++ show g ++ " G）"
+label PokerTable1 = "RSF 250 SF 50 4K 25 FH 8 FL 5"
+label PokerTable2 = "ST 4 3K 3 2P 2 J以上の1P 1"
+label (HoldTitle n) = "残す札を選ぶ（賭け金 " ++ show n ++ " G）"
+label NoHand = "札が配られていない"
+label HeldMark = "残す"
+label DrawEntry = "交換する"
+label (RouletteTitle g) = "ルーレット（所持金 " ++ show g ++ " G）"
+label (BetTitle n) = show n ++ " G をどこに賭ける？"
+label (BetName 0) = "赤（2倍）"
+label (BetName 1) = "黒（2倍）"
+label (BetName 2) = "奇数（2倍）"
+label (BetName 3) = "偶数（2倍）"
+label (BetName _) = "1 つの数字（36倍）"
+label NumberTitle = "数字は？（0〜36）"
+label NumberGuide = "数字を打って Enter  BS 消す  Esc 閉じる"
 label (RiddleAsk 0 0) = "朝は四つ足、昼は二本足、"
 label (RiddleAsk 0 1) = "夕べは三本足で歩くものは？"
 label (RiddleChoice 0 0) = "獣"
@@ -487,6 +513,29 @@ orderName Parry = "防御"
 orderName (Cast s _) = spellName s
 orderName (UseItem i _) = itemName i
 
+symbolText : Symbol -> String
+symbolText Seven = "7"
+symbolText Bar = "BAR"
+symbolText Bell = "BEL"
+symbolText Cherry = "CHR"
+symbolText Blank = "---"
+
+rankName : HandRank -> String
+rankName NoHand = "役なし"
+rankName JacksOrBetter = "J以上のワンペア"
+rankName TwoPair = "ツーペア"
+rankName ThreeOfAKind = "スリーカード"
+rankName Straight = "ストレート"
+rankName Flush = "フラッシュ"
+rankName FullHouse = "フルハウス"
+rankName FourOfAKind = "フォーカード"
+rankName StraightFlush = "ストレートフラッシュ"
+rankName RoyalFlush = "ロイヤルストレートフラッシュ"
+
+pocketColour : Nat -> String
+pocketColour Z = "緑"
+pocketColour k = if elem k reds then "赤" else "黒"
+
 export
 noteText : Note -> String
 noteText Bumped = "壁にぶつかった。"
@@ -537,6 +586,10 @@ noteText PlatesReset = "床ががたりと揺れ、沈んでいた床がすべ�
 noteText PlatesDone = "最後の床が沈むと、どこかで格子戸の上がる音がした。"
 noteText ShutIn = "背後で格子戸が落ちた！閉じ込められた。"
 noteText ReturnJammed = "からくりの唸りが帰還の力を乱し、何も起きなかった。"
+noteText (SlotStop ss n) = unwords (map symbolText ss) ++ (if n > 0 then "　" ++ show n ++ " G の当たり！" else "　はずれ。")
+noteText (Dealt cs) = "配られた札：" ++ unwords (map cardText cs)
+noteText (PokerShow cs r n) = unwords (map cardText cs) ++ "　" ++ rankName r ++ (if n > 0 then "、" ++ show n ++ " G の勝ち！" else "。")
+noteText (WheelStop k n) = "玉は " ++ show k ++ "（" ++ pocketColour k ++ "）に入った。" ++ (if n > 0 then show n ++ " G の勝ち！" else "負け。")
 noteText (AgedByTouch a) = a ++ "は時の亡者に触れられ、一年ぶん老けた！"
 noteText (Critical a k) = a ++ "は" ++ monsterName k ++ "の急所を突いた！"
 noteText (ClassChanged a c) = a ++ "は" ++ classFull c ++ "になった。"

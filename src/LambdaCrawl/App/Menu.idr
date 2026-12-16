@@ -12,6 +12,7 @@ import Data.String
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Game
+import LambdaCrawl.Core.Casino
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Spell
@@ -52,6 +53,13 @@ data Menu
   | FountainMenu          -- who steps into the fountain of the Spring
   | YouthMenu             -- who drinks from the spring of youth
   | RiddleMenu Nat        -- the answers to this riddle
+  | CasinoMenu            -- which game
+  | SlotMenu              -- the stake for a spin
+  | PokerBet              -- the stake for a hand
+  | PokerHold (List Bool) -- which cards to keep
+  | RouletteBet           -- the stake on the wheel
+  | RouletteKind Nat      -- what the stake goes on
+  | RouletteNumber Nat String  -- typing the one number
   | RetireWho             -- which member retires
   | HeirClass Nat         -- the class of this member's heir
   | HeirSex Nat Class     -- the sex of the heir
@@ -98,6 +106,13 @@ Eq Menu where
   FountainMenu == FountainMenu = True
   YouthMenu == YouthMenu = True
   RiddleMenu a == RiddleMenu b = a == b
+  CasinoMenu == CasinoMenu = True
+  SlotMenu == SlotMenu = True
+  PokerBet == PokerBet = True
+  PokerHold a == PokerHold b = a == b
+  RouletteBet == RouletteBet = True
+  RouletteKind a == RouletteKind b = a == b
+  RouletteNumber a s == RouletteNumber b t = a == b && s == t
   RetireWho == RetireWho = True
   HeirClass a == HeirClass b = a == b
   HeirSex a k == HeirSex b j = a == b && k == j
@@ -145,6 +160,13 @@ Show Menu where
   show FountainMenu = "FountainMenu"
   show YouthMenu = "YouthMenu"
   show (RiddleMenu r) = "RiddleMenu " ++ show r
+  show CasinoMenu = "CasinoMenu"
+  show SlotMenu = "SlotMenu"
+  show PokerBet = "PokerBet"
+  show (PokerHold hs) = "PokerHold " ++ show hs
+  show RouletteBet = "RouletteBet"
+  show (RouletteKind n) = "RouletteKind " ++ show n
+  show (RouletteNumber n s) = "RouletteNumber " ++ show n ++ " " ++ show s
   show RetireWho = "RetireWho"
   show (HeirClass i) = "HeirClass " ++ show i
   show (HeirSex i k) = "HeirSex " ++ show i ++ " " ++ show k
@@ -372,6 +394,28 @@ pick g (ChangeTo i) n =
 pick g (History n) _ = (Nothing, History n)
 pick g HelpMenu _ = (Nothing, HelpMenu)
 pick g FountainMenu n = if n < length g.party then (Just (Core (Bathe n)), FountainMenu) else (Nothing, FountainMenu)
+pick g CasinoMenu 0 = (Nothing, SlotMenu)
+pick g CasinoMenu 1 = (Nothing, if null g.hand then PokerBet else PokerHold (replicate 5 False))
+pick g CasinoMenu 2 = (Nothing, RouletteBet)
+pick g CasinoMenu _ = (Nothing, CasinoMenu)
+pick g SlotMenu n = (map (Core . Spin) (getAt n stakes), SlotMenu)
+pick g PokerBet n =
+  case getAt n stakes of
+    Just s => if s <= g.gold then (Just (Core (Deal s)), PokerHold (replicate 5 False)) else (Nothing, PokerBet)
+    Nothing => (Nothing, PokerBet)
+pick g (PokerHold hs) 5 = (Just (Core (Draw hs)), PokerBet)
+pick g (PokerHold hs) n = (Nothing, PokerHold (if n < 5 then updateAt n not hs else hs))
+pick g RouletteBet n = (Nothing, maybe RouletteBet RouletteKind (getAt n stakes))
+pick g (RouletteKind s) 0 = (Just (Core (Wheel s OnRed)), RouletteKind s)
+pick g (RouletteKind s) 1 = (Just (Core (Wheel s OnBlack)), RouletteKind s)
+pick g (RouletteKind s) 2 = (Just (Core (Wheel s OnOdd)), RouletteKind s)
+pick g (RouletteKind s) 3 = (Just (Core (Wheel s OnEven)), RouletteKind s)
+pick g (RouletteKind s) 4 = (Nothing, RouletteNumber s "")
+pick g (RouletteKind s) _ = (Nothing, RouletteKind s)
+pick g (RouletteNumber s t) _ =
+  case (unpack t, the Nat (cast t)) of
+    ([], _) => (Nothing, RouletteNumber s t)
+    (_, k) => if k <= 36 then (Just (Core (Wheel s (OnNumber k))), RouletteKind s) else (Nothing, RouletteNumber s t)
 pick g (RiddleMenu r) n = if n < 4 then (Just (Core (Answer n)), NoMenu) else (Nothing, RiddleMenu r)
 pick g YouthMenu n = if n < length g.party then (Just (Core (DrinkYouth n)), YouthMenu) else (Nothing, YouthMenu)
 pick g RetireWho n = (Nothing, if maybe False canRetire (memberAt n g.party) then HeirClass n else RetireWho)
@@ -423,6 +467,12 @@ back _ LeaveMenu = TavernMenu
 back _ ChangeWho = TavernMenu
 back _ (ChangeTo _) = ChangeWho
 back _ RetireWho = TavernMenu
+back _ SlotMenu = CasinoMenu
+back _ PokerBet = CasinoMenu
+back _ (PokerHold hs) = PokerHold hs
+back _ RouletteBet = CasinoMenu
+back _ (RouletteKind _) = RouletteBet
+back _ (RouletteNumber s _) = RouletteKind s
 back _ (HeirClass _) = RetireWho
 back _ (HeirSex i _) = HeirClass i
 back _ (HeirName i k _ _) = HeirSex i k
@@ -440,6 +490,7 @@ export
 typing : Menu -> Bool
 typing (NameEntry _ _ _ _ _) = True
 typing (HeirName _ _ _ _) = True
+typing (RouletteNumber _ _) = True
 typing _ = False
 
 ||| Add a typed character to the name, if the longer name still `fits`.
@@ -449,6 +500,8 @@ typeChar fits c (NameEntry r a k x s) =
   let s' = s ++ pack [c] in if fits s' then NameEntry r a k x s' else NameEntry r a k x s
 typeChar fits c (HeirName i k x s) =
   let s' = s ++ pack [c] in if fits s' then HeirName i k x s' else HeirName i k x s
+typeChar _ c (RouletteNumber s t) =
+  if isDigit c && length t < 2 then RouletteNumber s (t ++ pack [c]) else RouletteNumber s t
 typeChar _ _ m = m
 
 ||| Backspace while typing: one character back, or back to the sexes.
@@ -462,6 +515,10 @@ erase (HeirName i k x s) =
   case unpack s of
     [] => HeirSex i k
     cs => HeirName i k x (pack (reverse (drop 1 (reverse cs))))
+erase (RouletteNumber s t) =
+  case unpack t of
+    [] => RouletteKind s
+    cs => RouletteNumber s (pack (reverse (drop 1 (reverse cs))))
 erase m = m
 
 ||| The key of the n-th entry (0-based) of a menu: 1 to 9, then a to z.
