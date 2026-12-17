@@ -852,6 +852,15 @@ lastCup, deadlyCup : Nat
 lastCup = 8
 deadlyCup = 7
 
+||| After a cup or a pull: a party left with nobody to act is wiped out;
+||| otherwise the watch may raid.
+afterBet : Game -> Game
+afterBet g =
+  let g' = checkWipe g
+  in case g'.mode of
+       Defeated => g'
+       _ => raidRoll g'
+
 ||| A cup for member `i`: the first pays the entry of 50 G.
 drink : Nat -> Game -> Game
 drink i g =
@@ -868,7 +877,7 @@ drink i g =
     cup c k g =
       let k' = S k
           (roll, r) = uniform 100 g.rng
-      in raidRoll $
+      in afterBet $
          if roll < drinkChance k' c
            then let dies = k' >= deadlyCup
                     c' : Character
@@ -898,7 +907,7 @@ trigger i n g =
     Just c =>
       if not (present c) then addNotes [NothingHere] g else
       let (k, r) = uniform 6 g.rng
-      in raidRoll $
+      in afterBet $
          if k == 0 then addNotes [Shot c.name] ({ party $= updateAt i ({ hp := 0 }), gold $= (`minus` n), rng := r } g)
          else addNotes [Click c.name (4 * n)] ({ gold := (g.gold `minus` n) + 4 * n, rng := r } g)
 

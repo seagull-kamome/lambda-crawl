@@ -1910,6 +1910,22 @@ isClick _ = False
 withVit : Int -> Character -> Character
 withVit v c = { abilities := { vit := v } c.abilities } c
 
+||| Pull the trigger `n` times on one run of the rng, the first member
+||| always raised again, counting the bullets.
+pulls : Nat -> Game -> Nat -> Nat
+pulls Z _ k = k
+pulls (S n) g k =
+  let g' = step (Trigger 0 10) ({ mode := Exploring, gold := 5000, party $= updateAt 0 ({ hp := 10 }) } g)
+  in pulls n g' (if any isShot (take (g'.told `minus` g.told) g'.notes) then S k else k)
+
+||| Each element with its index.
+mapIndexed : (Nat -> a -> b) -> List a -> List b
+mapIndexed f = go 0
+  where
+    go : Nat -> List a -> List b
+    go _ [] = []
+    go i (x :: xs) = f i x :: go (S i) xs
+
 ||| A party that wins any fight at once.
 mighty : Game -> Game
 mighty = { party $= map strong }
@@ -1952,9 +1968,12 @@ denTests =
   , check "the bullet kills and takes the stake" (Just (4900, 0))
       (map (\g => (g.gold, maybe 1 (.hp) (head' g.party))) shot)
   , check "an empty chamber pays four times the stake" (Just 5300) (map (.gold) clicked)
-  , check "about one chamber in six holds the bullet" True
-      (let n = length (filter (\s => hasNote isShot (step (Trigger 0 10) ({ rng := fromSeed s } den))) seedRange)
-       in n >= 30 && n <= 70)
+  , check "about one chamber in six holds the bullet, over 600 pulls" True
+      (let n = pulls 600 den 0 in n >= 80 && n <= 120)
+  , check "a bullet for the last one standing is a wipe" (Just True)
+      (map isDefeated (seeded (hasNote isShot) (Trigger 0 10) ({ party $= mapIndexed (\i, c => if i == 0 then c else { hp := 0 } c) } den)))
+  , check "so is a fall when nobody else can act" (Just True)
+      (map isDefeated (seeded (hasNote isCollapse) (Drink 0) ({ party $= mapIndexed (\i, c => if i == 0 then c else { hp := 0 } c) } den)))
   , check "the arena wants the fee and everyone fit" ([TooPoor 200], [NotAllFit])
       (take 1 (step ArenaEnter ({ gold := 100 } den)).notes,
        take 1 (step ArenaEnter ({ party $= updateAt 1 ({ hp := 0 }) } den)).notes)
