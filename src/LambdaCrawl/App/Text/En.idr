@@ -816,7 +816,7 @@ place f x y = placeName f ++ "  Pos " ++ show x ++ "," ++ show y
 
 export
 heading : Dir -> Nat -> Nat -> Nat -> String
-heading d steps day m = dirName d ++ " Steps " ++ show steps ++ " Day " ++ show day ++ " " ++ clockText m
+heading d steps day m = "Day " ++ show day ++ " " ++ clockText m ++ " " ++ dirName d ++ " Steps " ++ show steps
 
 export
 dead : String

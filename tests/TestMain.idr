@@ -1933,6 +1933,14 @@ mighty = { party $= map strong }
     strong : Character -> Character
     strong c = { level := 30, hp := 900, maxHp := 900, abilities := { str := 25, agi := 25 } c.abilities } c
 
+||| The lines of a save written as an older version; `Nothing` if the
+||| header to rewrite is not there, so a missed version bump fails.
+asVersion : Nat -> List String -> Maybe String
+asVersion v ls =
+  if elem "lambda-crawl save 15" ls
+    then Just (unlines (map (\l => if l == "lambda-crawl save 15" then "lambda-crawl save " ++ show v else l) ls))
+    else Nothing
+
 ||| The time of day.
 clockTests : List Result
 clockTests =
@@ -1960,13 +1968,17 @@ clockTests =
   , check "knocking at a shut door tells it is shut" [Closed Shop] (take 1 (step Knock ({ clock := 1200 } shop)).notes)
   , check "a night at the inn wakes at six" (360, 2)
       (let g = step (Lodge Stables) ({ clock := 1300, gold := 100 } inn) in (g.clock, g.day))
-  , check "so does a night in the camp" 360 (step Bivouac ({ clock := 1300 } (onFloor 0 (MkPos 0 8) North))).clock
+  , check "so does a night in the camp" (360, 2)
+      (let g = step Bivouac ({ clock := 1300, encounterRate := 0 } (onFloor 0 (MkPos 0 8) North)) in (g.clock, g.day))
+  , check "abed after midnight, the party wakes the same day" (360, 2)
+      (let g = step (Lodge Stables) ({ clock := 60, day := 2, gold := 100 } inn) in (g.clock, g.day))
+  , check "so in the camp" (360, 2)
+      (let g = step Bivouac ({ clock := 60, day := 2, encounterRate := 0 } (onFloor 0 (MkPos 0 8) North)) in (g.clock, g.day))
   , check "the night brings ghouls, and werewolves where the beasts are strong" ([Ghoul], [Ghoul, Werewolf])
       (nightKinds [Slime, Bat], nightKinds [Ogre, Troll])
   , check "the clock is saved" (Just 1234) (map (.clock) (loadText dun (saveText ({ clock := 1234 } start))))
   , check "a save of version 14 starts at eight" (Just 480)
-      (map (.clock) (loadText dun (unlines (map (\l => if l == "lambda-crawl save 15" then "lambda-crawl save 14" else l)
-                                               (filter (not . isPrefixOf "clock") (lines (saveText ({ clock := 1234 } start))))))))
+      (map (.clock) (asVersion 14 (filter (not . isPrefixOf "clock") (lines (saveText ({ clock := 1234 } start)))) >>= loadText dun))
   ]
 
 ||| At 20:00, when the casino and the den are open.
@@ -2085,8 +2097,7 @@ raidTests =
       (map (.banned) (loadText dun (saveText ({ banned := 9 } start))))
   , check "a save of version 12 has no ban and no raid" (Just (0, "Exploring"))
       (map (\g => (g.banned, isMode g))
-           (loadText dun (unlines (map (\l => if l == "lambda-crawl save 14" then "lambda-crawl save 12" else l)
-                                      (filter (not . isPrefixOf "banned") (lines (saveText start)))))))
+           (asVersion 12 (filter (not . isPrefixOf "banned") (lines (saveText start))) >>= loadText dun))
   ]
 
 ||| Raul's casino.

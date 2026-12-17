@@ -419,6 +419,10 @@ ageParty months g =
 ||| four (unless encounters are off) and there is no rest; otherwise a day
 ||| passes and every member who can act sleeps (see `camp`).  A night is a
 ||| month older.
+||| The day the party wakes on: the next, or, abed after midnight, this one.
+wakeDay : Game -> Nat
+wakeDay g = if g.clock >= morning then S g.day else g.day
+
 bivouac : Game -> Game
 bivouac g =
   let (attacked, r) = chance 1 4 g.rng
@@ -426,7 +430,7 @@ bivouac g =
        then maybeEncounter ({ encounterRate := 1, sanctuary := 0, rng := r } (addNotes [Ambushed] g))
               |> { encounterRate := g.encounterRate, sanctuary := g.sanctuary }
        else let aches = map (\c => PoisonAche c.name) (filter (\c => canAct c && c.poisoned) g.party)
-            in checkWipe (ageParty 1 (addNotes (Camped (S g.day) :: aches) ({ party $= map camp, day $= S, clock := morning, rng := r } g)))
+            in checkWipe (ageParty 1 (addNotes (Camped (wakeDay g) :: aches) ({ party $= map camp, day := wakeDay g, clock := morning, rng := r } g)))
   where
     (|>) : Game -> (Game -> Game) -> Game
     x |> f = f x
@@ -1049,7 +1053,7 @@ lodge r g =
   let cost = innCost r g
   in if g.gold < cost then addNotes [TooPoor cost] g
      else addNotes [Lodged r cost]
-            ({ gold $= (`minus` cost), party $= map (restFor (roomQuarters r) (r == Suite)), day $= S, clock := morning
+            ({ gold $= (`minus` cost), party $= map (restFor (roomQuarters r) (r == Suite)), day := wakeDay g, clock := morning
              , home := townHere g } g)
             |> ageParty 1 |> checkWipe
   where
