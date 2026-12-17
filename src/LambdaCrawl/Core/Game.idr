@@ -1346,16 +1346,31 @@ jailCell d = map (\f => (f, MkPos 1 1)) (go 0 d.places)
     go _ [] = Nothing
     go i (x :: xs) = if x == Depth Jail 1 then Just i else go (S i) xs
 
+||| The jail as it was built, its levers, plates and portcullises set back,
+||| but its chests as they are: an opened chest stays open.
+freshJail : Game -> Game
+freshJail g = { floors := go 0 g.floors g.dungeon.floors } g
+  where
+    keep : Char -> Char -> Char
+    keep now built = if built == '$' && now /= '$' then now else built
+
+    go : Nat -> List Level -> List Level -> List Level
+    go i (now :: ls) (built :: bs) =
+      (case placeOf g.dungeon i of
+         Depth Jail _ => { grid := zipWith (zipWith keep) now.grid built.grid } built
+         _ => now) :: go (S i) ls bs
+    go _ ls _ = ls
+
 ||| The watch's raid, given in to: half the gold is taken and the party is
-||| locked in the jail's cell.
+||| locked in the jail's cell, the jail set as it was built.
 surrender : Game -> Game
 surrender g =
   let taken = half g.gold
   in case jailCell g.dungeon of
        Nothing => g
        Just (f, p) => addNotes [Imprisoned taken]
-                        ({ gold := g.gold `minus` taken, mode := Exploring, floor := f, pos := p, facing := East
-                         , visited $= add (f, p) } g)
+                        (freshJail ({ gold := g.gold `minus` taken, mode := Exploring, floor := f, pos := p, facing := East
+                                    , visited $= add (f, p) } g))
   where
     half : Nat -> Nat
     half (S (S k)) = S (half k)

@@ -1862,6 +1862,24 @@ spinUntilRaid (S k) g = case g.mode of
   Raided => g
   _ => spinUntilRaid k (step (Spin 10) g)
 
+||| The jail's lower floor as an escape leaves it: plates down, the lever
+||| pulled, portcullises shut, the chest opened.
+messJail : Game -> Game
+messJail g = { floors := updateAt 43 mess g.floors } g
+  where
+    messy : Char -> Char
+    messy '1' = '5'
+    messy '2' = '6'
+    messy '3' = '7'
+    messy '4' = '8'
+    messy 'l' = 'j'
+    messy 'g' = 'G'
+    messy '$' = '.'
+    messy c = c
+
+    mess : Level -> Level
+    mess lv = { grid := map (map messy) lv.grid } lv
+
 ||| Raids, the jail and the ban.
 raidTests : List Result
 raidTests =
@@ -1879,6 +1897,10 @@ raidTests =
   , check "giving in costs half the gold and puts the party in the jail's cell" (43, MkPos 1 1, 501, "Exploring", [Imprisoned 500])
       (jailedG.floor, jailedG.pos, jailedG.gold, isMode jailedG, take 1 jailedG.notes)
   , check "the jail's cell is on its lower floor" (Just (43, MkPos 1 1)) (jailCell dun)
+  , check "a second stay starts the jail afresh, but an opened chest stays open"
+      (Just (map (map (\c => if c == '$' then '.' else c)) (floorAt 43).grid))
+      (let again = step Surrender ({ mode := Raided } (messJail jailedG))
+       in map (.grid) (getAt 43 again.floors))
   , check "no return scroll works in the jail" [ReturnJammed]
       (take 1 (step ReadScroll ({ inventory := [ReturnScroll] } jailedG)).notes)
   , check "a wrong answer at the jail's riddle door calls the watch" (Just [Watchman])

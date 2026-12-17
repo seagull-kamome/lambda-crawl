@@ -63,7 +63,7 @@ data Label
   | RouletteEntry
   | StakeEntry Nat
   | SlotTitle Nat
-  | SlotTable
+  | SlotTable Nat
   | PokerTitle Nat
   | PokerTable1
   | PokerTable2

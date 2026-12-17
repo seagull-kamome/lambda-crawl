@@ -8,12 +8,14 @@
 |||     #  road         P  snowy pines
 |||     w  snow         r  reeds
 |||     m  marsh
-|||     H Q R U V  the towns, 1 to 9 the dungeon entrances (meadow underfoot)
+|||     H Q R U V X Y  the towns, 1 to 9 the dungeon entrances (meadow underfoot)
+|||     Z  Raul, in the desert (sand underfoot)
 |||
 ||| and the town, of the same characters:
 |||
 |||     _  cobbles      B  a building
-|||     i s t p  the doors of the inn, shop, temple and tavern, and
+|||     i s t p  the doors of the inn, shop, temple and tavern, c Raul's casino,
+|||     D  the way down to the town's dungeon, and
 |||     E  the gate out (cobbles underfoot)
 |||
 ||| It is turned into the edge grid of `Core.Level`: every edge next to a

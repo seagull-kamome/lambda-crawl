@@ -422,6 +422,6 @@ shopStock b =
     more Karst = [Mithril, LargeShield]
     more Garm = [Katana, LargeShield]
     more Selene = [LargeShield]
-    more Raul = [Shuriken, Katana]
+    more Raul = [IronHelm, Katana]
     more Linden = []
 

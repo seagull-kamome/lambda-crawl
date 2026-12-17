@@ -444,7 +444,7 @@ parameters (t : Catalog) (cm : ColorMode)
     ( t.label (CasinoTitle g.gold)
     , [entry 0 True (t.label SlotEntry), entry 1 True (t.label PokerEntry), entry 2 True (t.label RouletteEntry)] )
   menuLines g SlotMenu =
-    (t.label (SlotTitle g.gold), stakeEntries g ++ [text "", text (t.label SlotTable)])
+    (t.label (SlotTitle g.gold), stakeEntries g ++ [text "", text (t.label (SlotTable 0)), text (t.label (SlotTable 1))])
   menuLines g PokerBet =
     (t.label (PokerTitle g.gold), stakeEntries g ++ [text "", text (t.label PokerTable1), text (t.label PokerTable2)])
   menuLines g (PokerHold hs) =
