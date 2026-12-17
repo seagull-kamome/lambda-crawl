@@ -16,6 +16,7 @@ import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Spell
 import LambdaCrawl.Core.Race
 import LambdaCrawl.Core.Quest
+import LambdaCrawl.Core.Casino
 import LambdaCrawl.Render.Theme
 
 %default total
@@ -33,6 +34,7 @@ monsterName Wraith = "Wraith"
 monsterName TimeWraith = "Time Wraith"
 monsterName Automaton = "Automaton"
 monsterName CogSpider = "Cog Spider"
+monsterName Watchman = "Watchman"
 monsterName Troll = "Troll"
 monsterName Salamander = "Salamander"
 monsterName DarkMage = "Dark Mage"
@@ -114,6 +116,7 @@ siteName Castle = "Old Castle"
 siteName Volcano = "Volcano"
 siteName Spring = "Spring Cave"
 siteName Manor = "Clockwork Manor"
+siteName Jail = "Raul Jail"
 
 export
 facilityName : Facility -> String
@@ -121,6 +124,7 @@ facilityName Inn = "the inn"
 facilityName Shop = "the shop"
 facilityName Chapel = "the temple"
 facilityName Tavern = "the tavern"
+facilityName Casino = "casino"
 
 abilityShortEn : Nat -> String
 abilityShortEn 0 = "St"
@@ -171,6 +175,7 @@ burgName Nord = "Nord"
 burgName Karst = "Karst"
 burgName Garm = "Garm"
 burgName Selene = "Selene"
+burgName Raul = "Raul"
 
 shortEn : Quest -> String
 shortEn RatHunt = "10 rats"
@@ -344,6 +349,31 @@ label (RaceName r) = show r
 label SexTitle = "Which sex?"
 label FountainTitle = "Who steps in? (the sex changes)"
 label RiddleTitle = "The riddle door"
+label (CasinoTitle g) = "Casino (gold " ++ show g ++ " G)"
+label SlotEntry = "Slots"
+label PokerEntry = "Poker"
+label RouletteEntry = "Roulette"
+label (StakeEntry n) = "Stake " ++ show n ++ " G"
+label (SlotTitle g) = "Slots (gold " ++ show g ++ " G)"
+label (SlotTable 0) = "7x3 50x  BARx3 20x  BELx3 10x"
+label (SlotTable _) = "CHRx3 5x  CHRx2 2x"
+label (PokerTitle g) = "Poker (gold " ++ show g ++ " G)"
+label PokerTable1 = "RSF 250 SF 50 4K 25 FH 8 FL 5"
+label PokerTable2 = "ST 4 3K 3 2P 2 Jacks+ 1"
+label (HoldTitle n) = "Hold which? (stake " ++ show n ++ " G)"
+label NoHand = "No hand dealt"
+label HeldMark = "held"
+label DrawEntry = "Draw"
+label (RouletteTitle g) = "Roulette (gold " ++ show g ++ " G)"
+label (BetTitle n) = "Where do " ++ show n ++ " G go?"
+label (BetName 0) = "Red (2x)"
+label (BetName 1) = "Black (2x)"
+label (BetName 2) = "Odd (2x)"
+label (BetName 3) = "Even (2x)"
+label (BetName _) = "One number (36x)"
+label NumberTitle = "Which number? (0-36)"
+label NumberGuide = "Type a number, Enter  BS erase  Esc close"
+label RaidGuide = "r resist  s give in  m history"
 label (RiddleAsk 0 0) = "Four legs at dawn, two at noon,"
 label (RiddleAsk 0 1) = "three at dusk: what am I?"
 label (RiddleChoice 0 0) = "A beast"
@@ -362,6 +392,12 @@ label (RiddleChoice 2 0) = "A shadow"
 label (RiddleChoice 2 1) = "Footprints"
 label (RiddleChoice 2 2) = "Gold"
 label (RiddleChoice 2 3) = "A key"
+label (RiddleAsk 3 0) = "Easy to enter, hard to leave,"
+label (RiddleAsk 3 1) = "a house of iron: what am I?"
+label (RiddleChoice 3 0) = "An inn"
+label (RiddleChoice 3 1) = "A temple"
+label (RiddleChoice 3 2) = "A jail"
+label (RiddleChoice 3 3) = "A tavern"
 label (RiddleAsk _ _) = ""
 label (RiddleChoice _ _) = ""
 label YouthTitle = "Who drinks? (10 years younger, Lv-1)"
@@ -469,6 +505,29 @@ orderName Parry = "Parry"
 orderName (Cast s _) = spellName s
 orderName (UseItem i _) = itemName i
 
+symbolText : Symbol -> String
+symbolText Seven = "7"
+symbolText Bar = "BAR"
+symbolText Bell = "BEL"
+symbolText Cherry = "CHR"
+symbolText Blank = "---"
+
+rankName : HandRank -> String
+rankName NoHand = "Nothing"
+rankName JacksOrBetter = "Jacks or better"
+rankName TwoPair = "Two pair"
+rankName ThreeOfAKind = "Three of a kind"
+rankName Straight = "Straight"
+rankName Flush = "Flush"
+rankName FullHouse = "Full house"
+rankName FourOfAKind = "Four of a kind"
+rankName StraightFlush = "Straight flush"
+rankName RoyalFlush = "Royal flush"
+
+pocketColour : Nat -> String
+pocketColour Z = "green"
+pocketColour k = if elem k reds then "red" else "black"
+
 export
 noteText : Note -> String
 noteText Bumped = "You bump into a wall."
@@ -519,6 +578,14 @@ noteText PlatesReset = "The floor jolts; every sunken plate rises again."
 noteText PlatesDone = "The last plate sinks; somewhere a portcullis rises."
 noteText ShutIn = "A portcullis crashes down behind you! You are shut in."
 noteText ReturnJammed = "The whirr of the works scatters the power of return; nothing happens."
+noteText (SlotStop ss n) = unwords (map symbolText ss) ++ (if n > 0 then "  You win " ++ show n ++ " G!" else "  No win.")
+noteText (Dealt cs) = "Dealt: " ++ unwords (map cardText cs)
+noteText (PokerShow cs r n) = unwords (map cardText cs) ++ "  " ++ rankName r ++ (if n > 0 then ": you win " ++ show n ++ " G!" else ".")
+noteText (WheelStop k n) = "The ball drops into " ++ show k ++ " (" ++ pocketColour k ++ "). " ++ (if n > 0 then "You win " ++ show n ++ " G!" else "You lose.")
+noteText RaidCome = "A raid! The watch bursts in: \"Nobody move!\""
+noteText (Imprisoned n) = "The watch takes " ++ show n ++ " G and throws you in jail."
+noteText FledTown = "You shake off the watch and flee Raul."
+noteText (BannedGate n) = "Gatekeeper: \"You're wanted here. Not for " ++ show n ++ " more days.\""
 noteText (AgedByTouch a) = "The Time Wraith's touch ages " ++ a ++ " a year!"
 noteText (Critical a k) = a ++ " strikes the " ++ monsterName k ++ " in a vital spot!"
 noteText (ClassChanged a c) = a ++ " becomes a " ++ show c ++ "."

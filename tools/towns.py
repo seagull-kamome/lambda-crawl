@@ -1,4 +1,5 @@
-"""The five towns, 21x15.  Checks: widths, one of each door and gate,
+"""The five towns and Raul, 21x15 (Raul has a casino door `c` and no
+dungeon door).  Checks: widths, one of each door and gate,
 doors next to a street, the gate on the bottom edge with a street north
 of it, everything walkable reachable from the gate, people on plain
 walkable cells."""
@@ -91,22 +92,40 @@ TOWNS = {
   "MMMMMMMMM___MMMMMMMMM",
   "MMMMMMMMMMEMMMMMMMMMM",
  ],
+ 'Raul': [
+  "BBBBBBBBBBBBBBBBBBBBB",
+  "BBBBiBBBBBcBBBBBsBBBB",
+  "BB_________________BB",
+  "B__BBBB_h___h_BBBB__B",
+  "B__BBBt_h___h_pBBB__B",
+  "B___________________B",
+  "B_BB_BBB_____BBB_BB_B",
+  "B_BB_B_________B_BB_B",
+  "B____B_________B____B",
+  "BB___BBB_____BBB___BB",
+  "BBB_BBB_______BBB_BBB",
+  "BBB_BBB___h___BBB_BBB",
+  "BBBB______h______BBBB",
+  "BBBBBBBBB___BBBBBBBBB",
+  "BBBBBBBBBBEBBBBBBBBBB",
+ ],
 }
 
-WALK = set('_:=istpEw.,D')
+WALK = set('_:=istpEw.,Dc')
 PEOPLE = {
  'Linden': {'Elder': (2, 6), 'Guard': (18, 6), 'Traveler': (7, 2), 'Scholar': (13, 10)},
  'Mare': {'Fisher': (10, 4), 'Sailor': (4, 9)},
  'Sahal': {'Nomad': (10, 7), 'Seer': (5, 10)},
  'Nord': {'Hunter': (10, 8), 'Smith': (2, 9)},
  'Karst': {'Miner': (10, 7), 'Hermit': (6, 12)},
+ 'Raul': {},
 }
 
 ok = True
 for name, rows in TOWNS.items():
     assert all(len(r) == 21 for r in rows) and len(rows) == 15, (name, [len(r) for r in rows])
     cells = {(x, y): c for y, r in enumerate(rows) for x, c in enumerate(r)}
-    for c in 'istpED':
+    for c in ('istpEc' if name == 'Raul' else 'istpED'):
         found = [p for p, k in cells.items() if k == c]
         assert len(found) == 1, (name, c, found)
     ex, ey = [p for p, k in cells.items() if k == 'E'][0]

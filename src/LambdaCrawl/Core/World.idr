@@ -8,12 +8,14 @@
 |||     #  road         P  snowy pines
 |||     w  snow         r  reeds
 |||     m  marsh
-|||     H Q R U V  the towns, 1 to 9 the dungeon entrances (meadow underfoot)
+|||     H Q R U V X Y  the towns, 1 to 9 the dungeon entrances (meadow underfoot)
+|||     Z  Raul, in the desert (sand underfoot)
 |||
 ||| and the town, of the same characters:
 |||
 |||     _  cobbles      B  a building
-|||     i s t p  the doors of the inn, shop, temple and tavern, and
+|||     i s t p  the doors of the inn, shop, temple and tavern, c Raul's casino,
+|||     D  the way down to the town's dungeon, and
 |||     E  the gate out (cobbles underfoot)
 |||
 ||| It is turned into the edge grid of `Core.Level`: every edge next to a
@@ -54,6 +56,7 @@ cellOf 'U' = Just (Walk Meadow)
 cellOf 'V' = Just (Walk Meadow)
 cellOf 'X' = Just (Walk Meadow)
 cellOf 'Y' = Just (Walk Meadow)
+cellOf 'Z' = Just (Walk Sand)
 cellOf '#' = Just (Walk Road)
 cellOf 'w' = Just (Walk Snow)
 cellOf 'm' = Just (Walk Marsh)
@@ -65,6 +68,7 @@ cellOf 'i' = Just (Walk Cobble)
 cellOf 's' = Just (Walk Cobble)
 cellOf 't' = Just (Walk Cobble)
 cellOf 'p' = Just (Walk Cobble)
+cellOf 'c' = Just (Walk Cobble)
 cellOf 'E' = Just (Walk Cobble)
 cellOf 'D' = Just (Walk Cobble)
 cellOf _ = Nothing

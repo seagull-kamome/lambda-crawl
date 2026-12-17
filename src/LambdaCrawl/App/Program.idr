@@ -18,6 +18,7 @@ import LambdaCrawl.App.Text
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Game
+import LambdaCrawl.Core.Casino
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Level
@@ -54,6 +55,7 @@ modeTag Exploring = 0
 modeTag (Fighting _) = 1
 modeTag Defeated = 2
 modeTag Triumph = 3
+modeTag Raided = 4
 
 ||| Run a command; a menu does not survive a change of mode, such as a
 ||| battle being won.
@@ -252,6 +254,7 @@ parameters (t : Catalog) (cm : ColorMode)
         ++ maybe [text "", text ""] (battleGuide g) (chooser g.party b)
       Defeated => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.defeatGuide]
       Triumph => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.defeatGuide]
+      Raided => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim (t.label RaidGuide)]
       Exploring => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.exploreGuide]
 
   ||| The four rows below; an alert takes the place of the last one.
@@ -263,6 +266,10 @@ parameters (t : Catalog) (cm : ColorMode)
   ||| A numbered entry of a menu, dim when it cannot be chosen.
   entry : Nat -> Bool -> String -> Node Msg
   entry n ok s = truncated (if ok then plain else dim) (pickKey n ++ " " ++ s)
+
+  ||| The stakes, those above the gold on hand greyed out.
+  stakeEntries : Game -> List (Node Msg)
+  stakeEntries g = map (\(n, s) => entry n (s <= g.gold) (t.label (StakeEntry s))) (numbered stakes)
 
   memberEntries : (Character -> Bool) -> (Character -> String) -> Game -> List (Node Msg)
   memberEntries ok detail g =
@@ -433,6 +440,24 @@ parameters (t : Catalog) (cm : ColorMode)
     , map (\(i, c) => entry i (canLeave i g.party) (padTo 7 c.name ++ t.label (SexMark c.sex) ++ " " ++ t.className c.cls ++ " " ++ hpText c))
           (numbered g.party) )
   menuLines g FountainMenu = (t.label FountainTitle, memberEntries (const True) (\c => t.label (SexName c.sex)) g)
+  menuLines g CasinoMenu =
+    ( t.label (CasinoTitle g.gold)
+    , [entry 0 True (t.label SlotEntry), entry 1 True (t.label PokerEntry), entry 2 True (t.label RouletteEntry)] )
+  menuLines g SlotMenu =
+    (t.label (SlotTitle g.gold), stakeEntries g ++ [text "", text (t.label (SlotTable 0)), text (t.label (SlotTable 1))])
+  menuLines g PokerBet =
+    (t.label (PokerTitle g.gold), stakeEntries g ++ [text "", text (t.label PokerTable1), text (t.label PokerTable2)])
+  menuLines g (PokerHold hs) =
+    ( t.label (HoldTitle g.stake)
+    , case g.hand of
+        [] => [styled dim (t.label NoHand)]
+        cs => map (\(n, (c, h)) => entry n True (padTo 5 (cardText c) ++ (if h then t.label HeldMark else "")))
+                  (numbered (zip (take 5 cs) hs))
+              ++ [entry 5 True (t.label DrawEntry)] )
+  menuLines g RouletteBet = (t.label (RouletteTitle g.gold), stakeEntries g)
+  menuLines g (RouletteKind s) =
+    (t.label (BetTitle s), map (\k => entry k True (t.label (BetName k))) [0, 1, 2, 3, 4])
+  menuLines g (RouletteNumber s n) = (t.label NumberTitle, [text ("> " ++ n ++ "_")])
   menuLines g (RiddleMenu r) =
     ( t.label RiddleTitle
     , [text (t.label (RiddleAsk r 0)), text (t.label (RiddleAsk r 1)), text ""]
@@ -532,6 +557,7 @@ parameters (t : Catalog) (cm : ColorMode)
         guide = case menu of
                   NameEntry _ _ _ _ _ => t.label NameGuide
                   HeirName _ _ _ _ => t.label NameGuide
+                  RouletteNumber _ _ => t.label NumberGuide
                   Detail _ => if camping g then t.menuGuide else t.label DetailGuide
                   History _ => t.label HistoryGuide
                   _ => t.menuGuide
@@ -646,6 +672,11 @@ defeatKey : Input -> Maybe Command
 defeatKey (Press (KChar 'n') _) = Just Restart
 defeatKey _ = Nothing
 
+raidKey : Input -> Maybe Command
+raidKey (Press (KChar 'r') _) = Just Resist
+raidKey (Press (KChar 's') _) = Just Surrender
+raidKey _ = Nothing
+
 ||| Enter away from a door: at a spring of the Spring Cave its menu opens.
 springOr : Game -> Msg
 springOr g =
@@ -665,6 +696,7 @@ facilityMsg Shop = Just (Open ShopMenu)
 facilityMsg Inn = Just (Open InnMenu)
 facilityMsg Chapel = Just (Open TempleMenu)
 facilityMsg Tavern = Just (Open TavernMenu)
+facilityMsg Casino = Just (Open CasinoMenu)
 
 keyMsg : Model -> Input -> Maybe Msg
 keyMsg m i =
@@ -691,6 +723,7 @@ keyMsg m i =
                  if not (canOrder m.game.party who (Fight 0)) then Nothing
                  else Just (either Open Act (fightChoice m.game who))
                _ => maybe (map Act (battleKey i)) (Just . Open) (lookMenu i)
+           Raided => maybe (map Act (raidKey i)) (Just . Open) (lookMenu i)
            _ => maybe (map Act (defeatKey i)) (Just . Open) (lookMenu i)
 
 export

@@ -188,6 +188,27 @@ automaton =
   , "................"
   ]
 
+||| One of Raul's watch: a steel helmet, a red tabard and a spear.
+watchman : List String
+watchman =
+  [ "..........b....."
+  , ".....ssss.b....."
+  , "....ssssss.b...."
+  , "....spppps.b...."
+  , ".....pkkp..b...."
+  , ".....pppp..b...."
+  , "...RRRRRRRRpb..."
+  , "..pRRRyyRRR.b..."
+  , "..p.RRyyRR..b..."
+  , "..p.RRRRRR..b..."
+  , ".....bbbb...b..."
+  , ".....ss.ss..b..."
+  , ".....ss.ss......"
+  , ".....ss.ss......"
+  , "....kkk.kkk....."
+  , "................"
+  ]
+
 ||| A spider of brass and steel, its body one great cog.
 cogSpider : List String
 cogSpider =
@@ -449,6 +470,7 @@ sprite k = map unpack (rows k)
     rows TimeWraith = timeWraith
     rows Automaton = automaton
     rows CogSpider = cogSpider
+    rows Watchman = watchman
     rows Dragon = dragon
     rows Lizardman = lizardman
     rows Yeti = yeti

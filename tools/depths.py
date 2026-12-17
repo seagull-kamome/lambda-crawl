@@ -344,6 +344,33 @@ DUNGEONS = [
    "##.......#...##",
    "##.#######...<#",
    "###############"]]),
+ ('Jail', 'jail', [
+  ["###############",
+   "#<#############",
+   "#g#############",
+   "#.#############",
+   "#.#############",
+   "#.#####.....###",
+   "#.#####.$...###",
+   "#.#####.....###",
+   "#.#######D#####",
+   "#.#######.#####",
+   "#.#######.#####",
+   "#.l.......Gl.>#",
+   "###############"],
+  ["###############",
+   "#l.G...########",
+   "#..##$.########",
+   "######.########",
+   "##1.2#.########",
+   "##.....Gx######",
+   "##4.3###.######",
+   "########.######",
+   "########.######",
+   "########.######",
+   "########...Q..#",
+   "#############<#",
+   "###############"]]),
 ]
 
 # The Clockwork Manor's wiring, by floor (from 1) and tile: what each lever
@@ -358,6 +385,13 @@ MANOR = {
       'riddles': {(10, 2): (1, 2), (1, 4): (2, 1)}},
 }
 COG = (2, (0, 0))     # floor (from 1) and tile of the chest with the brass cog
+
+# Raul's jail: a lever in the cell, then plates and a shutter on B2; on B1
+# two levers, the first trading one portcullis for the other.
+JAIL = {
+  1: {'levers': {(10, 10): [(9, 10), (0, 1)], (1, 10): [(0, 1)]}, 'plates': [], 'shutters': {}, 'riddles': {}},
+  2: {'levers': {(0, 0): [(2, 0)]}, 'plates': [(6, 4)], 'shutters': {(7, 4): [(6, 4)]}, 'riddles': {(10, 9): (3, 2)}},
+}
 
 FLOOR = set('.<>$^DL%*&!MFYOfy@GgKQljx12345678')
 DOORS = 'DLMFYOGgKQ'
@@ -551,7 +585,7 @@ def door_between(t, a, b):
     return None
 
 
-def manor_states(floors, wiring, cog):
+def manor_states(floors, wiring, cog, start_at=None):
     """Every state of the manor reached from its entrance, with the moves
     between them.  A state is the floor, the tile, the raised portcullises,
     how many plates of each floor are down (they go down in order) and the
@@ -560,7 +594,8 @@ def manor_states(floors, wiring, cog):
     ts = [strip(f) for f in floors]
     up0 = frozenset((i, (x, y)) for i, t in enumerate(ts) for y, r in enumerate(t) for x, k in enumerate(r) if k == 'g')
     nplates = [sum(1 for r in t for k in r if k in '1234') for t in ts]
-    start = (0, cells(floors[0], '<')[0], up0, tuple(0 for _ in ts), 0)
+    first = start_at or (0, cells(floors[0], '<')[0])
+    start = (first[0], first[1], up0, tuple(0 for _ in ts), 0)
 
     def arrive(i, b, up, pressed, c):
         w = wiring[i + 1]
@@ -576,7 +611,7 @@ def manor_states(floors, wiring, cog):
             elif m > done:
                 done = 0
             pressed = pressed[:i] + (done,) + pressed[i + 1:]
-        if (i + 1, b) == cog and c == 0:
+        if cog is not None and (i + 1, b) == cog and c == 0:
             c = 1
         return (i, b, up, pressed, c)
 
@@ -620,16 +655,17 @@ def manor_states(floors, wiring, cog):
     return start, seen, edges
 
 
-def manor_check(floors, wiring, cog):
-    """From every state reached, the way out (the entrance's up stair) can
-    still be reached: one search backwards from the way out, not one per
-    state.  Also, the treasure at the bottom can be reached."""
-    start, seen, edges = manor_states(floors, wiring, cog)
+def manor_check(floors, wiring, cog, start_at=None, treasure=True, name='Manor'):
+    """From every state reached, the way out (the up stair of the first
+    floor) can still be reached: one search backwards from the way out, not
+    one per state.  Also, the treasure at the bottom can be reached.  The
+    jail starts in its cell instead of at the way out, and has no treasure."""
+    start, seen, edges = manor_states(floors, wiring, cog, start_at)
     back = {}
     for a, ns in edges.items():
         for n in ns:
             back.setdefault(n, []).append(a)
-    exit0 = start[1]
+    exit0 = cells(floors[0], '<')[0]
     good = {st for st in seen if st[0] == 0 and st[1] == exit0}
     q = deque(good)
     while q:
@@ -638,24 +674,37 @@ def manor_check(floors, wiring, cog):
                 good.add(a)
                 q.append(a)
     stuck = [st for st in seen if st not in good]
-    assert not stuck, ('Manor', 'trapped', len(stuck), sorted(stuck, key=lambda st: (st[0], st[1]))[0][:2])
+    assert not stuck, (name, 'trapped', len(stuck), sorted(stuck, key=lambda st: (st[0], st[1]))[0][:2])
     last = len(floors) - 1
-    assert any(st[0] == last and st[1] == (0, 0) for st in seen), ('Manor', 'treasure out of reach')
+    assert any(st[0] == 0 and st[1] == exit0 for st in seen), (name, 'no way out')
+    if treasure:
+        assert any(st[0] == last and st[1] == (0, 0) for st in seen), (name, 'treasure out of reach')
     return len(seen)
 
 
-manor = [fs for site, _, fs in DUNGEONS if site == 'Manor'][0]
-for i, f in enumerate(manor):
-    t = strip(f)
-    w = MANOR[i + 1]
-    gates = [g for ls in list(w['levers'].values()) + list(w['shutters'].values()) for g in ls] + w['plates']
-    assert all(tile(t, *g) in 'Gg' for g in gates), ('Manor', i + 1, 'wired to no portcullis')
-    assert all(tile(t, *l) == 'l' for l in w['levers']), ('Manor', i + 1, 'lever')
-    assert all(tile(t, *x) == 'x' for x in w['shutters']), ('Manor', i + 1, 'shutter')
-    assert sorted(w['riddles']) == sorted(cells(f, 'Q')), ('Manor', i + 1, 'riddles')
-    assert bool(w['plates']) == bool(cells(f, '1')), ('Manor', i + 1, 'plates')
-assert tile(strip(manor[COG[0] - 1]), *COG[1]) == '$'
-manor_size = manor_check(manor, MANOR, COG)
+# The puzzle dungeons: the floors, the wiring, the first map number, the
+# cog, where the party starts (None: at the way out) and whether there is a
+# treasure at the bottom.
+JAIL_CELL = (1, (1, 1))
+PUZZLES = [('Manor', MANOR, 38, COG, None, True),
+           ('Jail', JAIL, 42, None, JAIL_CELL, False)]
+puzzle_size = 0
+for site, wiring, base, cog, start_at, treasure in PUZZLES:
+    floors = [fs for s, _, fs in DUNGEONS if s == site][0]
+    for i, f in enumerate(floors):
+        t = strip(f)
+        w = wiring[i + 1]
+        gates = [g for ls in list(w['levers'].values()) + list(w['shutters'].values()) for g in ls] + w['plates']
+        assert all(tile(t, *g) in 'Gg' for g in gates), (site, i + 1, 'wired to no portcullis')
+        assert all(tile(t, *l) == 'l' for l in w['levers']), (site, i + 1, 'lever')
+        assert all(tile(t, *x) == 'x' for x in w['shutters']), (site, i + 1, 'shutter')
+        assert sorted(w['riddles']) == sorted(cells(f, 'Q')), (site, i + 1, 'riddles')
+        assert bool(w['plates']) == bool(cells(f, '1')), (site, i + 1, 'plates')
+    if cog is not None:
+        assert tile(strip(floors[cog[0] - 1]), *cog[1]) == '$'
+    if start_at is not None:
+        assert tile(strip(floors[start_at[0]]), *start_at[1]) in FLOOR, (site, 'start')
+    puzzle_size += manor_check(floors, wiring, cog, start_at, treasure, site)
 
 if '--idr' in sys.argv:
     out = []
@@ -667,11 +716,11 @@ if '--idr' in sys.argv:
     print('\n'.join(out))
 elif '--warps' in sys.argv:
     # The warps and chutes as Idris: ((map, cell), (map, cell)), maps from 13;
-    # Garm and Selene (34, 35) come before the Spring.
+    # Garm and Selene (34, 35) come before the Spring, Raul (41) before the jail.
     out, m = [], 13
     for site, look, floors in DUNGEONS:
-        if site == 'Spring':
-            m += 2
+        if site in ('Spring', 'Jail'):
+            m += 2 if site == 'Spring' else 1
         for i, f in enumerate(floors):
             for (x, y), (x2, y2) in sorted(WARPS.get((site, i + 1), {}).items()):
                 out.append('((%d, MkPos %d %d), (%d, MkPos %d %d))' % (m, x, y, m, x2, y2))
@@ -684,14 +733,17 @@ elif '--chests' in sys.argv:
         for i, f in enumerate(floors):
             print(site, i + 1, 'chests', cells(f, '$'), 'plain', len(cells(f, '.')))
 elif '--manor' in sys.argv:
-    # The manor's wiring as Idris: switches, then riddles; maps from 38.
+    # The wiring of a puzzle dungeon (the manor, or with --jail the jail)
+    # as Idris: switches, then riddles.
+    site, wiring, base = ('Jail', JAIL, 42) if '--jail' in sys.argv else ('Manor', MANOR, 38)
+    floors = [fs for s, _, fs in DUNGEONS if s == site][0]
     sw, rd = [], []
     dirs = {'W': 'West', 'N': 'North', 'E': 'East', 'S': 'South'}
     opposite = {'W': 'East', 'N': 'South', 'E': 'West', 'S': 'North'}
     def gate(t, g):
         return '(MkPos %d %d, %s)' % (g[0], g[1], dirs[door_side(t, *g)])
-    for i, f in enumerate(manor):
-        t, w, m = strip(f), MANOR[i + 1], 38 + i
+    for i, f in enumerate(floors):
+        t, w, m = strip(f), wiring[i + 1], base + i
         for (x, y), gs in sorted(w['levers'].items()):
             sw.append('((%d, MkPos %d %d), Pulls [%s])' % (m, x, y, ', '.join(gate(t, g) for g in gs)))
         for (x, y), gs in sorted(w['shutters'].items()):
@@ -707,4 +759,4 @@ elif '--manor' in sys.argv:
     print('  [ ' + '\n  , '.join(sw) + '\n  ]')
     print('  [ ' + '\n  , '.join(rd) + '\n  ]')
 else:
-    print('depths ok:', sum(len(f) for _, _, f in DUNGEONS), 'floors;', manor_size, 'manor states')
+    print('depths ok:', sum(len(f) for _, _, f in DUNGEONS), 'floors;', puzzle_size, 'puzzle states')

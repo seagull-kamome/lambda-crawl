@@ -108,7 +108,7 @@ record ChestSpec where
   trapped : Bool
 
 public export
-data Site = Labyrinth | Temple | Sewer | Wreck | Tomb | IceCave | Mine | Shrine | FrostKeep | Castle | Volcano | Spring | Manor
+data Site = Labyrinth | Temple | Sewer | Wreck | Tomb | IceCave | Mine | Shrine | FrostKeep | Castle | Volcano | Spring | Manor | Jail
 
 public export
 Eq Site where
@@ -125,6 +125,7 @@ Eq Site where
   Volcano == Volcano = True
   Spring == Spring = True
   Manor == Manor = True
+  Jail == Jail = True
   _ == _ = False
 
 public export
@@ -142,10 +143,11 @@ Show Site where
   show Volcano = "Volcano"
   show Spring = "Spring"
   show Manor = "Manor"
+  show Jail = "Jail"
 
 ||| The towns of the world.
 public export
-data Burg = Linden | Mare | Sahal | Nord | Karst | Garm | Selene
+data Burg = Linden | Mare | Sahal | Nord | Karst | Garm | Selene | Raul
 
 public export
 Eq Burg where
@@ -155,6 +157,7 @@ Eq Burg where
   Nord == Nord = True
   Karst == Karst = True
   Garm == Garm = True
+  Raul == Raul = True
   Selene == Selene = True
   _ == _ = False
 
@@ -166,11 +169,12 @@ Show Burg where
   show Nord = "Nord"
   show Karst = "Karst"
   show Garm = "Garm"
+  show Raul = "Raul"
   show Selene = "Selene"
 
 export
 allBurgs : List Burg
-allBurgs = [Linden, Mare, Sahal, Nord, Karst, Garm, Selene]
+allBurgs = [Linden, Mare, Sahal, Nord, Karst, Garm, Selene, Raul]
 
 ||| Where a map is: the outside world, a town, or a floor of a dungeon
 ||| (0 = the first floor below ground).
@@ -236,7 +240,7 @@ roomQuarters Suite = 4
 
 ||| The buildings of the town, entered from the cell at their door.
 public export
-data Facility = Inn | Shop | Chapel | Tavern
+data Facility = Inn | Shop | Chapel | Tavern | Casino
 
 public export
 Eq Facility where
@@ -244,6 +248,7 @@ Eq Facility where
   Shop == Shop = True
   Chapel == Chapel = True
   Tavern == Tavern = True
+  Casino == Casino = True
   _ == _ = False
 
 public export
@@ -252,6 +257,7 @@ Show Facility where
   show Shop = "Shop"
   show Chapel = "Chapel"
   show Tavern = "Tavern"
+  show Casino = "Casino"
 
 ||| The people of the town, who talk when spoken to.
 public export
@@ -407,6 +413,7 @@ shopStock b =
     remedies Linden = [MapScroll]
     remedies Garm = []
     remedies Selene = [YouthPotion]
+    remedies Raul = [ManaPotion, FireFlask]
 
     more : Burg -> List GearKind
     more Mare = [CoralMail, LargeShield]
@@ -415,5 +422,6 @@ shopStock b =
     more Karst = [Mithril, LargeShield]
     more Garm = [Katana, LargeShield]
     more Selene = [LargeShield]
+    more Raul = [IronHelm, Katana]
     more Linden = []
 

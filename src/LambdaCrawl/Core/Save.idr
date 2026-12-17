@@ -6,6 +6,7 @@ module LambdaCrawl.Core.Save
 import Data.List
 import Data.List1
 import Data.String
+import LambdaCrawl.Core.Casino
 import LambdaCrawl.Core.Class
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Game
@@ -21,7 +22,7 @@ import LambdaCrawl.Core.Spell
 
 export
 header : String
-header = "lambda-crawl save 12"
+header = "lambda-crawl save 13"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -97,12 +98,14 @@ parseItem s = if isPrefixOf "gear:" s then map Gear (parseGear (pack (drop 5 (un
 modeCode : Mode -> String
 modeCode Defeated = "defeated"
 modeCode Triumph = "triumph"
+modeCode Raided = "raided"
 modeCode _ = "exploring"
 
 parseMode : String -> Maybe Mode
 parseMode "exploring" = Just Exploring
 parseMode "defeated" = Just Defeated
 parseMode "triumph" = Just Triumph
+parseMode "raided" = Just Raided
 parseMode _ = Nothing
 
 parseNat : String -> Maybe Nat
@@ -232,7 +235,8 @@ saveText g = unlines $
   , "gold " ++ show g.gold
   , "rate " ++ show g.encounterRate
   , "rng " ++ show g.rng.s0 ++ " " ++ show g.rng.s1
-  , "mode " ++ modeCode g.mode
+  -- a fight with the watch is saved as the raid itself, to be met again
+  , "mode " ++ (if g.resisting then "raided" else modeCode g.mode)
   , "visited " ++ unwords (map cellCode g.visited)
   , "known " ++ unwords (map cellCode g.known)
   , "items " ++ unwords (map itemCode g.inventory)
@@ -241,6 +245,7 @@ saveText g = unlines $
   , "picked " ++ unwords (map (\(c, d) => cellCode c ++ ":" ++ show d) g.picked)
   , "home " ++ show g.home
   , "sanctuary " ++ show g.sanctuary
+  , "banned " ++ show g.banned
   ] ++ map (("member " ++) . memberCode) g.party
   ++ map (("reserve " ++) . memberCode) g.roster
   ++ concatMap levelLines (numbered g.floors)
@@ -280,13 +285,14 @@ loadText : Dungeon -> String -> Maybe Game
 loadText d text = do
   (h :: rest) <- Just (lines text)
     | [] => Nothing
-  -- Version 9 keeps no shields or helms and no sanctuary;
+  -- Version 12 keeps no ban from Raul and no raid;
+  -- version 9 keeps no shields or helms and no sanctuary;
   -- version 8 keeps no home town;
   -- version 7 keeps no days for quests done and no herbs picked;
   -- version 6 has no quests; version 5 also has no races or abilities; version 4 also counts no days;
   -- version 3 also has nobody waiting at the tavern; version 2 also has
   -- no poison or paralysis.
-  if not (elem h [header, "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9", "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
+  if not (elem h [header, "lambda-crawl save 12", "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9", "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
   let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
@@ -311,12 +317,13 @@ loadText d text = do
   picked0 <- maybe (Just []) (traverse parsePicked . words) (field "picked")
   home <- maybe (Just Linden) parseBurg (field "home")
   sanctuary <- maybe (Just 0) parseNat (field "sanctuary")
+  banned <- maybe (Just 0) parseNat (field "banned")
   party <- traverse parseMember ps.members
   roster <- traverse parseMember ps.reserves
   if null party then Nothing else Just ()
   -- Before version 9 the world was the region at (18, 12) of today's:
   -- cells outside move there, and a party in the town starts at its gate.
-  let wide = elem h [header, "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9"]
+  let wide = elem h [header, "lambda-crawl save 12", "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9"]
       moved : (Nat, Pos) -> Maybe (Nat, Pos)
       moved (f, p) =
         if wide then Just (f, p) else
@@ -336,7 +343,7 @@ loadText d text = do
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
-  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked home sanctuary 0)
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked home sanctuary 0 [] 0 banned False)
   where
     ||| The world never changes in play, so it always comes from the
     ||| definition: its walls must match its terrain.

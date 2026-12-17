@@ -17,6 +17,7 @@ import LambdaCrawl.Core.Rng
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
+import LambdaCrawl.Core.Casino
 import LambdaCrawl.App.Config
 import LambdaCrawl.App.Lang
 import LambdaCrawl.App.Text
@@ -430,8 +431,8 @@ sameSet xs ys = all (\x => elem x ys) xs && all (\y => elem y xs) ys && length x
 dungeonTests : List Result
 dungeonTests =
   [ check "the dungeon parses" True (isRight dungeon)
-  , check "41 maps: the labyrinth, the world, the temple, seven towns, the deep floors, the eleven new dungeons" 41 (length dun.floors)
-  , check "every map has its place and its monsters" (41, 41) (length dun.places, length dun.monsters)
+  , check "44 maps: the labyrinth, the world, the temple, eight towns, the deep floors, the twelve new dungeons" 44 (length dun.floors)
+  , check "every map has its place and its monsters" (44, 44) (length dun.places, length dun.monsters)
   , check "every floor is fully reachable" [True, True, True, True, True]
       (map (\f => let lv = floorAt f
                       from = maybe (MkPos 0 0) id (head' (findAll UpStairs lv))
@@ -448,13 +449,22 @@ dungeonTests =
        in [ p | p <- reachable lv (MkPos 9 0), not (elem p free) ])
   , check "the orb chest is reachable" True (elem (MkPos 9 0) (reachable (floorAt 2) (MkPos 0 9)))
   , check "chest cells match the chest table" True
-      (sameSet (concatMap chestCells ([0, 1, 2, 4, 5, labyrinthB4, labyrinthB5] ++ [13 .. 33] ++ [36 .. 40])) (map (\(f, p, _) => (f, p)) dun.chests))
+      (sameSet (concatMap chestCells ([0, 1, 2, 4, 5, labyrinthB4, labyrinthB5] ++ [13 .. 33] ++ [36 .. 40] ++ [42, 43])) (map (\(f, p, _) => (f, p)) dun.chests))
   ]
 
 ||| Every map and cell the party can walk to from the town, through
 ||| stairs and entrances (locks count as open).
+reachedFrom : List (Nat, Pos) -> List (Nat, Pos)
+
 everywhere : List (Nat, Pos)
-everywhere = go 200 [dun.town] []
+everywhere = reachedFrom [dun.town]
+
+||| Every map and cell walked to from the jail's cell.
+jailed : List (Nat, Pos)
+jailed = reachedFrom (maybe [] (\c => [c]) (jailCell dun))
+
+-- Every map and cell the party can walk to from these.
+reachedFrom starts = go 200 starts []
   where
     go : Nat -> List (Nat, Pos) -> List (Nat, Pos) -> List (Nat, Pos)
     go Z _ seen = seen
@@ -467,14 +477,17 @@ everywhere = go 200 [dun.town] []
 
 linkTests : List Result
 linkTests =
-  [ check "every link goes both ways" True (all (\(a, b) => lookup b dun.links == Just a) dun.links)
+  [ check "every link goes both ways but the jail's way out" [42]
+      (map (fst . fst) (filter (\(a, b) => lookup b dun.links /= Just a) dun.links))
   , check "every link lands inside its map" True
       (all (\(_, (f, p)) => f < length dun.floors && inside (floorAt f) p) dun.links)
   , check "each dungeon is linked to the world once" [1, 1]
       (map (\f => length (filter (\((g, _), (h, _)) => g == worldMap && h == f) dun.links)) [labyrinthB1, templeB1])
-  , check "every chest can be reached from the town" True
-      (all (\(f, p, _) => elem (f, p) everywhere) dun.chests)
-  , check "every map can be reached from the town" [0 .. 40]
+  , check "every chest can be reached from the town, or from the jail's cell" True
+      (all (\(f, p, _) => elem (f, p) everywhere || elem (f, p) jailed) dun.chests)
+  , check "the jail is reached only from its cell, and leads out to the world" (False, True, True)
+      (any (\(f, _) => f >= 42) everywhere, all (\f => elem f (map fst jailed)) [42, 43], elem worldMap (map fst jailed))
+  , check "every map can be reached from the town" [0 .. 41]
       (sort (nub (map fst everywhere)))
   , check "the town is paved and has no monsters" (townMap, Cobble, Town Linden, [])
       (fst dun.town, groundAt (floorAt townMap) (snd dun.town), placeOf dun townMap, monstersOn dun townMap)
@@ -503,6 +516,7 @@ isMode g = case g.mode of
   Fighting _ => "Fighting"
   Defeated => "Defeated"
   Triumph => "Triumph"
+  Raided => "Raided"
 
 noThief : List Character -> List Character
 noThief = kill 3
@@ -1067,7 +1081,7 @@ deepTests =
       , canUse Thief Mithril, canUse Mage Mithril ]
   , check "the deep gear and the fang are saved" (Just [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang])
       (map (.inventory) (loadText dun (saveText ({ inventory := [Gear FlameSword, Gear HolyMace, Gear Mithril, DragonFang] } start))))
-  , check "a save from before the deep floors gets them fresh" (Just (41, True))
+  , check "a save from before the deep floors gets them fresh" (Just (44, True))
       (map (\g => (length g.floors, map (.grid) (getAt labyrinthB5 g.floors) == Just (floorAt labyrinthB5).grid))
            (loadText dun (unlines (takeWhile (/= "map 7") (lines (saveText start))))))
   , check "an older save's B3 gets the new stair down" DownStairs
@@ -1186,11 +1200,11 @@ asVersion8 put g =
 worldTownTests : List Result
 worldTownTests =
   [ check "the world is 74 by 50" (Just (74, 50)) (map (\l => (l.width, l.height)) (getAt worldMap dun.floors))
-  , check "seven towns, each with four doors and a gate on the world" [4, 4, 4, 4, 4, 4, 4]
+  , check "eight towns, each with four doors and a gate on the world, and Raul a casino too" [4, 4, 4, 4, 4, 4, 4, 5]
       (map (\b => length (filter (\((f, _), _) => Just f == map fst (lookup b dun.towns)) dun.facilities)) allBurgs)
-  , check "every town's gate leads out to the world" [True, True, True, True, True, True, True]
+  , check "every town's gate leads out to the world" [True, True, True, True, True, True, True, True]
       (map (\b => maybe False (\c => any (\(from, (to, _)) => from == c && to == worldMap) dun.links) (lookup b dun.towns)) allBurgs)
-  , check "each town is its own place" (map Just allBurgs) [townOf dun townMap, townOf dun mareMap, townOf dun sahalMap, townOf dun nordMap, townOf dun karstMap, townOf dun garmMap, townOf dun seleneMap]
+  , check "each town is its own place" (map Just allBurgs) [townOf dun townMap, townOf dun mareMap, townOf dun sahalMap, townOf dun nordMap, townOf dun karstMap, townOf dun garmMap, townOf dun seleneMap, townOf dun raulMap]
   , check "Sahal's shop sells the flame sword" [Gear FlameSword]
       (step (Buy 13) ({ gold := 900 } (doorIn sahalMap sahalRows 's'))).inventory
   , check "Linden's shop has nothing past its thirteen" [] (step (Buy 13) ({ gold := 500 } (atDoorOf 's'))).inventory
@@ -1365,7 +1379,7 @@ deliveryTests =
 
 depthTests : List Result
 depthTests =
-  [ check "thirteen dungeons" 13 (length (nub (mapMaybe siteOf dun.places)))
+  [ check "fourteen dungeons" 14 (length (nub (mapMaybe siteOf dun.places)))
   , check "each town has a dungeon below it" [True, True, True, True, True]
       (map belowTown
            [(townMap, townRows), (mareMap, mareRows), (sahalMap, sahalRows), (nordMap, nordRows), (karstMap, karstRows)])
@@ -1837,6 +1851,153 @@ hasPuzzle f =
     isPuzzle Shutter = True
     isPuzzle _ = False
 
+isSlotStop : Note -> Bool
+isSlotStop (SlotStop _ _) = True
+isSlotStop _ = False
+
+||| Spin until the watch comes, for at most `n` spins.
+spinUntilRaid : Nat -> Game -> Game
+spinUntilRaid Z g = g
+spinUntilRaid (S k) g = case g.mode of
+  Raided => g
+  _ => spinUntilRaid k (step (Spin 10) g)
+
+||| The jail's lower floor as an escape leaves it: plates down, the lever
+||| pulled, portcullises shut, the chest opened.
+messJail : Game -> Game
+messJail g = { floors := updateAt 43 mess g.floors } g
+  where
+    messy : Char -> Char
+    messy '1' = '5'
+    messy '2' = '6'
+    messy '3' = '7'
+    messy '4' = '8'
+    messy 'l' = 'j'
+    messy 'g' = 'G'
+    messy '$' = '.'
+    messy c = c
+
+    mess : Level -> Level
+    mess lv = { grid := map (map messy) lv.grid } lv
+
+||| Raids, the jail and the ban.
+raidTests : List Result
+raidTests =
+  let casino = { gold := 100000 } (doorIn raulMap raulRows 'c')
+      raided = spinUntilRaid 400 casino
+      outside = maybe (worldMap, MkPos 0 0) id (lookup (gateOf dun Raul) dun.links)
+      jailedG = step Surrender ({ gold := 1001 } raided)
+      fought = step Resist raided
+      fled = orders (UseItem SmokeBall Nothing :: replicate 5 Parry) ({ inventory := [SmokeBall] } fought)
+  in
+  [ check "sooner or later the watch raids the casino" ("Raided", [RaidCome])
+      (isMode raided, take 1 raided.notes)
+  , check "in a raid nothing but resisting or giving in is done" (raided.pos, raided.gold, "Raided")
+      (let g = step (Spin 10) (step Forward raided) in (g.pos, g.gold, isMode g))
+  , check "giving in costs half the gold and puts the party in the jail's cell" (43, MkPos 1 1, 501, "Exploring", [Imprisoned 500])
+      (jailedG.floor, jailedG.pos, jailedG.gold, isMode jailedG, take 1 jailedG.notes)
+  , check "the jail's cell is on its lower floor" (Just (43, MkPos 1 1)) (jailCell dun)
+  , check "a second stay starts the jail afresh, but an opened chest stays open"
+      (Just (map (map (\c => if c == '$' then '.' else c)) (floorAt 43).grid))
+      (let again = step Surrender ({ mode := Raided } (messJail jailedG))
+       in map (.grid) (getAt 43 again.floors))
+  , check "no return scroll works in the jail" [ReturnJammed]
+      (take 1 (step ReadScroll ({ inventory := [ReturnScroll] } jailedG)).notes)
+  , check "a wrong answer at the jail's riddle door calls the watch" (Just [Watchman])
+      (map (map (.kind) . (.groups)) (inBattle (step (Answer 0) (onFloor 43 (MkPos 9 9) East))))
+  , check "the jail's up stair leads out beside Raul" outside
+      (let g = step Interact (onFloor 42 (MkPos 0 0) North) in (g.floor, g.pos))
+  , check "resisting is a fight with the watch" (True, True, True)
+      (isFighting fought, fought.resisting, maybe False (all (\gr => gr.kind == Watchman) . (.groups)) (inBattle fought))
+  , check "a fight with the watch is saved as the raid" (Just "Raided")
+      (map isMode (loadText dun (saveText fought)))
+  , check "running from the watch takes the party out of Raul, barred for seven days"
+      (outside, raided.day + 7, False, True)
+      ((fled.floor, fled.pos), fled.banned, fled.resisting, elem FledTown fled.notes)
+  , check "the gate is shut to the party while the ban lasts" (worldMap, [BannedGate 7])
+      (let g = step Interact fled in (g.floor, take 1 g.notes))
+  , check "and opens when it is over" raulMap
+      (step Interact ({ day := fled.banned } fled)).floor
+  , check "the ban is saved" (Just 9)
+      (map (.banned) (loadText dun (saveText ({ banned := 9 } start))))
+  , check "a save of version 12 has no ban and no raid" (Just (0, "Exploring"))
+      (map (\g => (g.banned, isMode g))
+           (loadText dun (unlines (map (\l => if l == "lambda-crawl save 13" then "lambda-crawl save 12" else l)
+                                      (filter (not . isPrefixOf "banned") (lines (saveText start)))))))
+  ]
+
+||| Raul's casino.
+casinoTests : List Result
+casinoTests =
+  let casino = { gold := 1000 } (doorIn raulMap raulRows 'c')
+      card : Nat -> Suit -> Card
+      card = MkCard
+      hand : List (Nat, Suit) -> HandRank
+      hand = rankHand . map (\(r, s) => MkCard r s)
+      dealt = step (Deal 50) casino
+  in
+  [ check "the slots pay back 993 of every 1000 staked" 993
+      (sum [slotPay [a, b, c] | a <- reel, b <- reel, c <- reel])
+  , check "three sevens pay fifty, two cherries two" (50, 2, 0)
+      (slotPay [Seven, Seven, Seven], slotPay [Cherry, Bell, Cherry], slotPay [Cherry, Cherry, Bell] `minus` 2)
+  , check "every roulette bet pays back 36 of every 37"
+      [36, 36, 36, 36, 36, 36]
+      (map (\b => sum (map (wheelPay b) [0 .. 36])) [OnRed, OnBlack, OnOdd, OnEven, OnNumber 7, OnNumber 36])
+  , check "zero is no colour and neither odd nor even" [0, 0, 0, 0, 36]
+      (map (\b => wheelPay b 0) [OnRed, OnBlack, OnOdd, OnEven] ++ [wheelPay (OnNumber 17) 17])
+  , check "poker hands are ranked"
+      [RoyalFlush, StraightFlush, FourOfAKind, FullHouse, Flush, Straight, Straight, ThreeOfAKind, TwoPair, JacksOrBetter, NoHand, NoHand]
+      [ hand [(10, Hearts), (11, Hearts), (12, Hearts), (13, Hearts), (14, Hearts)]
+      , hand [(5, Clubs), (6, Clubs), (7, Clubs), (8, Clubs), (9, Clubs)]
+      , hand [(9, Clubs), (9, Hearts), (9, Spades), (9, Diamonds), (2, Clubs)]
+      , hand [(3, Clubs), (3, Hearts), (3, Spades), (12, Diamonds), (12, Clubs)]
+      , hand [(2, Spades), (7, Spades), (9, Spades), (11, Spades), (13, Spades)]
+      , hand [(14, Clubs), (2, Hearts), (3, Spades), (4, Diamonds), (5, Clubs)]
+      , hand [(10, Clubs), (11, Hearts), (12, Spades), (13, Diamonds), (14, Clubs)]
+      , hand [(4, Clubs), (4, Hearts), (4, Spades), (12, Diamonds), (2, Clubs)]
+      , hand [(4, Clubs), (4, Hearts), (6, Spades), (6, Diamonds), (2, Clubs)]
+      , hand [(11, Clubs), (11, Hearts), (6, Spades), (8, Diamonds), (2, Clubs)]
+      , hand [(10, Clubs), (10, Hearts), (6, Spades), (8, Diamonds), (2, Clubs)]
+      , hand [(12, Clubs), (13, Hearts), (14, Spades), (2, Diamonds), (3, Clubs)] ]
+  , check "the 8/5 table" [0, 1, 2, 3, 4, 5, 8, 25, 50, 250]
+      (map pokerPay [NoHand, JacksOrBetter, TwoPair, ThreeOfAKind, Straight, Flush, FullHouse, FourOfAKind, StraightFlush, RoyalFlush])
+  , check "the deal is ten different cards" 10 (length (nub (fst (drawCards 10 (fromSeed 5)))))
+  , check "holding all five keeps the hand, holding none takes the spare five"
+      (True, True)
+      (let cs = fst (drawCards 10 (fromSeed 9))
+       in (drawHand (replicate 5 True) cs == take 5 cs, drawHand (replicate 5 False) cs == drop 5 cs))
+  , check "a spin takes the stake and pays what the reels show"
+      True
+      (let g = step (Spin 100) casino
+       in case filter isSlotStop g.notes of
+            (SlotStop ss won :: _) => g.gold == (1000 `minus` 100) + won && won == 100 * slotPay ss
+            _ => False)
+  , check "the casino's games are played only at its door" (1000, [NotHere Casino])
+      (let g = step (Spin 10) ({ gold := 1000 } (doorIn raulMap raulRows 'i')) in (g.gold, take 1 g.notes))
+  , check "no stake above the gold on hand" (40, [TooPoor 50])
+      (let g = step (Wheel 50 OnRed) ({ gold := 40 } casino) in (g.gold, take 1 g.notes))
+  , check "nor a stake the table does not take" 1000 (step (Spin 7) casino).gold
+  , check "a deal takes the stake and keeps ten cards" (950, 10, 50) (dealt.gold, length dealt.hand, dealt.stake)
+  , check "only one hand at a time" (950, dealt.hand) (let g = step (Deal 50) dealt in (g.gold, g.hand))
+  , check "the draw pays by the table and clears the table"
+      True
+      (let g = step (Draw [True, False, True, False, True]) dealt
+       in case g.notes of
+            (PokerShow cs r won :: _) => g.gold == 950 + won && won == 50 * pokerPay r && r == rankHand cs && null g.hand
+            _ => False)
+  , check "the wheel pays what the pocket pays the bet"
+      True
+      (let g = step (Wheel 10 OnBlack) casino
+       in case g.notes of
+            (WheelStop k won :: _) => g.gold == 990 + won && won == 10 * wheelPay OnBlack k
+            _ => False)
+  , check "a stake too high is not taken from the menu" (Nothing, PokerBet) (pick ({ gold := 30 } casino) PokerBet 1)
+  , check "the hold menu toggles a card and draws on the sixth" ((Nothing, PokerHold [False, True, False, False, False]), Just (Core (Draw [True, False, False, False, False])))
+      (pick dealt (PokerHold (replicate 5 False)) 1, fst (pick dealt (PokerHold [True, False, False, False, False]) 5))
+  , check "a typed number goes on the wheel" (Just (Core (Wheel 100 (OnNumber 17))), Nothing)
+      (fst (pick casino (RouletteNumber 100 "17") 0), fst (pick casino (RouletteNumber 100 "37") 0))
+  ]
+
 manorTests : List Result
 manorTests =
   [ check "the manor's door is on the world" (Just (38, MkPos 0 0))
@@ -1871,9 +2032,9 @@ manorTests =
        in (g.floor, take 1 g.notes))
   , check "Karst asks for four automatons" (Just Automaton, 4, Karst)
       (quarry AutomatonHunt, questGoal AutomatonHunt, questFrom AutomatonHunt)
-  , check "no puzzle cell or puzzle door outside the manor, and some on each of its floors" ([], [38, 39, 40])
-      (filter hasPuzzle [0 .. 37], filter hasPuzzle [38, 39, 40])
-  , check "the riddle doors of the manor: one on the second floor, two on the third" [(39, 0), (40, 1), (40, 2)]
+  , check "no puzzle cell or puzzle door outside the manor and the jail, and some on each of their floors" ([], [38, 39, 40, 42, 43])
+      (filter hasPuzzle ([0 .. 37] ++ [41]), filter hasPuzzle [38, 39, 40, 42, 43])
+  , check "the riddle doors: one on the manor's second floor, two on its third, one in the jail" [(39, 0), (40, 1), (40, 2), (43, 3)]
       (sort (nub (map (\((f, _, _), (n, _)) => (f, n)) dun.riddles)))
   ]
 
@@ -2189,7 +2350,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = manorTests ++ puzzleTests ++ successionTests ++ ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = raidTests ++ casinoTests ++ manorTests ++ puzzleTests ++ successionTests ++ ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")
