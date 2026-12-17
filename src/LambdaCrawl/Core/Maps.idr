@@ -468,6 +468,8 @@ depthChests =
   , (39, MkPos 0 0, MkChest (Found BrassCog) False)
   , (40, MkPos 0 4, MkChest (Found (Gear MirrorShield)) False)
   , (40, MkPos 0 0, MkChest (Found (Gear LordPlate)) False)
+  , (42, MkPos 7 5, MkChest (Found ReturnScroll) False)
+  , (43, MkPos 4 1, MkChest (Gold 300) False)
   , (36, MkPos 10 8, MkChest (Gold 600) False)
   , (37, MkPos 12 0, MkChest (Gold 800) True)
   , (37, MkPos 0 6, MkChest (Found Elixir) False)
@@ -548,6 +550,27 @@ manorRiddles =
   , ((40, MkPos 0 4, East), (2, 1))
   , ((40, MkPos 10 2, West), (1, 2))
   , ((40, MkPos 9 2, East), (1, 2))
+  ]
+
+||| The levers, plates and shutter floor of Raul's jail.
+||| Made by tools/depths.py --manor --jail.
+export
+jailSwitches : List ((Nat, Pos), Switch)
+jailSwitches =
+  [ ((42, MkPos 1 10), Pulls [(MkPos 0 1, North)])
+  , ((42, MkPos 10 10), Pulls [(MkPos 9 10, West), (MkPos 0 1, North)])
+  , ((43, MkPos 0 0), Pulls [(MkPos 2 0, West)])
+  , ((43, MkPos 7 4), Shuts [(MkPos 6 4, West)])
+  , ((43, MkPos 1 5), Opens [(MkPos 6 4, West)])
+  ]
+
+||| The riddle door of Raul's jail, from both sides.
+||| Made by tools/depths.py --manor --jail.
+export
+jailRiddles : List ((Nat, Pos, Dir), (Nat, Nat))
+jailRiddles =
+  [ ((43, MkPos 10 9, West), (3, 2))
+  , ((43, MkPos 9 9, East), (3, 2))
   ]
 
 ||| Made by tools/depths.py --warps.
@@ -700,6 +723,9 @@ dungeon = do
   lManor2 <- map ({ look := rock }) (parseLevel "Manor B2" manor2)
   lManor3 <- map ({ look := rock }) (parseLevel "Manor B3" manor3)
   inManor <- upStair "Manor B1" lManor1
+  lJail1 <- map ({ look := rock }) (parseLevel "Jail B1" jail1)
+  lJail2 <- map ({ look := rock }) (parseLevel "Jail B2" jail2)
+  outJail <- upStair "Jail B1" lJail1
   doorManor <- cellIn "Manor" world '7'
   inSewer <- upStair "Sewer B1" lSewer1
   inWreck <- upStair "Wreck B1" lWreck1
@@ -727,7 +753,7 @@ dungeon = do
   doorVolcano <- cellIn "Volcano" world '6'
   let floors = [f1, f2, f3, w, t1, t2, tw, f4, f5, mare, sahal, nord, karst
                 , lSewer1, lSewer2, lWreck1, lWreck2, lTomb1, lTomb2, lIceCave1, lIceCave2, lMine1, lMine2, lShrine1, lShrine2, lFrostKeep1, lFrostKeep2, lFrostKeep3, lCastle1, lCastle2, lCastle3, lVolcano1, lVolcano2, lVolcano3
-                , garm, selene, lSpring1, lSpring2, lManor1, lManor2, lManor3, raul]
+                , garm, selene, lSpring1, lSpring2, lManor1, lManor2, lManor3, raul, lJail1, lJail2]
       gate = snd lindenGate
       links = both (worldMap, gate1) (labyrinthB1, in1) ++ both (worldMap, gate2) (templeB1, in2)
               ++ both (worldMap, townGate) lindenGate ++ both (worldMap, mareCell) mareGate
@@ -735,6 +761,8 @@ dungeon = do
               ++ both (worldMap, karstCell) karstGate
               ++ both (worldMap, garmCell) garmGate ++ both (worldMap, seleneCell) seleneGate
               ++ both (worldMap, raulCell) raulGate
+              -- the way out of the jail; there is no way in
+              ++ [((42, outJail), (worldMap, raulCell))] ++ stairs floors 42 43
               ++ both (garmMap, doorSpringGarm) (36, inSpring) ++ both (seleneMap, doorSpringSelene) (37, outSpring)
               ++ stairs floors 36 37
               ++ both (worldMap, doorManor) (38, inManor) ++ stairs floors 38 39 ++ stairs floors 39 40
@@ -756,7 +784,7 @@ dungeon = do
           [ Depth Labyrinth 0, Depth Labyrinth 1, Depth Labyrinth 2, Overworld, Depth Temple 0, Depth Temple 1, Town Linden
           , Depth Labyrinth 3, Depth Labyrinth 4, Town Mare, Town Sahal, Town Nord, Town Karst
           , Depth Sewer 0, Depth Sewer 1, Depth Wreck 0, Depth Wreck 1, Depth Tomb 0, Depth Tomb 1, Depth IceCave 0, Depth IceCave 1, Depth Mine 0, Depth Mine 1, Depth Shrine 0, Depth Shrine 1, Depth FrostKeep 0, Depth FrostKeep 1, Depth FrostKeep 2, Depth Castle 0, Depth Castle 1, Depth Castle 2, Depth Volcano 0, Depth Volcano 1, Depth Volcano 2
-          , Town Garm, Town Selene, Depth Spring 0, Depth Spring 1, Depth Manor 0, Depth Manor 1, Depth Manor 2, Town Raul ]
+          , Town Garm, Town Selene, Depth Spring 0, Depth Spring 1, Depth Manor 0, Depth Manor 1, Depth Manor 2, Town Raul, Depth Jail 0, Depth Jail 1 ]
           [ [Slime, GiantRat, Kobold, Skeleton]
           , [Kobold, Skeleton, Bat, Zombie]
           , [Skeleton, Bat, Zombie, Ogre]
@@ -794,7 +822,9 @@ dungeon = do
           , [CogSpider, Automaton, Golem]
           , [Automaton, CogSpider, DarkMage]
           , [Automaton, Golem, DeathKnight]
-          , [] ]
+          , []
+          , [Watchman, Kobold, GiantRat]
+          , [Watchman, Skeleton, Zombie] ]
           [ ((townMap, MkPos 2 6), Elder), ((townMap, MkPos 18 6), Guard)
           , ((townMap, MkPos 7 2), Traveler), ((townMap, MkPos 13 10), Scholar)
           , ((mareMap, MkPos 10 4), Fisher), ((mareMap, MkPos 4 9), Sailor)
@@ -807,4 +837,4 @@ dungeon = do
           , ((38, MkPos 1 0), 15), ((39, MkPos 4 5), 16) ]
           [ (worldMap, MkPos 20 16), (worldMap, MkPos 24 17), (worldMap, MkPos 30 20), (worldMap, MkPos 35 21) ]
           [ (Linden, lindenGate), (Mare, mareGate), (Sahal, sahalGate), (Nord, nordGate), (Karst, karstGate), (Garm, garmGate), (Selene, seleneGate), (Raul, raulGate) ]
-          zonesOf depthWarps manorSwitches manorRiddles)
+          zonesOf depthWarps (manorSwitches ++ jailSwitches) (manorRiddles ++ jailRiddles))

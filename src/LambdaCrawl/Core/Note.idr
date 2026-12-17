@@ -68,6 +68,10 @@ data Note
   | Dealt (List Card)
   | PokerShow (List Card) HandRank Nat  -- the hand after the draw, and what it paid
   | WheelStop Nat Nat                -- the pocket, and what the bet paid
+  | RaidCome                         -- the watch bursts into the casino
+  | Imprisoned Nat                   -- the gold taken on going to jail
+  | FledTown                         -- out of Raul after fighting the watch
+  | BannedGate Nat                   -- the days the ban still lasts
   | Critical String MonsterKind      -- a ninja's blow kills outright
   | ClassChanged String Class
   | CurseStruck String GearKind      -- the piece just put on is cursed
@@ -229,6 +233,10 @@ Show Note where
   show (Dealt cs) = "Dealt " ++ show cs
   show (PokerShow cs r n) = "PokerShow " ++ show cs ++ " " ++ show r ++ " " ++ show n
   show (WheelStop k n) = "WheelStop " ++ show k ++ " " ++ show n
+  show RaidCome = "RaidCome"
+  show (Imprisoned n) = "Imprisoned " ++ show n
+  show FledTown = "FledTown"
+  show (BannedGate n) = "BannedGate " ++ show n
   show (Critical a k) = "Critical " ++ a ++ " " ++ show k
   show (ClassChanged a c) = "ClassChanged " ++ a ++ " " ++ show c
   show (CurseStruck a k) = "CurseStruck " ++ a ++ " " ++ show k

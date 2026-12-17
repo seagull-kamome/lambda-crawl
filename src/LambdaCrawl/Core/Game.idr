@@ -35,6 +35,8 @@ data Command
   | Deal Nat            -- a poker hand, for this stake
   | Draw (List Bool)    -- the cards held; the others are changed
   | Wheel Nat Bet       -- the roulette wheel, for this stake on this bet
+  | Resist              -- fight the watch
+  | Surrender           -- give in to the watch
   | Retire Nat String Sex Class  -- at the tavern: this member hands over to an heir
   | PotionOn Nat        -- on this member
   | AntidoteOn Nat      -- on this member
@@ -82,6 +84,8 @@ Show Command where
   show (Deal n) = "Deal " ++ show n
   show (Draw hs) = "Draw " ++ show hs
   show (Wheel n b) = "Wheel " ++ show n ++ " " ++ show b
+  show Resist = "Resist"
+  show Surrender = "Surrender"
   show (Retire i n x k) = "Retire " ++ show i ++ " " ++ show n ++ " " ++ show x ++ " " ++ show k
   show (PotionOn i) = "PotionOn " ++ show i
   show (AntidoteOn i) = "AntidoteOn " ++ show i
@@ -113,8 +117,10 @@ public export
 Eq Command where
   a == b = show a == show b
 
+||| `Raided`: the watch has burst into the casino; the party must resist
+||| or give in before anything else.
 public export
-data Mode = Exploring | Fighting Battle | Defeated | Triumph
+data Mode = Exploring | Fighting Battle | Defeated | Triumph | Raided
 
 public export
 record Game where
@@ -166,6 +172,10 @@ record Game where
   hand : List Card
   ||| The stake of that hand.
   stake : Nat
+  ||| The party may not pass Raul's gate before this day.
+  banned : Nat
+  ||| The battle going on is with Raul's watch.
+  resisting : Bool
 
 noteLimit : Nat
 noteLimit = 100
@@ -192,7 +202,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0 0 False
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -425,6 +435,12 @@ facingRiddle g =
 
 ||| Answer `k` at the riddle door ahead: the right one opens it for good, a
 ||| wrong one wakes its guard, and the door may be tried again.
+||| Inside Raul's jail.
+inJail : Game -> Bool
+inJail g = case placeOf g.dungeon g.floor of
+             Depth Jail _ => True
+             _ => False
+
 answer : Nat -> Game -> Game
 answer k g =
   case facingRiddle g of
@@ -433,7 +449,7 @@ answer k g =
       case lookup (g.floor, g.pos, g.facing) g.dungeon.riddles of
         Just (_, right) =>
           if k == right then addNotes [RiddleSolved] (updateLevel (solveRiddle g.pos g.facing) g)
-          else let (b, r) = startBattle [Automaton] g.rng
+          else let (b, r) = startBattle [if inJail g then Watchman else Automaton] g.rng
                in addNotes [RiddleWrong, Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)]
                     ({ rng := r, mode := Fighting b } g)
         Nothing => addNotes [NothingHere] g
@@ -670,7 +686,8 @@ townBar _ = Nothing
 travel : (Nat, Pos) -> Game -> Game
 travel (f, p) g =
   case townOf g.dungeon f of
-    Just b => case townBar b of
+    Just b => if b == Raul && g.day < g.banned then addNotes [BannedGate (g.banned `minus` g.day)] g else
+              case townBar b of
                 Just bar => if admits bar g.party then go else addNotes [GateBarred b] g
                 Nothing => go
     Nothing =>
@@ -756,13 +773,19 @@ canStake n g = atDoor Casino g && elem n stakes && n <= g.gold
 refuse : Nat -> Game -> Game
 refuse n g = if atDoor Casino g then addNotes [TooPoor n] g else addNotes [NotHere Casino] g
 
+||| After a game is played: one time in forty the watch raids the casino.
+raidRoll : Game -> Game
+raidRoll g =
+  let (k, r) = uniform 40 g.rng
+  in if k == 0 then addNotes [RaidCome] ({ rng := r, mode := Raided } g) else { rng := r } g
+
 ||| The slot machine: the stake goes in, the reels pay what they show.
 spin : Nat -> Game -> Game
 spin n g =
   if not (canStake n g) then refuse n g else
   let (ss, r) = spinReels g.rng
       won = n * slotPay ss
-  in addNotes [SlotStop ss won] ({ gold := (g.gold `minus` n) + won, rng := r } g)
+  in raidRoll (addNotes [SlotStop ss won] ({ gold := (g.gold `minus` n) + won, rng := r } g))
 
 ||| A poker hand: the stake goes in, five cards are dealt and five more set
 ||| aside to draw from.  Only one hand is on the table at a time.
@@ -781,7 +804,7 @@ draw hs g =
     cs => let final = drawHand hs cs
               rank = rankHand final
               won = g.stake * pokerPay rank
-          in addNotes [PokerShow final rank won] ({ gold := g.gold + won, hand := [], stake := 0 } g)
+          in raidRoll (addNotes [PokerShow final rank won] ({ gold := g.gold + won, hand := [], stake := 0 } g))
 
 ||| The roulette wheel: the stake goes on the bet, the ball picks a pocket.
 wheel : Nat -> Bet -> Game -> Game
@@ -789,7 +812,7 @@ wheel n b g =
   if not (canStake n g) then refuse n g else
   let (k, r) = spinWheel g.rng
       won = n * wheelPay b k
-  in addNotes [WheelStop k won] ({ gold := (g.gold `minus` n) + won, rng := r } g)
+  in raidRoll (addNotes [WheelStop k won] ({ gold := (g.gold `minus` n) + won, rng := r } g))
 
 buy : Nat -> Game -> Game
 buy n g =
@@ -1203,17 +1226,18 @@ useOn it i g =
     needs YouthPotion c = years c > startAge c.race
     needs _ _ = False
 
-||| Inside the Clockwork Manor, where Return does not work.
+||| Inside the Clockwork Manor or Raul's jail, where Return does not work.
 export
-inManor : Game -> Bool
-inManor g = case placeOf g.dungeon g.floor of
-              Depth Manor _ => True
-              _ => False
+returnSealed : Game -> Bool
+returnSealed g = case placeOf g.dungeon g.floor of
+                   Depth Manor _ => True
+                   Depth Jail _ => True
+                   _ => False
 
 readScroll : Game -> Game
 readScroll g =
   if not (has ReturnScroll g) then addNotes [NoneLeft ReturnScroll] g
-  else if inManor g then addNotes [ReturnJammed] g
+  else if returnSealed g then addNotes [ReturnJammed] g
   else returnHome (addNotes [UsedItem "" ReturnScroll] ({ inventory $= removeOne ReturnScroll } g))
 
 ||| Cast a healing or curing spell, or the return, while exploring.
@@ -1225,7 +1249,7 @@ castOutside i s t g =
       if not (canAct c) || not (outsideBattle s) || not (elem s (spellsOf c))
          || c.sp < spellCost s
          then addNotes [CannotCast c.name s] g
-         else if s == Return && inManor g then addNotes [ReturnJammed] g
+         else if s == Return && returnSealed g then addNotes [ReturnJammed] g
          else let g0 = addNotes [SpellCast c.name s]
                          ({ party $= updateAt i ({ sp $= (`minus` spellCost s) }) } g)
                   dice = join (healDice s c.level)
@@ -1299,18 +1323,67 @@ restart : Game -> Game
 restart g =
   let (f, p) = gateOf g.dungeon g.home
   in { rng := g.rng, encounterRate := g.encounterRate, party := map again g.party, roster := map again g.roster
-     , home := g.home, floor := f, pos := p, visited := [(f, p)] }
+     , home := g.home, floor := f, pos := p, visited := [(f, p)], banned := g.banned }
        (newGame g.dungeon [] 0)
+
   where
     again : Character -> Character
     again c = { sex := c.sex } (recruitAs c.name c.race c.abilities c.cls)
+
+||| The watch's raid, met with force: a fight with two bands of the watch.
+resist : Game -> Game
+resist g =
+  let (b, r) = startBattle [Watchman, Watchman] g.rng
+  in addNotes [Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)]
+       ({ rng := r, mode := Fighting b, resisting := True } g)
+
+||| The cell of Raul's jail, on its lower floor.
+export
+jailCell : Dungeon -> Maybe (Nat, Pos)
+jailCell d = map (\f => (f, MkPos 1 1)) (go 0 d.places)
+  where
+    go : Nat -> List Place -> Maybe Nat
+    go _ [] = Nothing
+    go i (x :: xs) = if x == Depth Jail 1 then Just i else go (S i) xs
+
+||| The watch's raid, given in to: half the gold is taken and the party is
+||| locked in the jail's cell.
+surrender : Game -> Game
+surrender g =
+  let taken = half g.gold
+  in case jailCell g.dungeon of
+       Nothing => g
+       Just (f, p) => addNotes [Imprisoned taken]
+                        ({ gold := g.gold `minus` taken, mode := Exploring, floor := f, pos := p, facing := East
+                         , visited $= add (f, p) } g)
+  where
+    half : Nat -> Nat
+    half (S (S k)) = S (half k)
+    half _ = 0
+
+||| After a round with the watch: won or run from, the party is out of Raul
+||| and may not come back for seven days; lost, it is a wipe as any other.
+afterRaid : Game -> Game
+afterRaid g =
+  if not g.resisting then g else
+  case g.mode of
+    Fighting _ => g
+    Exploring => case lookup (gateOf g.dungeon Raul) g.dungeon.links of
+                   Just (f, p) => addNotes [FledTown]
+                                    ({ floor := f, pos := p, visited $= add (f, p), banned := g.day + 7, resisting := False } g)
+                   Nothing => { resisting := False } g
+    _ => { resisting := False } g
 
 export
 step : Command -> Game -> Game
 step c g =
   case g.mode of
     Exploring => explore c g
-    Fighting b => fight c b g
+    Fighting b => afterRaid (fight c b g)
+    Raided => case c of
+                Resist => resist g
+                Surrender => surrender g
+                _ => g
     _ => case c of
            Restart => restart g
            _ => g

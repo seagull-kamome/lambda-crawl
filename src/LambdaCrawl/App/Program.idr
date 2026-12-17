@@ -55,6 +55,7 @@ modeTag Exploring = 0
 modeTag (Fighting _) = 1
 modeTag Defeated = 2
 modeTag Triumph = 3
+modeTag Raided = 4
 
 ||| Run a command; a menu does not survive a change of mode, such as a
 ||| battle being won.
@@ -253,6 +254,7 @@ parameters (t : Catalog) (cm : ColorMode)
         ++ maybe [text "", text ""] (battleGuide g) (chooser g.party b)
       Defeated => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.defeatGuide]
       Triumph => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.defeatGuide]
+      Raided => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim (t.label RaidGuide)]
       Exploring => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.exploreGuide]
 
   ||| The four rows below; an alert takes the place of the last one.
@@ -670,6 +672,11 @@ defeatKey : Input -> Maybe Command
 defeatKey (Press (KChar 'n') _) = Just Restart
 defeatKey _ = Nothing
 
+raidKey : Input -> Maybe Command
+raidKey (Press (KChar 'r') _) = Just Resist
+raidKey (Press (KChar 's') _) = Just Surrender
+raidKey _ = Nothing
+
 ||| Enter away from a door: at a spring of the Spring Cave its menu opens.
 springOr : Game -> Msg
 springOr g =
@@ -716,6 +723,7 @@ keyMsg m i =
                  if not (canOrder m.game.party who (Fight 0)) then Nothing
                  else Just (either Open Act (fightChoice m.game who))
                _ => maybe (map Act (battleKey i)) (Just . Open) (lookMenu i)
+           Raided => maybe (map Act (raidKey i)) (Just . Open) (lookMenu i)
            _ => maybe (map Act (defeatKey i)) (Just . Open) (lookMenu i)
 
 export

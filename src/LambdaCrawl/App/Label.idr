@@ -76,6 +76,7 @@ data Label
   | BetName Nat
   | NumberTitle
   | NumberGuide
+  | RaidGuide
   | RiddleAsk Nat Nat     -- riddle, line
   | RiddleChoice Nat Nat  -- riddle, answer
   | YouthTitle
