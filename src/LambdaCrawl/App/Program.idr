@@ -188,7 +188,7 @@ parameters (t : Catalog) (cm : ColorMode)
   status : Game -> List String
   status g =
     [ t.place (placeOf g.dungeon g.floor) g.pos.x g.pos.y
-    , t.heading g.facing g.steps g.day
+    , t.heading g.facing g.steps g.day g.clock
     , show g.gold ++ " G" ++ t.inventoryText g.inventory
     ]
 
@@ -721,6 +721,10 @@ facilityMsg Tavern = Just (Open TavernMenu)
 facilityMsg Casino = Just (Open CasinoMenu)
 facilityMsg Den = Just (Open DenMenu)
 
+||| Enter at a door: its menu, or, shut at this hour, a knock.
+doorMsg : Game -> Facility -> Maybe Msg
+doorMsg g f = if isOpen f g.clock then facilityMsg f else Just (Act Knock)
+
 keyMsg : Model -> Input -> Maybe Msg
 keyMsg m i =
   if isCtrlC i then Just Exit else
@@ -733,8 +737,8 @@ keyMsg m i =
     _ => case m.game.mode of
            Exploring =>
              case (i, facilityHere m.game) of
-               (Press KEnter _, Just f) => facilityMsg f
-               (Press (KChar 'x') _, Just f) => facilityMsg f
+               (Press KEnter _, Just f) => doorMsg m.game f
+               (Press (KChar 'x') _, Just f) => doorMsg m.game f
                (Press KEnter _, Nothing) => Just (springOr m.game)
                (Press (KChar 'x') _, Nothing) => Just (springOr m.game)
                _ => maybe (map Act (exploreKey i)) (Just . Open) (exploreMenu i)

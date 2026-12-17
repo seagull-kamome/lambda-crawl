@@ -26,7 +26,7 @@ drawView cm c g =
   in for_ (indexed (pairRows (pixelRowsPlaced bands pics))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
       putCell c (cast x) (cast y) '▀' (adaptStyle cm (if dark then MkStyle black black 0 0
-                                                       else MkStyle (surfaceColorAt x (2 * y) top) (surfaceColorAt x (2 * y + 1) bottom) 0 0))
+                                                       else MkStyle (surfaceColorAt ph x (2 * y) top) (surfaceColorAt ph x (2 * y + 1) bottom) 0 0))
   where
     -- the dark hides the corridor, not the monsters met in it
     dark : Bool
@@ -34,6 +34,9 @@ drawView cm c g =
 
     black : Color
     black = RGB 0 0 0
+
+    ph : Phase
+    ph = if underSky g then phaseOf g.clock else Day
 
 roleStyle : MapRole -> Style
 roleStyle MapWall = fgColor (RGB 150 140 120) plain

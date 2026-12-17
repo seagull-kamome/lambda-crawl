@@ -6,6 +6,7 @@
 module LambdaCrawl.Render.Theme
 
 import LambdaCrawl.Core.Terrain
+import LambdaCrawl.Core.Clock
 import LambdaCrawl.Render.Raster
 import TermUI.Style
 
@@ -132,16 +133,36 @@ wallRGB facing k Face x y = if facing then barrierRGB k x y else shade 80 (barri
 skyRGB : Int -> (Int, Int, Int)
 skyRGB y = (70 + 4 * y, 118 + 4 * y, 200 + 2 * y)
 
-||| The colour of the surface at pixel (x, y) of the view.
+||| How bright the open air is, in percent.
+dayLight : Phase -> Int
+dayLight Dawn = 80
+dayLight Day = 100
+dayLight Dusk = 70
+dayLight Night = 40
+
+||| The sky at this time of day: orange at dawn, blue by day, red at dusk,
+||| and at night deep blue with stars.
+skyAt : Phase -> Int -> Int -> (Int, Int, Int)
+skyAt Day _ y = skyRGB y
+skyAt Dawn _ y = (190 + 2 * y, 120 + 4 * y, 100 + 4 * y)
+skyAt Dusk _ y = (150 + 4 * y, 70 + 3 * y, 80 + 2 * y)
+skyAt Night x y = if (x * 7 + y * 13) `mod` 37 == 0 then (220, 220, 236) else (10 + y, 14 + y, 40 + 2 * y)
+
+||| Light at depth `d`, dimmed outdoors by the time of day.
+litAt : Phase -> Bool -> Nat -> Int
+litAt ph inside d = if inside then lit True d else (lit False d * dayLight ph) `div` 100
+
+||| The colour of the surface at pixel (x, y) of the view, at this time of
+||| day (`Day` underground).
 export
-surfaceColorAt : Int -> Int -> Surface -> Color
-surfaceColorAt _ _ (Ceil d) = scaled (light d) (40, 42, 58)
-surfaceColorAt _ y Sky = scaled 100 (skyRGB y)
-surfaceColorAt x y (Floor d g) = scaled (lit (indoorGround g) d) (groundRGB g x y)
-surfaceColorAt x y (Front d k p) = scaled (lit (indoor k) d) (wallRGB True k p x y)
-surfaceColorAt x y (Side d k p) = scaled (lit (indoor k) d) (wallRGB False k p x y)
-surfaceColorAt _ _ Void = RGB 0 0 0
-surfaceColorAt _ _ (Paint c) = paint c
+surfaceColorAt : Phase -> Int -> Int -> Surface -> Color
+surfaceColorAt _ _ _ (Ceil d) = scaled (light d) (40, 42, 58)
+surfaceColorAt ph x y Sky = scaled 100 (skyAt ph x y)
+surfaceColorAt ph x y (Floor d g) = scaled (litAt ph (indoorGround g) d) (groundRGB g x y)
+surfaceColorAt ph x y (Front d k p) = scaled (litAt ph (indoor k) d) (wallRGB True k p x y)
+surfaceColorAt ph x y (Side d k p) = scaled (litAt ph (indoor k) d) (wallRGB False k p x y)
+surfaceColorAt _ _ _ Void = RGB 0 0 0
+surfaceColorAt _ _ _ (Paint c) = paint c
   where
     paint : Char -> Color
     paint 'g' = RGB 90 200 100

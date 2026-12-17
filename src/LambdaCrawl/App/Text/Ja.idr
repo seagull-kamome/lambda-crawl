@@ -17,6 +17,7 @@ import LambdaCrawl.Core.Spell
 import LambdaCrawl.Core.Race
 import LambdaCrawl.Core.Quest
 import LambdaCrawl.Core.Casino
+import LambdaCrawl.Core.Clock
 import LambdaCrawl.Render.Theme
 
 %default total
@@ -35,6 +36,8 @@ monsterName TimeWraith = "時の亡者"
 monsterName Automaton = "からくり兵"
 monsterName CogSpider = "歯車蜘蛛"
 monsterName Watchman = "衛兵"
+monsterName Ghoul = "グール"
+monsterName Werewolf = "人狼"
 monsterName Troll = "トロル"
 monsterName Salamander = "火蜥蜴"
 monsterName DarkMage = "闇の魔術師"
@@ -637,6 +640,11 @@ noteText (ArenaPaid p) = "闘技場の賞金 " ++ show p ++ " G を受け取っ�
 noteText NotAllFit = "胴元「戦えない者を連れての出場はお断りだ」"
 noteText RoundWon = "勝負あり！"
 noteText PulledToday = "胴元「ルーレットは 1 日 1 回だ。また明日来な」"
+noteText (Closed f) = facilityName f ++ "は閉まっている（" ++ (if f == Casino || f == Den then "夕方 5 時から朝 5 時まで" else "朝 5 時から夜 7 時まで") ++ "）。"
+noteText (PhaseTurned Dawn) = "東の空が白んできた。"
+noteText (PhaseTurned Day) = "すっかり日が昇った。"
+noteText (PhaseTurned Dusk) = "日が傾き、空が茜に染まる。"
+noteText (PhaseTurned Night) = "夜になった。魔物の気配が濃い。"
 noteText (AgedByTouch a) = a ++ "は時の亡者に触れられ、一年ぶん老けた！"
 noteText (Critical a k) = a ++ "は" ++ monsterName k ++ "の急所を突いた！"
 noteText (ClassChanged a c) = a ++ "は" ++ classFull c ++ "になった。"
@@ -825,8 +833,8 @@ place : Place -> Int -> Int -> String
 place f x y = placeName f ++ "  位置 " ++ show x ++ "," ++ show y
 
 export
-heading : Dir -> Nat -> Nat -> String
-heading d steps day = dirName d ++ "向き  歩数 " ++ show steps ++ "  " ++ show day ++ " 日目"
+heading : Dir -> Nat -> Nat -> Nat -> String
+heading d steps day m = show day ++ "日目 " ++ clockText m ++ " " ++ dirName d ++ "向き 歩数 " ++ show steps
 
 export
 dead : String
