@@ -9,7 +9,7 @@ public export
 data MonsterKind = Slime | GiantRat | Kobold | Skeleton | Bat | Zombie | Ogre
                  | Wraith | Troll | Salamander | DarkMage | Dragon
                  | Lizardman | Yeti | Mummy | Golem | DeathKnight | FireGiant | TimeWraith
-                 | Automaton | CogSpider | Watchman
+                 | Automaton | CogSpider | Watchman | Ghoul | Werewolf
 
 public export
 Eq MonsterKind where
@@ -28,6 +28,8 @@ Eq MonsterKind where
   Automaton == Automaton = True
   CogSpider == CogSpider = True
   Watchman == Watchman = True
+  Ghoul == Ghoul = True
+  Werewolf == Werewolf = True
   Dragon == Dragon = True
   Lizardman == Lizardman = True
   Yeti == Yeti = True
@@ -54,6 +56,8 @@ Show MonsterKind where
   show Automaton = "Automaton"
   show CogSpider = "CogSpider"
   show Watchman = "Watchman"
+  show Ghoul = "Ghoul"
+  show Werewolf = "Werewolf"
   show Dragon = "Dragon"
   show Lizardman = "Lizardman"
   show Yeti = "Yeti"
@@ -92,6 +96,8 @@ stats TimeWraith = MkMonsterStats (MkDice 4 8 0) 14 5 (MkDice 1 8 0) 5 1 3 120 6
 stats Automaton = MkMonsterStats (MkDice 5 8 0) 16 6 (MkDice 1 10 0) 2 1 3 130 70
 stats CogSpider = MkMonsterStats (MkDice 3 8 0) 15 5 (MkDice 1 6 0) 6 2 4 70 25
 stats Watchman = MkMonsterStats (MkDice 3 8 0) 14 4 (MkDice 1 8 1) 3 2 4 45 30
+stats Ghoul = MkMonsterStats (MkDice 3 8 0) 12 4 (MkDice 1 6 1) 3 1 3 40 15
+stats Werewolf = MkMonsterStats (MkDice 5 8 0) 15 6 (MkDice 2 6 1) 6 1 2 120 40
 stats Lizardman = MkMonsterStats (MkDice 3 8 0) 14 4 (MkDice 1 8 1) 4 1 3 50 25
 stats Yeti = MkMonsterStats (MkDice 5 8 0) 13 6 (MkDice 2 6 0) 3 1 2 100 30
 stats Mummy = MkMonsterStats (MkDice 4 8 0) 12 5 (MkDice 1 10 0) 1 1 3 80 40

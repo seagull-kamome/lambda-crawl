@@ -188,6 +188,48 @@ automaton =
   , "................"
   ]
 
+||| A ghoul of the night roads: grey-green skin, rags and long claws.
+ghoul : List String
+ghoul =
+  [ "................"
+  , "......zzzz......"
+  , ".....zRzzRz....."
+  , ".....zzzzzz....."
+  , "......zkkz......"
+  , "....cccccccc...."
+  , "...zcc.cc.ccz..."
+  , "..zz.cccccc.zz.."
+  , "..w..cccccc..w.."
+  , ".....cc..cc....."
+  , ".....zz..zz....."
+  , ".....zz..zz....."
+  , "....zz....zz...."
+  , "...ww......ww..."
+  , "................"
+  , "................"
+  ]
+
+||| A werewolf under the moon: brown fur, yellow eyes, white fangs.
+werewolf : List String
+werewolf =
+  [ "....b......b...."
+  , "....bb....bb...."
+  , ".....bbbbbb....."
+  , "....bObbbbOb...."
+  , "....bbbbbbbb...."
+  , ".....bwkkwb....."
+  , "...bbbbbbbbbb..."
+  , "..bb.bbooobb.bb."
+  , ".bb..boooob...bb"
+  , ".w...bbbbbb....w"
+  , ".....bb..bb....."
+  , "....bb....bb...."
+  , "....bb....bb...."
+  , "...www....www..."
+  , "................"
+  , "................"
+  ]
+
 ||| One of Raul's watch: a steel helmet, a red tabard and a spear.
 watchman : List String
 watchman =
@@ -471,6 +513,8 @@ sprite k = map unpack (rows k)
     rows Automaton = automaton
     rows CogSpider = cogSpider
     rows Watchman = watchman
+    rows Ghoul = ghoul
+    rows Werewolf = werewolf
     rows Dragon = dragon
     rows Lizardman = lizardman
     rows Yeti = yeti

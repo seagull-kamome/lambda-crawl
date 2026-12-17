@@ -8,6 +8,7 @@ depends    = contrib, rc2base, termui
 modules    = LambdaCrawl.Core.Geometry,
              LambdaCrawl.Core.Terrain,
              LambdaCrawl.Core.Rng,
+             LambdaCrawl.Core.Clock,
              LambdaCrawl.Core.Class,
              LambdaCrawl.Core.Spell,
              LambdaCrawl.Core.Gear,

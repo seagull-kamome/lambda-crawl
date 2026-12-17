@@ -12,6 +12,7 @@ import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Spell
 import LambdaCrawl.Core.Casino
+import LambdaCrawl.Core.Clock
 
 %default total
 
@@ -86,6 +87,8 @@ data Note
   | NotAllFit                        -- someone cannot fight
   | RoundWon                         -- an arena round won
   | PulledToday                      -- Russian roulette is played once a day
+  | Closed Facility                  -- shut at this hour
+  | PhaseTurned Phase                -- the sky changes: dawn, day, dusk or night
   | Critical String MonsterKind      -- a ninja's blow kills outright
   | ClassChanged String Class
   | CurseStruck String GearKind      -- the piece just put on is cursed
@@ -265,6 +268,8 @@ Show Note where
   show NotAllFit = "NotAllFit"
   show RoundWon = "RoundWon"
   show PulledToday = "PulledToday"
+  show (Closed f) = "Closed " ++ show f
+  show (PhaseTurned p) = "PhaseTurned " ++ show p
   show (Critical a k) = "Critical " ++ a ++ " " ++ show k
   show (ClassChanged a c) = "ClassChanged " ++ a ++ " " ++ show c
   show (CurseStruck a k) = "CurseStruck " ++ a ++ " " ++ show k

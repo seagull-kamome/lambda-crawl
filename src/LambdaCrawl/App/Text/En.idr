@@ -17,6 +17,7 @@ import LambdaCrawl.Core.Spell
 import LambdaCrawl.Core.Race
 import LambdaCrawl.Core.Quest
 import LambdaCrawl.Core.Casino
+import LambdaCrawl.Core.Clock
 import LambdaCrawl.Render.Theme
 
 %default total
@@ -35,6 +36,8 @@ monsterName TimeWraith = "Time Wraith"
 monsterName Automaton = "Automaton"
 monsterName CogSpider = "Cog Spider"
 monsterName Watchman = "Watchman"
+monsterName Ghoul = "Ghoul"
+monsterName Werewolf = "Werewolf"
 monsterName Troll = "Troll"
 monsterName Salamander = "Salamander"
 monsterName DarkMage = "Dark Mage"
@@ -619,6 +622,11 @@ noteText (ArenaPaid p) = "You take the arena's purse of " ++ show p ++ " G."
 noteText NotAllFit = "Bookmaker: \"Nobody fights here who can't stand.\""
 noteText RoundWon = "The round is won!"
 noteText PulledToday = "Bookmaker: \"One spin of the cylinder a day. Come back tomorrow.\""
+noteText (Closed f) = "The door of " ++ facilityName f ++ " is shut (open " ++ (if f == Casino || f == Den then "5 pm to 5 am" else "5 am to 7 pm") ++ ")."
+noteText (PhaseTurned Dawn) = "The eastern sky grows pale."
+noteText (PhaseTurned Day) = "The sun is up."
+noteText (PhaseTurned Dusk) = "The sun sinks; the sky turns red."
+noteText (PhaseTurned Night) = "Night falls. Monsters are abroad."
 noteText (AgedByTouch a) = "The Time Wraith's touch ages " ++ a ++ " a year!"
 noteText (Critical a k) = a ++ " strikes the " ++ monsterName k ++ " in a vital spot!"
 noteText (ClassChanged a c) = a ++ " becomes a " ++ show c ++ "."
@@ -807,8 +815,8 @@ place : Place -> Int -> Int -> String
 place f x y = placeName f ++ "  Pos " ++ show x ++ "," ++ show y
 
 export
-heading : Dir -> Nat -> Nat -> String
-heading d steps day = dirName d ++ "  Steps " ++ show steps ++ "  Day " ++ show day
+heading : Dir -> Nat -> Nat -> Nat -> String
+heading d steps day m = dirName d ++ " Steps " ++ show steps ++ " Day " ++ show day ++ " " ++ clockText m
 
 export
 dead : String

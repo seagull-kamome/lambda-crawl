@@ -6,6 +6,7 @@ import Data.List
 import Data.Maybe
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Casino
+import public LambdaCrawl.Core.Clock
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Geometry
@@ -43,6 +44,7 @@ data Command
   | ArenaEnter          -- pay and fight the first round
   | ArenaNext           -- fight the next round
   | ArenaQuit           -- take the purse
+  | Knock               -- at a door shut at this hour
   | Retire Nat String Sex Class  -- at the tavern: this member hands over to an heir
   | PotionOn Nat        -- on this member
   | AntidoteOn Nat      -- on this member
@@ -98,6 +100,7 @@ Show Command where
   show ArenaEnter = "ArenaEnter"
   show ArenaNext = "ArenaNext"
   show ArenaQuit = "ArenaQuit"
+  show Knock = "Knock"
   show (Retire i n x k) = "Retire " ++ show i ++ " " ++ show n ++ " " ++ show x ++ " " ++ show k
   show (PotionOn i) = "PotionOn " ++ show i
   show (AntidoteOn i) = "AntidoteOn " ++ show i
@@ -196,6 +199,8 @@ record Game where
   purse : Nat
   ||| The day of the last pull at Russian roulette; 0 for never.
   pulledOn : Nat
+  ||| The time of day, in minutes from midnight.
+  clock : Nat
 
 noteLimit : Nat
 noteLimit = 100
@@ -222,7 +227,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0 0 False Nothing 0 0 0
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0 0 False Nothing 0 0 0 480
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -346,13 +351,50 @@ springTrap g =
             else checkWipe (hurtAll (MkDice 1 6 0) (addNotes [TrapSprung] g''))
     Nothing => checkWipe (hurtAll (MkDice 1 6 0) (addNotes [TrapSprung] g'))
 
+||| Under the open sky: the world and the towns.
+export
+underSky : Game -> Bool
+underSky g = case placeOf g.dungeon g.floor of
+  Dungeon.Overworld => True
+  Town _ => True
+  _ => False
+
+||| Night on the world's roads, when monsters are about.
+nightOut : Game -> Bool
+nightOut g = placeOf g.dungeon g.floor == Overworld && phaseOf g.clock == Night
+
+||| How long a step takes: 20 minutes in the open world, 2 elsewhere.
+minutesPerStep : Game -> Nat
+minutesPerStep g = if placeOf g.dungeon g.floor == Overworld then 20 else 2
+
+||| Let `n` minutes pass; past midnight the day turns.  Under the sky the
+||| turn of dawn, day, dusk and night is told.
+export
+tick : Nat -> Game -> Game
+tick n g =
+  let t = g.clock + n
+      g' = if t >= minutesPerDay then { clock := t `minus` minutesPerDay, day $= S } g else { clock := t } g
+  in if phaseOf g'.clock /= phaseOf g.clock && underSky g then addNotes [PhaseTurned (phaseOf g'.clock)] g' else g'
+
+||| Half, rounded down.
+halve : Nat -> Nat
+halve (S (S k)) = S (halve k)
+halve _ = 0
+
+||| The monsters of the night: ghouls, and where the beasts are strong, werewolves.
+export
+nightKinds : List MonsterKind -> List MonsterKind
+nightKinds base = if any (\k => (stats k).xp >= 50) base then [Ghoul, Werewolf] else [Ghoul]
+
 ||| After a step: perhaps a group of monsters is waiting.
 maybeEncounter : Game -> Game
 maybeEncounter g =
   if g.encounterRate == 0 || atTown g then g else
-  let (meet, g1) = chance 1 (if g.sanctuary > 0 then 2 * g.encounterRate else g.encounterRate) g.rng
+  let rate = if nightOut g then max 1 (halve g.encounterRate) else g.encounterRate
+      (meet, g1) = chance 1 (if g.sanctuary > 0 then 2 * rate else rate) g.rng
   in if not meet then { rng := g1 } g else
-     let table = monstersAt g.dungeon g.floor g.pos
+     let base = monstersAt g.dungeon g.floor g.pos
+         table = if nightOut g then base ++ nightKinds base else base
          (k1, g2) = pick table g1
          first = maybe Slime id k1
          (two, g3) = chance 1 3 g2
@@ -384,7 +426,7 @@ bivouac g =
        then maybeEncounter ({ encounterRate := 1, sanctuary := 0, rng := r } (addNotes [Ambushed] g))
               |> { encounterRate := g.encounterRate, sanctuary := g.sanctuary }
        else let aches = map (\c => PoisonAche c.name) (filter (\c => canAct c && c.poisoned) g.party)
-            in checkWipe (ageParty 1 (addNotes (Camped (S g.day) :: aches) ({ party $= map camp, day $= S, rng := r } g)))
+            in checkWipe (ageParty 1 (addNotes (Camped (S g.day) :: aches) ({ party $= map camp, day $= S, clock := morning, rng := r } g)))
   where
     (|>) : Game -> (Game -> Game) -> Game
     x |> f = f x
@@ -570,8 +612,8 @@ move d g =
        Just (g', ns) =>
          let dark = featureAt lv target == Dark
              ns' = ns ++ (if dark && featureAt lv g.pos /= Dark then [InDarkness] else [])
-             g2 = arrive (addNotes ns' ({ pos := target, steps $= S, visited $= markSeen dark (g.floor, target)
-                                       , party $= map poisonTick } g'))
+             g2 = arrive (tick (minutesPerStep g) (addNotes ns' ({ pos := target, steps $= S, visited $= markSeen dark (g.floor, target)
+                                                           , party $= map poisonTick } g')))
          in if g2.sanctuary == 0 then g2
             else addNotes (if g2.sanctuary == 1 then [SanctuaryFaded] else []) ({ sanctuary $= (`minus` 1) } g2)
 
@@ -782,10 +824,21 @@ usePotion g =
   if not (has Potion g) then addNotes [NoPotion] g else
   maybe (addNotes [NoNeed] g) (\i => potionOn i g) (mostWounded g.party)
 
-||| At the door of this facility.
+||| Whether a facility is open at this minute of the day: the shop and the
+||| temple by day, the casino and the den from dusk till dawn, the inn and
+||| the tavern always.
+export
+isOpen : Facility -> Nat -> Bool
+isOpen Shop m = phaseOf m /= Night
+isOpen Chapel m = phaseOf m /= Night
+isOpen Casino m = phaseOf m == Dusk || phaseOf m == Night
+isOpen Den m = phaseOf m == Dusk || phaseOf m == Night
+isOpen _ _ = True
+
+||| At the door of this facility, while it is open.
 export
 atDoor : Facility -> Game -> Bool
-atDoor f g = facilityHere g == Just f
+atDoor f g = facilityHere g == Just f && isOpen f g.clock
 
 ||| A stake the casino takes and the party can pay, at the casino.
 canStake : Nat -> Game -> Bool
@@ -996,7 +1049,7 @@ lodge r g =
   let cost = innCost r g
   in if g.gold < cost then addNotes [TooPoor cost] g
      else addNotes [Lodged r cost]
-            ({ gold $= (`minus` cost), party $= map (restFor (roomQuarters r) (r == Suite)), day $= S
+            ({ gold $= (`minus` cost), party $= map (restFor (roomQuarters r) (r == Suite)), day $= S, clock := morning
              , home := townHere g } g)
             |> ageParty 1 |> checkWipe
   where
@@ -1445,6 +1498,7 @@ explore (Trigger i n) g = trigger i n g
 explore ArenaEnter g = arenaEnter g
 explore ArenaNext g = arenaNext g
 explore ArenaQuit g = arenaQuit g
+explore Knock g = maybe g (\f => if isOpen f g.clock then g else addNotes [Closed f] g) (facilityHere g)
 explore (Retire i n x k) g = retire i n x k g
 explore (Buy n) g = buy n g
 explore (AntidoteOn i) g = antidoteOn i g

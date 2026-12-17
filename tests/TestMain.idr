@@ -1933,10 +1933,55 @@ mighty = { party $= map strong }
     strong : Character -> Character
     strong c = { level := 30, hp := 900, maxHp := 900, abilities := { str := 25, agi := 25 } c.abilities } c
 
+||| The time of day.
+clockTests : List Result
+clockTests =
+  let outside = { encounterRate := 0 } (onFloor worldMap (snd (maybe (worldMap, MkPos 0 0) id (lookup (gateOf dun Linden) dun.links))) South)
+      shop = atDoorOf 's'
+  in
+  [ check "the parts of the day" [Night, Dawn, Day, Day, Dusk, Night, Night]
+      (map phaseOf [0, 300, 480, 1019, 1020, 1140, 1439])
+  , check "the clock reads hours and minutes" ["00:00", "08:05", "23:59"] (map clockText [0, 485, 1439])
+  , check "a new game starts at eight in the morning" 480 start.clock
+  , check "a step in the town takes 2 minutes" 482 (step Forward ({ facing := South } shop)).clock
+  , check "a step in the world takes 20 minutes" [500]
+      (map (.clock) (take 1 (filter (\g => g.pos /= outside.pos)
+                                    (map (\d => step Forward ({ facing := d } outside)) [North, East, South, West]))))
+  , check "past midnight the day turns" (10, 3)
+      (let g = tick 20 ({ clock := 1430, day := 2 } start) in (g.clock, g.day))
+  , check "under the sky the dusk is told" [PhaseTurned Dusk]
+      (take 1 (tick 10 ({ clock := 1015 } shop)).notes)
+  , check "underground it is not" False
+      (any (== PhaseTurned Dusk) (tick 10 ({ clock := 1015 } (onFloor 0 (MkPos 0 8) North))).notes)
+  , check "the shop and the temple shut at night, the inn and the tavern never"
+      [True, False, True, False, True, True, False, True]
+      [isOpen Shop 600, isOpen Shop 1200, isOpen Chapel 300, isOpen Chapel 0, isOpen Inn 0, isOpen Tavern 1300, isOpen Casino 600, isOpen Den 1100]
+  , check "at a shut shop nothing is sold" [NotHere Shop] (take 1 (step (Buy 0) ({ clock := 1200, gold := 500 } shop)).notes)
+  , check "knocking at a shut door tells it is shut" [Closed Shop] (take 1 (step Knock ({ clock := 1200 } shop)).notes)
+  , check "a night at the inn wakes at six" (360, 2)
+      (let g = step (Lodge Stables) ({ clock := 1300, gold := 100 } inn) in (g.clock, g.day))
+  , check "so does a night in the camp" 360 (step Bivouac ({ clock := 1300 } (onFloor 0 (MkPos 0 8) North))).clock
+  , check "the night brings ghouls, and werewolves where the beasts are strong" ([Ghoul], [Ghoul, Werewolf])
+      (nightKinds [Slime, Bat], nightKinds [Ogre, Troll])
+  , check "the clock is saved" (Just 1234) (map (.clock) (loadText dun (saveText ({ clock := 1234 } start))))
+  , check "a save of version 14 starts at eight" (Just 480)
+      (map (.clock) (loadText dun (unlines (map (\l => if l == "lambda-crawl save 15" then "lambda-crawl save 14" else l)
+                                               (filter (not . isPrefixOf "clock") (lines (saveText ({ clock := 1234 } start))))))))
+  ]
+
+||| At 20:00, when the casino and the den are open.
+atNight : Game -> Game
+atNight = { clock := 1200 }
+
+||| Walk `n` steps forward and back on the world's road west of Linden.
+pace : Nat -> Game -> Game
+pace Z g = g
+pace (S k) g = pace k (step TurnLeft (step TurnLeft (step Forward g)))
+
 ||| Raul's den: the drinking contest, the arena and Russian roulette.
 denTests : List Result
 denTests =
-  let den = { gold := 5000 } (doorIn raulMap raulRows 'u')
+  let den = { gold := 5000 } (atNight (doorIn raulMap raulRows 'u'))
       fell = seeded (hasNote isCollapse) (Drink 0) den
       sipped = seeded (\g => not (hasNote isCollapse g)) (Drink 0) den
       late = seeded (hasNote isCollapse) (Drink 0) ({ bout := Just (0, 6) } den)
@@ -1964,7 +2009,7 @@ denTests =
   , check "walking away gives up the bout" Nothing
       (map (\g => (step Forward ({ facing := South } g)).bout) sipped >>= id)
   , check "the den's games are played only at its door" [NotHere Den]
-      (take 1 (step (Drink 0) ({ gold := 500 } (doorIn raulMap raulRows 'c'))).notes)
+      (take 1 (step (Drink 0) ({ gold := 500 } (atNight (doorIn raulMap raulRows 'c')))).notes)
   , check "the bullet kills and takes the stake" (Just (4900, 0))
       (map (\g => (g.gold, maybe 1 (.hp) (head' g.party))) shot)
   , check "an empty chamber pays four times the stake" (Just 5300) (map (.gold) clicked)
@@ -2001,7 +2046,7 @@ denTests =
 ||| Raids, the jail and the ban.
 raidTests : List Result
 raidTests =
-  let casino = { gold := 100000 } (doorIn raulMap raulRows 'c')
+  let casino = { gold := 100000 } (atNight (doorIn raulMap raulRows 'c'))
       raided = spinUntilRaid 400 casino
       outside = maybe (worldMap, MkPos 0 0) id (lookup (gateOf dun Raul) dun.links)
       jailedG = step Surrender ({ gold := 1001 } raided)
@@ -2047,7 +2092,7 @@ raidTests =
 ||| Raul's casino.
 casinoTests : List Result
 casinoTests =
-  let casino = { gold := 1000 } (doorIn raulMap raulRows 'c')
+  let casino = { gold := 1000 } (atNight (doorIn raulMap raulRows 'c'))
       card : Nat -> Suit -> Card
       card = MkCard
       hand : List (Nat, Suit) -> HandRank
@@ -2468,7 +2513,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = denTests ++ raidTests ++ casinoTests ++ manorTests ++ puzzleTests ++ successionTests ++ ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = clockTests ++ denTests ++ raidTests ++ casinoTests ++ manorTests ++ puzzleTests ++ successionTests ++ ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")
