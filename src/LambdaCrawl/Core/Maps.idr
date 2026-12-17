@@ -428,7 +428,7 @@ raulRows =
   , "B____B_________B____B"
   , "BB___BBB_____BBB___BB"
   , "BBB_BBB_______BBB_BBB"
-  , "BBB_BBB___h___BBB_BBB"
+  , "BBB_BuB___h___BBB_BBB"
   , "BBBB______h______BBBB"
   , "BBBBBBBBB___BBBBBBBBB"
   , "BBBBBBBBBBEBBBBBBBBBB"
@@ -684,6 +684,7 @@ dungeon = do
   (seleneGate, seleneDoors) <- townDoors "Selene" seleneMap seleneRows
   (raulGate, raulDoors) <- townDoors "Raul" raulMap raulRows
   raulCasino <- cellIn "Raul" raulRows 'c'
+  raulDen <- cellIn "Raul" raulRows 'u'
   raulCell <- worldCell 'Z'
   raul <- parseWorld "Raul" raulRows
   mareCell <- worldCell 'Q'
@@ -779,7 +780,7 @@ dungeon = do
               ++ stairs floors 0 1 ++ stairs floors 1 2 ++ stairs floors 2 labyrinthB4
               ++ stairs floors labyrinthB4 labyrinthB5 ++ stairs floors 4 5
       doors = lindenDoors ++ mareDoors ++ sahalDoors ++ nordDoors ++ karstDoors ++ garmDoors ++ seleneDoors
-              ++ raulDoors ++ [((raulMap, raulCasino), Casino)]
+              ++ raulDoors ++ [((raulMap, raulCasino), Casino), ((raulMap, raulDen), Den)]
   pure (MkDungeon floors (chestTable ++ templeChests ++ depthChests) (townMap, gate, North) (townMap, gate) doors links
           [ Depth Labyrinth 0, Depth Labyrinth 1, Depth Labyrinth 2, Overworld, Depth Temple 0, Depth Temple 1, Town Linden
           , Depth Labyrinth 3, Depth Labyrinth 4, Town Mare, Town Sahal, Town Nord, Town Karst

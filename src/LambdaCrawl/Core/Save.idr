@@ -22,7 +22,7 @@ import LambdaCrawl.Core.Spell
 
 export
 header : String
-header = "lambda-crawl save 13"
+header = "lambda-crawl save 14"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -246,6 +246,7 @@ saveText g = unlines $
   , "home " ++ show g.home
   , "sanctuary " ++ show g.sanctuary
   , "banned " ++ show g.banned
+  , "pulled " ++ show g.pulledOn
   ] ++ map (("member " ++) . memberCode) g.party
   ++ map (("reserve " ++) . memberCode) g.roster
   ++ concatMap levelLines (numbered g.floors)
@@ -285,14 +286,15 @@ loadText : Dungeon -> String -> Maybe Game
 loadText d text = do
   (h :: rest) <- Just (lines text)
     | [] => Nothing
-  -- Version 12 keeps no ban from Raul and no raid;
+  -- Version 13 keeps no day of the last pull at Russian roulette;
+  -- version 12 keeps no ban from Raul and no raid;
   -- version 9 keeps no shields or helms and no sanctuary;
   -- version 8 keeps no home town;
   -- version 7 keeps no days for quests done and no herbs picked;
   -- version 6 has no quests; version 5 also has no races or abilities; version 4 also counts no days;
   -- version 3 also has nobody waiting at the tavern; version 2 also has
   -- no poison or paralysis.
-  if not (elem h [header, "lambda-crawl save 12", "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9", "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
+  if not (elem h [header, "lambda-crawl save 13", "lambda-crawl save 12", "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9", "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
   let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
@@ -318,12 +320,13 @@ loadText d text = do
   home <- maybe (Just Linden) parseBurg (field "home")
   sanctuary <- maybe (Just 0) parseNat (field "sanctuary")
   banned <- maybe (Just 0) parseNat (field "banned")
+  pulled <- maybe (Just 0) parseNat (field "pulled")
   party <- traverse parseMember ps.members
   roster <- traverse parseMember ps.reserves
   if null party then Nothing else Just ()
   -- Before version 9 the world was the region at (18, 12) of today's:
   -- cells outside move there, and a party in the town starts at its gate.
-  let wide = elem h [header, "lambda-crawl save 12", "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9"]
+  let wide = elem h [header, "lambda-crawl save 13", "lambda-crawl save 12", "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9"]
       moved : (Nat, Pos) -> Maybe (Nat, Pos)
       moved (f, p) =
         if wide then Just (f, p) else
@@ -343,7 +346,7 @@ loadText d text = do
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
-  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked home sanctuary 0 [] 0 banned False)
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked home sanctuary 0 [] 0 banned False Nothing 0 0 pulled)
   where
     ||| The world never changes in play, so it always comes from the
     ||| definition: its walls must match its terrain.

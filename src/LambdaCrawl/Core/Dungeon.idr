@@ -240,7 +240,7 @@ roomQuarters Suite = 4
 
 ||| The buildings of the town, entered from the cell at their door.
 public export
-data Facility = Inn | Shop | Chapel | Tavern | Casino
+data Facility = Inn | Shop | Chapel | Tavern | Casino | Den
 
 public export
 Eq Facility where
@@ -249,6 +249,7 @@ Eq Facility where
   Chapel == Chapel = True
   Tavern == Tavern = True
   Casino == Casino = True
+  Den == Den = True
   _ == _ = False
 
 public export
@@ -258,6 +259,7 @@ Show Facility where
   show Chapel = "Chapel"
   show Tavern = "Tavern"
   show Casino = "Casino"
+  show Den = "Den"
 
 ||| The people of the town, who talk when spoken to.
 public export

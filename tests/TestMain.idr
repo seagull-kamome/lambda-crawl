@@ -1200,7 +1200,7 @@ asVersion8 put g =
 worldTownTests : List Result
 worldTownTests =
   [ check "the world is 74 by 50" (Just (74, 50)) (map (\l => (l.width, l.height)) (getAt worldMap dun.floors))
-  , check "eight towns, each with four doors and a gate on the world, and Raul a casino too" [4, 4, 4, 4, 4, 4, 4, 5]
+  , check "eight towns, each with four doors and a gate on the world, and Raul a casino and a den too" [4, 4, 4, 4, 4, 4, 4, 6]
       (map (\b => length (filter (\((f, _), _) => Just f == map fst (lookup b dun.towns)) dun.facilities)) allBurgs)
   , check "every town's gate leads out to the world" [True, True, True, True, True, True, True, True]
       (map (\b => maybe False (\c => any (\(from, (to, _)) => from == c && to == worldMap) dun.links) (lookup b dun.towns)) allBurgs)
@@ -1880,6 +1880,124 @@ messJail g = { floors := updateAt 43 mess g.floors } g
     mess : Level -> Level
     mess lv = { grid := map (map messy) lv.grid } lv
 
+||| Fight on with plain blows, for at most `n` rounds.
+fightOut : Nat -> Game -> Game
+fightOut Z g = g
+fightOut (S k) g = if isFighting g then fightOut k (orders [Fight 0, Fight 0, Fight 0, Parry, Parry, Parry] g) else g
+
+seedRange : List Bits64
+seedRange = map cast (the (List Nat) [1 .. 300])
+
+||| The first seed from 1 to 300 for which `ok` holds of the game after `c`.
+seeded : (Game -> Bool) -> Command -> Game -> Maybe Game
+seeded ok c g = find ok (map (\s => step c ({ rng := fromSeed s } g)) seedRange)
+
+isCollapse : Note -> Bool
+isCollapse (Collapsed _ _ _) = True
+isCollapse _ = False
+
+hasNote : (Note -> Bool) -> Game -> Bool
+hasNote f g = any f (take 3 g.notes)
+
+isShot : Note -> Bool
+isShot (Shot _) = True
+isShot _ = False
+
+isClick : Note -> Bool
+isClick (Click _ _) = True
+isClick _ = False
+
+withVit : Int -> Character -> Character
+withVit v c = { abilities := { vit := v } c.abilities } c
+
+||| Pull the trigger `n` times on one run of the rng, the first member
+||| always raised again, counting the bullets.
+pulls : Nat -> Game -> Nat -> Nat
+pulls Z _ k = k
+pulls (S n) g k =
+  let g' = step (Trigger 0 10) ({ mode := Exploring, gold := 5000, pulledOn := 0, party $= updateAt 0 ({ hp := 10 }) } g)
+  in pulls n g' (if any isShot (take (g'.told `minus` g.told) g'.notes) then S k else k)
+
+||| Each element with its index.
+mapIndexed : (Nat -> a -> b) -> List a -> List b
+mapIndexed f = go 0
+  where
+    go : Nat -> List a -> List b
+    go _ [] = []
+    go i (x :: xs) = f i x :: go (S i) xs
+
+||| A party that wins any fight at once.
+mighty : Game -> Game
+mighty = { party $= map strong }
+  where
+    strong : Character -> Character
+    strong c = { level := 30, hp := 900, maxHp := 900, abilities := { str := 25, agi := 25 } c.abilities } c
+
+||| Raul's den: the drinking contest, the arena and Russian roulette.
+denTests : List Result
+denTests =
+  let den = { gold := 5000 } (doorIn raulMap raulRows 'u')
+      fell = seeded (hasNote isCollapse) (Drink 0) den
+      sipped = seeded (\g => not (hasNote isCollapse g)) (Drink 0) den
+      late = seeded (hasNote isCollapse) (Drink 0) ({ bout := Just (0, 6) } den)
+      shot = seeded (hasNote isShot) (Trigger 0 100) den
+      clicked = seeded (hasNote isClick) (Trigger 0 100) den
+      entered = step ArenaEnter (mighty den)
+      won1 = fightOut 30 entered
+      lost = fightOut 60 (step ArenaNext ({ arena := 4, purse := 1500, party $= map ({ hp := 1, maxHp := 1 }) } den))
+  in
+  [ check "the den is a door of Raul" (Just Den) (facilityHere den)
+  , check "the chance to fall grows with the cups and shrinks with vitality" (15, 45, 5, 95, 29)
+      (let c = withVit 10 (recruit "A" Fighter)
+       in (drinkChance 1 c, drinkChance 3 c, drinkChance 1 (withVit 18 c),
+           drinkChance 8 (withVit 3 c), drinkChance 3 (withVit 18 c)))
+  , check "the prizes" [40, 60, 90, 130, 180, 250, 350, 500] (map drinkPrize [1 .. 8])
+  , check "a cup that stays down costs the entry and starts the bout" (Just (4950, Just (0, 1)))
+      (map (\g => (g.gold, g.bout)) sipped)
+  , check "stopping pays the prize" (Just (4990, Nothing, True))
+      (map (\g => let g' = step StopDrinking g in (g'.gold, g'.bout, elem (DrinkPaid 40) g'.notes)) sipped)
+  , check "a fall loses the prize and leaves the drinker at 1 HP, paralysed" (Just (4950, Nothing, 1, True))
+      (map (\g => (g.gold, g.bout, maybe 0 (.hp) (head' g.party), maybe False (.paralyzed) (head' g.party))) fell)
+  , check "a fall from the seventh cup on kills" (Just 0) (map (\g => maybe 1 (.hp) (head' g.party)) late)
+  , check "the eighth cup ends the contest and pays" (Just (5500, Nothing))
+      (map (\g => (g.gold, g.bout)) (seeded (\g => not (hasNote isCollapse g)) (Drink 0) ({ bout := Just (0, 7) } den)))
+  , check "walking away gives up the bout" Nothing
+      (map (\g => (step Forward ({ facing := South } g)).bout) sipped >>= id)
+  , check "the den's games are played only at its door" [NotHere Den]
+      (take 1 (step (Drink 0) ({ gold := 500 } (doorIn raulMap raulRows 'c'))).notes)
+  , check "the bullet kills and takes the stake" (Just (4900, 0))
+      (map (\g => (g.gold, maybe 1 (.hp) (head' g.party))) shot)
+  , check "an empty chamber pays four times the stake" (Just 5300) (map (.gold) clicked)
+  , check "about one chamber in six holds the bullet, over 600 pulls" True
+      (let n = pulls 600 den 0 in n >= 80 && n <= 120)
+  , check "Russian roulette is played once a day" ([PulledToday], True)
+      (maybe ([], False) (\g => let g' = step (Trigger 0 10) g in (take 1 g'.notes, g'.gold == g.gold)) clicked)
+  , check "and again the next day" True
+      (maybe False (\g => let g' = step (Trigger 0 10) ({ day $= S } g) in hasNote isClick g' || hasNote isShot g') clicked)
+  , check "the day of the last pull is saved" (Just 4) (map (.pulledOn) (loadText dun (saveText ({ pulledOn := 4 } start))))
+  , check "the arena pays no experience and no gold of its own" (True, True)
+      (all (\(a, b) => a.xp == b.xp) (zip won1.party (mighty den).party), won1.gold == 4800)
+  , check "a bullet for the last one standing is a wipe" (Just True)
+      (map isDefeated (seeded (hasNote isShot) (Trigger 0 10) ({ party $= mapIndexed (\i, c => if i == 0 then c else { hp := 0 } c) } den)))
+  , check "so is a fall when nobody else can act" (Just True)
+      (map isDefeated (seeded (hasNote isCollapse) (Drink 0) ({ party $= mapIndexed (\i, c => if i == 0 then c else { hp := 0 } c) } den)))
+  , check "the arena wants the fee and everyone fit" ([TooPoor 200], [NotAllFit])
+      (take 1 (step ArenaEnter ({ gold := 100 } den)).notes,
+       take 1 (step ArenaEnter ({ party $= updateAt 1 ({ hp := 0 }) } den)).notes)
+  , check "entering pays and starts the first round" (True, 1, 4800, Just [Kobold])
+      (isFighting entered, entered.arena, entered.gold, map (map (.kind) . (.groups)) (inBattle entered))
+  , check "a round won adds to the purse" ("Exploring", 1, 150) (isMode won1, won1.arena, won1.purse)
+  , check "taking the purse pays it" (4950, 0) (let g = step ArenaQuit won1 in (g.gold, g.arena))
+  , check "the next round is the second" (Just [Ogre, Skeleton])
+      (map (map (.kind) . (.groups)) (inBattle (step ArenaNext won1)))
+  , check "the fifth round won pays 3000 and ends the arena" (7800, 0, True)
+      (let g = fightOut 30 (step ArenaNext ({ arena := 4, purse := 1500 } won1)) in (g.gold, g.arena, elem (ArenaChampion 3000) g.notes))
+  , check "a lost round is no wipe: all carried out at 1 HP, the purse gone" ("Exploring", 0, 0, True, True)
+      (isMode lost, lost.arena, lost.purse, all (\c => c.hp >= 1) lost.party, elem ArenaLost lost.notes)
+  , check "walking away between rounds gives up the purse" (0, 0)
+      (let g = step Forward ({ facing := South } won1) in (g.arena, g.purse))
+  ]
+
 ||| Raids, the jail and the ban.
 raidTests : List Result
 raidTests =
@@ -1922,7 +2040,7 @@ raidTests =
       (map (.banned) (loadText dun (saveText ({ banned := 9 } start))))
   , check "a save of version 12 has no ban and no raid" (Just (0, "Exploring"))
       (map (\g => (g.banned, isMode g))
-           (loadText dun (unlines (map (\l => if l == "lambda-crawl save 13" then "lambda-crawl save 12" else l)
+           (loadText dun (unlines (map (\l => if l == "lambda-crawl save 14" then "lambda-crawl save 12" else l)
                                       (filter (not . isPrefixOf "banned") (lines (saveText start)))))))
   ]
 
@@ -2350,7 +2468,7 @@ main = do
     , goldenOn testWorld "out-meadow-horizon" (MkPos 4 5) North Nothing
     , goldenOn testWorld "out-desert" (MkPos 5 6) East Nothing
     , goldenOn testWorld "out-hedge" (MkPos 1 4) South Nothing ]
-  let results = raidTests ++ casinoTests ++ manorTests ++ puzzleTests ++ successionTests ++ ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
+  let results = denTests ++ raidTests ++ casinoTests ++ manorTests ++ puzzleTests ++ successionTests ++ ageTests ++ townsTests ++ genderTests ++ trickTests ++ ailmentTests ++ appraiseTests ++ eliteTests ++ levelTests ++ dungeonTests ++ exploreTests ++ gearTests ++ spellTests ++ menuTests ++ configTests ++ tavernTests ++ campTests ++ deepTests ++ raceTests ++ storyTests ++ worldTownTests ++ depthTests ++ deliveryTests ++ itemTests ++ boonTests ++ saveTests ++ rngTests ++ partyTests ++ layoutTests ++ moveTests ++ battleTests ++ groupTests ++ statusTests ++ viewTests ++ worldTests ++ linkTests ++ goldens
       failed = filter (not . ok) results
   for_ failed $ \r => putStrLn ("FAIL " ++ r.name ++ ": " ++ r.detail)
   putStrLn (show (length results `minus` length failed) ++ "/" ++ show (length results) ++ " passed")

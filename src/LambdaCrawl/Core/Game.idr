@@ -37,6 +37,12 @@ data Command
   | Wheel Nat Bet       -- the roulette wheel, for this stake on this bet
   | Resist              -- fight the watch
   | Surrender           -- give in to the watch
+  | Drink Nat           -- a cup for this member, the first one paying the entry
+  | StopDrinking        -- take the drinking prize
+  | Trigger Nat Nat     -- Russian roulette: this member, for this stake
+  | ArenaEnter          -- pay and fight the first round
+  | ArenaNext           -- fight the next round
+  | ArenaQuit           -- take the purse
   | Retire Nat String Sex Class  -- at the tavern: this member hands over to an heir
   | PotionOn Nat        -- on this member
   | AntidoteOn Nat      -- on this member
@@ -86,6 +92,12 @@ Show Command where
   show (Wheel n b) = "Wheel " ++ show n ++ " " ++ show b
   show Resist = "Resist"
   show Surrender = "Surrender"
+  show (Drink i) = "Drink " ++ show i
+  show StopDrinking = "StopDrinking"
+  show (Trigger i n) = "Trigger " ++ show i ++ " " ++ show n
+  show ArenaEnter = "ArenaEnter"
+  show ArenaNext = "ArenaNext"
+  show ArenaQuit = "ArenaQuit"
   show (Retire i n x k) = "Retire " ++ show i ++ " " ++ show n ++ " " ++ show x ++ " " ++ show k
   show (PotionOn i) = "PotionOn " ++ show i
   show (AntidoteOn i) = "AntidoteOn " ++ show i
@@ -176,6 +188,14 @@ record Game where
   banned : Nat
   ||| The battle going on is with Raul's watch.
   resisting : Bool
+  ||| The drinking contest going on: the drinker and the cups down.  Not saved.
+  bout : Maybe (Nat, Nat)
+  ||| The arena's round being fought or last won; 0 outside the arena.  Not saved.
+  arena : Nat
+  ||| What the arena owes for the rounds won.
+  purse : Nat
+  ||| The day of the last pull at Russian roulette; 0 for never.
+  pulledOn : Nat
 
 noteLimit : Nat
 noteLimit = 100
@@ -202,7 +222,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0 0 False
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0 0 False Nothing 0 0 0
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -610,7 +630,9 @@ settle = go 20
                         Z => { mode := Fighting b } ({ party $= map ({ asleep := False }) } g')
                         S k => let (p, b2, r2, ns2, out, bag) = fightRoundWith g'.inventory party b r
                                in go k (p, b2, r2, ns2, out) ({ inventory := bag } g')
-           Won => checkWipe (hunted b (slay b (reward b (calm g'))))
+           -- the arena pays its purse and nothing else: no experience, gold or hunt
+           Won => if g'.arena > 0 then addNotes [RoundWon] ({ mode := Exploring } (calm g'))
+                  else checkWipe (hunted b (slay b (reward b (calm g'))))
            Lost => { mode := Defeated } (calm g')
            Fled => { mode := Exploring } (calm g')
 
@@ -777,7 +799,7 @@ refuse n g = if atDoor Casino g then addNotes [TooPoor n] g else addNotes [NotHe
 raidRoll : Game -> Game
 raidRoll g =
   let (k, r) = uniform 40 g.rng
-  in if k == 0 then addNotes [RaidCome] ({ rng := r, mode := Raided } g) else { rng := r } g
+  in if k == 0 then addNotes [RaidCome] ({ rng := r, mode := Raided, bout := Nothing } g) else { rng := r } g
 
 ||| The slot machine: the stake goes in, the reels pay what they show.
 spin : Nat -> Game -> Game
@@ -813,6 +835,128 @@ wheel n b g =
   let (k, r) = spinWheel g.rng
       won = n * wheelPay b k
   in raidRoll (addNotes [WheelStop k won] ({ gold := (g.gold `minus` n) + won, rng := r } g))
+
+-------------------------------------------------------------------------------
+-- Raul's den
+
+||| The chance in a hundred that this cup, counted from 1, fells the drinker.
+export
+drinkChance : Nat -> Character -> Nat
+drinkChance k c =
+  let p = 15 * cast {to = Int} k - 2 * (c.abilities.vit - 10)
+  in cast (max 5 (min 95 p))
+
+||| The prize for this many cups down.
+export
+drinkPrize : Nat -> Nat
+drinkPrize k = maybe 0 id (getAt k [0, 40, 60, 90, 130, 180, 250, 350, 500])
+
+||| The cups after which the contest ends, and the first that kills on a fall.
+lastCup, deadlyCup : Nat
+lastCup = 8
+deadlyCup = 7
+
+||| After a cup or a pull: a party left with nobody to act is wiped out;
+||| otherwise the watch may raid.
+afterBet : Game -> Game
+afterBet g =
+  let g' = checkWipe g
+  in case g'.mode of
+       Defeated => g'
+       _ => raidRoll g'
+
+||| A cup for member `i`: the first pays the entry of 50 G.
+drink : Nat -> Game -> Game
+drink i g =
+  if not (atDoor Den g) then addNotes [NotHere Den] g else
+  case (memberAt i g.party, g.bout) of
+    (Nothing, _) => g
+    (Just c, Just (j, k)) => if j == i then cup c k g else g
+    (Just c, Nothing) =>
+      if not (canAct c) then addNotes [NothingHere] g
+      else if g.gold < 50 then addNotes [TooPoor 50] g
+      else cup c 0 ({ gold $= (`minus` 50) } g)
+  where
+    cup : Character -> Nat -> Game -> Game
+    cup c k g =
+      let k' = S k
+          (roll, r) = uniform 100 g.rng
+      in afterBet $
+         if roll < drinkChance k' c
+           then let dies = k' >= deadlyCup
+                    c' : Character
+                    c' = if dies then { hp := 0 } c else { hp := 1, paralyzed := True } c
+                in addNotes [Collapsed c.name k' dies] ({ party $= updateAt i (const c'), bout := Nothing, rng := r } g)
+           else if k' >= lastCup
+             then addNotes [Drank c.name k' (drinkPrize k'), DrinkPaid (drinkPrize k')]
+                    ({ gold $= (+ drinkPrize k'), bout := Nothing, rng := r } g)
+             else addNotes [Drank c.name k' (drinkPrize k')] ({ bout := Just (i, k'), rng := r } g)
+
+||| Stop drinking and take the prize.
+stopDrinking : Game -> Game
+stopDrinking g =
+  case g.bout of
+    Just (_, k) => addNotes [DrinkPaid (drinkPrize k)] ({ gold $= (+ drinkPrize k), bout := Nothing } g)
+    Nothing => g
+
+||| Russian roulette: member `i` pulls the trigger for a stake; one chamber
+||| in six holds the bullet, the others pay four times the stake.  Once a day.
+trigger : Nat -> Nat -> Game -> Game
+trigger i n g =
+  if not (atDoor Den g) then addNotes [NotHere Den] g else
+  if not (elem n stakes) then g else
+  if g.pulledOn == g.day then addNotes [PulledToday] g else
+  if n > g.gold then addNotes [TooPoor n] g else
+  case memberAt i g.party of
+    Nothing => g
+    Just c =>
+      if not (present c) then addNotes [NothingHere] g else
+      let (k, r) = uniform 6 g.rng
+      in afterBet $
+         if k == 0 then addNotes [Shot c.name] ({ party $= updateAt i ({ hp := 0 }), gold $= (`minus` n), rng := r, pulledOn := g.day } g)
+         else addNotes [Click c.name (4 * n)] ({ gold := (g.gold `minus` n) + 4 * n, rng := r, pulledOn := g.day } g)
+
+||| The arena's five rounds.
+export
+arenaFoes : Nat -> List MonsterKind
+arenaFoes 1 = [Kobold]
+arenaFoes 2 = [Ogre, Skeleton]
+arenaFoes 3 = [Troll, Lizardman]
+arenaFoes 4 = [Golem, Yeti]
+arenaFoes _ = [DeathKnight, DarkMage]
+
+||| What the arena owes after this many rounds won.
+export
+arenaPurse : Nat -> Nat
+arenaPurse k = maybe 0 id (getAt k [0, 150, 400, 800, 1500, 3000])
+
+arenaRounds, arenaFee : Nat
+arenaRounds = 5
+arenaFee = 200
+
+||| Fight round `k` of the arena.
+arenaBout : Nat -> Game -> Game
+arenaBout k g =
+  let (b, r) = startBattle (arenaFoes k) g.rng
+  in addNotes [ArenaBout k, Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)]
+       ({ rng := r, mode := Fighting b, arena := k } g)
+
+arenaEnter : Game -> Game
+arenaEnter g =
+  if not (atDoor Den g) then addNotes [NotHere Den] g else
+  if g.arena > 0 then g else
+  if not (all canAct g.party) then addNotes [NotAllFit] g else
+  if g.gold < arenaFee then addNotes [TooPoor arenaFee] g else
+  arenaBout 1 ({ gold $= (`minus` arenaFee), purse := 0 } g)
+
+arenaNext : Game -> Game
+arenaNext g =
+  if not (atDoor Den g) || g.arena == 0 || g.arena >= arenaRounds then g else arenaBout (S g.arena) g
+
+arenaQuit : Game -> Game
+arenaQuit g =
+  if g.arena == 0 then g else
+  addNotes [ArenaPaid g.purse] ({ gold $= (+ g.purse), arena := 0, purse := 0 } g)
 
 buy : Nat -> Game -> Game
 buy n g =
@@ -1295,6 +1439,12 @@ explore (Spin n) g = spin n g
 explore (Deal n) g = deal n g
 explore (Draw hs) g = draw hs g
 explore (Wheel n b) g = wheel n b g
+explore (Drink i) g = drink i g
+explore StopDrinking g = stopDrinking g
+explore (Trigger i n) g = trigger i n g
+explore ArenaEnter g = arenaEnter g
+explore ArenaNext g = arenaNext g
+explore ArenaQuit g = arenaQuit g
 explore (Retire i n x k) g = retire i n x k g
 explore (Buy n) g = buy n g
 explore (AntidoteOn i) g = antidoteOn i g
@@ -1389,12 +1539,45 @@ afterRaid g =
                    Nothing => { resisting := False } g
     _ => { resisting := False } g
 
+||| After a round in the arena: the fallen are patched up with 1 HP; a round
+||| won adds to the purse (the fifth pays it), a round lost or run from
+||| loses it, and a lost one is no wipe.
+afterArena : Game -> Game -> Game
+afterArena old g =
+  if g.arena == 0 then g else
+  case g.mode of
+    Fighting _ => g
+    Defeated => addNotes [ArenaLost] ({ mode := Exploring, party $= map patch, arena := 0, purse := 0 } g)
+    _ =>
+      let won = any isVictory (take (g.told `minus` old.told) g.notes)
+          k = g.arena
+          g' = { party $= map patch } g
+      in if not won then addNotes [ArenaLeft] ({ arena := 0, purse := 0 } g')
+         else if k >= arenaRounds
+           then addNotes [ArenaChampion (arenaPurse k)] ({ gold $= (+ arenaPurse k), arena := 0, purse := 0 } g')
+         else addNotes [ArenaWon k (arenaPurse k)] ({ purse := arenaPurse k } g')
+  where
+    patch : Character -> Character
+    patch c = if canAct c || c.expired then c else revive c
+
+    isVictory : Note -> Bool
+    isVictory RoundWon = True
+    isVictory _ = False
+
+||| Leaving the den's door gives up a drink half drunk and the arena's purse.
+leaveDen : Game -> Game
+leaveDen g =
+  if atDoor Den g || (isNothing g.bout && g.arena == 0) then g else
+  case g.mode of
+    Exploring => addNotes (if g.arena > 0 then [ArenaLeft] else []) ({ bout := Nothing, arena := 0, purse := 0 } g)
+    _ => g
+
 export
 step : Command -> Game -> Game
 step c g =
   case g.mode of
-    Exploring => explore c g
-    Fighting b => afterRaid (fight c b g)
+    Exploring => leaveDen (explore c g)
+    Fighting b => afterArena g (afterRaid (fight c b g))
     Raided => case c of
                 Resist => resist g
                 Surrender => surrender g

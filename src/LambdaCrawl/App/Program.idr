@@ -457,6 +457,28 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g RouletteBet = (t.label (RouletteTitle g.gold), stakeEntries g)
   menuLines g (RouletteKind s) =
     (t.label (BetTitle s), map (\k => entry k True (t.label (BetName k))) [0, 1, 2, 3, 4])
+  menuLines g DenMenu =
+    ( t.label (DenTitle g.gold)
+    , [entry 0 True (t.label DrinkEntry), entry 1 True (t.label ArenaEntry), entry 2 True (t.label TriggerEntry)] )
+  menuLines g DrinkWho =
+    (t.label DrinkWhoTitle, memberEntries canAct (\c => t.label (VitShort c.abilities.vit)) g)
+  menuLines g (DrinkMenu i) =
+    case (memberAt i g.party, g.bout) of
+      (Just c, Just (_, k)) =>
+        ( t.label (DrinkTitle c.name k (drinkPrize k))
+        , [ entry 0 True (t.label (MoreCup (drinkChance (S k) c) (drinkPrize (S k))))
+          , entry 1 True (t.label (StopCup (drinkPrize k))) ] )
+      (Just c, Nothing) =>
+        ( t.label (DrinkTitle c.name 0 0)
+        , [entry 0 (canAct c && g.gold >= 50) (t.label (FirstCup (drinkChance 1 c)))] )
+      _ => (t.label DrinkWhoTitle, [])
+  menuLines g ArenaMenu =
+    if g.arena == 0
+      then (t.label (ArenaTitle g.gold), [entry 0 (all canAct g.party && g.gold >= 200) (t.label ArenaEnterEntry), text "", text (t.label ArenaTable)])
+      else (t.label (ArenaBetween g.arena g.purse),
+            [entry 0 (g.arena < 5) (t.label (ArenaNextEntry (S g.arena))), entry 1 True (t.label (ArenaQuitEntry g.purse))])
+  menuLines g TriggerWho = (t.label TriggerWhoTitle, memberEntries present (\c => "HP" ++ show c.hp) g)
+  menuLines g (TriggerStake i) = (t.label TriggerStakeTitle, stakeEntries g)
   menuLines g (RouletteNumber s n) = (t.label NumberTitle, [text ("> " ++ n ++ "_")])
   menuLines g (RiddleMenu r) =
     ( t.label RiddleTitle
@@ -697,6 +719,7 @@ facilityMsg Inn = Just (Open InnMenu)
 facilityMsg Chapel = Just (Open TempleMenu)
 facilityMsg Tavern = Just (Open TavernMenu)
 facilityMsg Casino = Just (Open CasinoMenu)
+facilityMsg Den = Just (Open DenMenu)
 
 keyMsg : Model -> Input -> Maybe Msg
 keyMsg m i =
