@@ -110,6 +110,7 @@ facilityGlyph Shop = 'S'
 facilityGlyph Chapel = 'T'
 facilityGlyph Tavern = 'P'
 facilityGlyph Casino = 'C'
+facilityGlyph Den = 'U'
 
 groundGlyph : Ground -> Char
 groundGlyph Meadow = '"'

@@ -104,14 +104,14 @@ TOWNS = {
   "B____B_________B____B",
   "BB___BBB_____BBB___BB",
   "BBB_BBB_______BBB_BBB",
-  "BBB_BBB___h___BBB_BBB",
+  "BBB_BuB___h___BBB_BBB",
   "BBBB______h______BBBB",
   "BBBBBBBBB___BBBBBBBBB",
   "BBBBBBBBBBEBBBBBBBBBB",
  ],
 }
 
-WALK = set('_:=istpEw.,Dc')
+WALK = set('_:=istpEw.,Dcu')
 PEOPLE = {
  'Linden': {'Elder': (2, 6), 'Guard': (18, 6), 'Traveler': (7, 2), 'Scholar': (13, 10)},
  'Mare': {'Fisher': (10, 4), 'Sailor': (4, 9)},
@@ -125,7 +125,7 @@ ok = True
 for name, rows in TOWNS.items():
     assert all(len(r) == 21 for r in rows) and len(rows) == 15, (name, [len(r) for r in rows])
     cells = {(x, y): c for y, r in enumerate(rows) for x, c in enumerate(r)}
-    for c in ('istpEc' if name == 'Raul' else 'istpED'):
+    for c in ('istpEcu' if name == 'Raul' else 'istpED'):
         found = [p for p, k in cells.items() if k == c]
         assert len(found) == 1, (name, c, found)
     ex, ey = [p for p, k in cells.items() if k == 'E'][0]

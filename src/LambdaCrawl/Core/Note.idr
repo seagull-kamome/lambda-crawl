@@ -72,6 +72,18 @@ data Note
   | Imprisoned Nat                   -- the gold taken on going to jail
   | FledTown                         -- out of Raul after fighting the watch
   | BannedGate Nat                   -- the days the ban still lasts
+  | Drank String Nat Nat             -- the drinker, the cups down, the prize so far
+  | Collapsed String Nat Bool        -- the drinker, at which cup, and whether it killed
+  | DrinkPaid Nat                    -- the prize taken
+  | Click String Nat                 -- an empty chamber: who, and the gold won
+  | Shot String                      -- the bullet
+  | ArenaBout Nat                    -- the round beginning
+  | ArenaWon Nat Nat                 -- the round won, the purse
+  | ArenaChampion Nat                -- all five won: the purse paid
+  | ArenaLost                        -- carried out, the purse gone
+  | ArenaLeft                        -- the purse given up
+  | ArenaPaid Nat                    -- the purse taken between rounds
+  | NotAllFit                        -- someone cannot fight
   | Critical String MonsterKind      -- a ninja's blow kills outright
   | ClassChanged String Class
   | CurseStruck String GearKind      -- the piece just put on is cursed
@@ -237,6 +249,18 @@ Show Note where
   show (Imprisoned n) = "Imprisoned " ++ show n
   show FledTown = "FledTown"
   show (BannedGate n) = "BannedGate " ++ show n
+  show (Drank a k p) = "Drank " ++ a ++ " " ++ show k ++ " " ++ show p
+  show (Collapsed a k d) = "Collapsed " ++ a ++ " " ++ show k ++ " " ++ show d
+  show (DrinkPaid n) = "DrinkPaid " ++ show n
+  show (Click a n) = "Click " ++ a ++ " " ++ show n
+  show (Shot a) = "Shot " ++ a
+  show (ArenaBout k) = "ArenaBout " ++ show k
+  show (ArenaWon k p) = "ArenaWon " ++ show k ++ " " ++ show p
+  show (ArenaChampion p) = "ArenaChampion " ++ show p
+  show ArenaLost = "ArenaLost"
+  show ArenaLeft = "ArenaLeft"
+  show (ArenaPaid p) = "ArenaPaid " ++ show p
+  show NotAllFit = "NotAllFit"
   show (Critical a k) = "Critical " ++ a ++ " " ++ show k
   show (ClassChanged a c) = "ClassChanged " ++ a ++ " " ++ show c
   show (CurseStruck a k) = "CurseStruck " ++ a ++ " " ++ show k

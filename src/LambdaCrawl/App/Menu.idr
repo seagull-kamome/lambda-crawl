@@ -54,6 +54,12 @@ data Menu
   | YouthMenu             -- who drinks from the spring of youth
   | RiddleMenu Nat        -- the answers to this riddle
   | CasinoMenu            -- which game
+  | DenMenu               -- which game below
+  | DrinkWho              -- who drinks
+  | DrinkMenu Nat         -- another cup for this member, or stop
+  | ArenaMenu             -- enter, fight on, or take the purse
+  | TriggerWho            -- who pulls the trigger
+  | TriggerStake Nat      -- for how much
   | SlotMenu              -- the stake for a spin
   | PokerBet              -- the stake for a hand
   | PokerHold (List Bool) -- which cards to keep
@@ -107,6 +113,12 @@ Eq Menu where
   YouthMenu == YouthMenu = True
   RiddleMenu a == RiddleMenu b = a == b
   CasinoMenu == CasinoMenu = True
+  DenMenu == DenMenu = True
+  DrinkWho == DrinkWho = True
+  DrinkMenu a == DrinkMenu b = a == b
+  ArenaMenu == ArenaMenu = True
+  TriggerWho == TriggerWho = True
+  TriggerStake a == TriggerStake b = a == b
   SlotMenu == SlotMenu = True
   PokerBet == PokerBet = True
   PokerHold a == PokerHold b = a == b
@@ -161,6 +173,12 @@ Show Menu where
   show YouthMenu = "YouthMenu"
   show (RiddleMenu r) = "RiddleMenu " ++ show r
   show CasinoMenu = "CasinoMenu"
+  show DenMenu = "DenMenu"
+  show DrinkWho = "DrinkWho"
+  show (DrinkMenu i) = "DrinkMenu " ++ show i
+  show ArenaMenu = "ArenaMenu"
+  show TriggerWho = "TriggerWho"
+  show (TriggerStake i) = "TriggerStake " ++ show i
   show SlotMenu = "SlotMenu"
   show PokerBet = "PokerBet"
   show (PokerHold hs) = "PokerHold " ++ show hs
@@ -416,6 +434,19 @@ pick g (RouletteNumber s t) _ =
   case (unpack t, the Nat (cast t)) of
     ([], _) => (Nothing, RouletteNumber s t)
     (_, k) => if k <= 36 then (Just (Core (Wheel s (OnNumber k))), RouletteKind s) else (Nothing, RouletteNumber s t)
+pick g DenMenu 0 = (Nothing, maybe DrinkWho (DrinkMenu . fst) g.bout)
+pick g DenMenu 1 = (Nothing, ArenaMenu)
+pick g DenMenu 2 = (Nothing, TriggerWho)
+pick g DenMenu _ = (Nothing, DenMenu)
+pick g DrinkWho n = if n < length g.party then (Just (Core (Drink n)), DrinkMenu n) else (Nothing, DrinkWho)
+pick g (DrinkMenu i) 0 = (Just (Core (Drink i)), DrinkMenu i)
+pick g (DrinkMenu i) 1 = (if isJust g.bout then Just (Core StopDrinking) else Nothing, DrinkMenu i)
+pick g (DrinkMenu i) _ = (Nothing, DrinkMenu i)
+pick g ArenaMenu 0 = (Just (Core (if g.arena == 0 then ArenaEnter else ArenaNext)), ArenaMenu)
+pick g ArenaMenu 1 = (if g.arena > 0 then Just (Core ArenaQuit) else Nothing, ArenaMenu)
+pick g ArenaMenu _ = (Nothing, ArenaMenu)
+pick g TriggerWho n = if n < length g.party then (Nothing, TriggerStake n) else (Nothing, TriggerWho)
+pick g (TriggerStake i) n = (map (\s => Core (Trigger i s)) (getAt n stakes), TriggerStake i)
 pick g (RiddleMenu r) n = if n < 4 then (Just (Core (Answer n)), NoMenu) else (Nothing, RiddleMenu r)
 pick g YouthMenu n = if n < length g.party then (Just (Core (DrinkYouth n)), YouthMenu) else (Nothing, YouthMenu)
 pick g RetireWho n = (Nothing, if maybe False canRetire (memberAt n g.party) then HeirClass n else RetireWho)
@@ -468,6 +499,11 @@ back _ ChangeWho = TavernMenu
 back _ (ChangeTo _) = ChangeWho
 back _ RetireWho = TavernMenu
 back _ SlotMenu = CasinoMenu
+back _ DrinkWho = DenMenu
+back _ (DrinkMenu _) = DenMenu
+back _ ArenaMenu = DenMenu
+back _ TriggerWho = DenMenu
+back _ (TriggerStake _) = TriggerWho
 back _ PokerBet = CasinoMenu
 back _ (PokerHold hs) = PokerHold hs
 back _ RouletteBet = CasinoMenu

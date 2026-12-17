@@ -77,6 +77,24 @@ data Label
   | NumberTitle
   | NumberGuide
   | RaidGuide
+  | DenTitle Nat
+  | DrinkEntry
+  | ArenaEntry
+  | TriggerEntry
+  | DrinkWhoTitle
+  | VitShort Int
+  | DrinkTitle String Nat Nat
+  | MoreCup Nat Nat
+  | StopCup Nat
+  | FirstCup Nat
+  | ArenaTitle Nat
+  | ArenaEnterEntry
+  | ArenaTable
+  | ArenaBetween Nat Nat
+  | ArenaNextEntry Nat
+  | ArenaQuitEntry Nat
+  | TriggerWhoTitle
+  | TriggerStakeTitle
   | RiddleAsk Nat Nat     -- riddle, line
   | RiddleChoice Nat Nat  -- riddle, answer
   | YouthTitle

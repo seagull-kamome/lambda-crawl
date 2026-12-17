@@ -15,6 +15,7 @@
 |||
 |||     _  cobbles      B  a building
 |||     i s t p  the doors of the inn, shop, temple and tavern, c Raul's casino,
+|||     u its den below,
 |||     D  the way down to the town's dungeon, and
 |||     E  the gate out (cobbles underfoot)
 |||
@@ -69,6 +70,7 @@ cellOf 's' = Just (Walk Cobble)
 cellOf 't' = Just (Walk Cobble)
 cellOf 'p' = Just (Walk Cobble)
 cellOf 'c' = Just (Walk Cobble)
+cellOf 'u' = Just (Walk Cobble)
 cellOf 'E' = Just (Walk Cobble)
 cellOf 'D' = Just (Walk Cobble)
 cellOf _ = Nothing
