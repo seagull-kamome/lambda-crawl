@@ -194,6 +194,8 @@ record Game where
   arena : Nat
   ||| What the arena owes for the rounds won.
   purse : Nat
+  ||| The day of the last pull at Russian roulette; 0 for never.
+  pulledOn : Nat
 
 noteLimit : Nat
 noteLimit = 100
@@ -220,7 +222,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0 0 False Nothing 0 0
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0 0 False Nothing 0 0 0
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -628,7 +630,9 @@ settle = go 20
                         Z => { mode := Fighting b } ({ party $= map ({ asleep := False }) } g')
                         S k => let (p, b2, r2, ns2, out, bag) = fightRoundWith g'.inventory party b r
                                in go k (p, b2, r2, ns2, out) ({ inventory := bag } g')
-           Won => checkWipe (hunted b (slay b (reward b (calm g'))))
+           -- the arena pays its purse and nothing else: no experience, gold or hunt
+           Won => if g'.arena > 0 then addNotes [RoundWon] ({ mode := Exploring } (calm g'))
+                  else checkWipe (hunted b (slay b (reward b (calm g'))))
            Lost => { mode := Defeated } (calm g')
            Fled => { mode := Exploring } (calm g')
 
@@ -896,11 +900,12 @@ stopDrinking g =
     Nothing => g
 
 ||| Russian roulette: member `i` pulls the trigger for a stake; one chamber
-||| in six holds the bullet, the others pay four times the stake.
+||| in six holds the bullet, the others pay four times the stake.  Once a day.
 trigger : Nat -> Nat -> Game -> Game
 trigger i n g =
   if not (atDoor Den g) then addNotes [NotHere Den] g else
   if not (elem n stakes) then g else
+  if g.pulledOn == g.day then addNotes [PulledToday] g else
   if n > g.gold then addNotes [TooPoor n] g else
   case memberAt i g.party of
     Nothing => g
@@ -908,8 +913,8 @@ trigger i n g =
       if not (present c) then addNotes [NothingHere] g else
       let (k, r) = uniform 6 g.rng
       in afterBet $
-         if k == 0 then addNotes [Shot c.name] ({ party $= updateAt i ({ hp := 0 }), gold $= (`minus` n), rng := r } g)
-         else addNotes [Click c.name (4 * n)] ({ gold := (g.gold `minus` n) + 4 * n, rng := r } g)
+         if k == 0 then addNotes [Shot c.name] ({ party $= updateAt i ({ hp := 0 }), gold $= (`minus` n), rng := r, pulledOn := g.day } g)
+         else addNotes [Click c.name (4 * n)] ({ gold := (g.gold `minus` n) + 4 * n, rng := r, pulledOn := g.day } g)
 
 ||| The arena's five rounds.
 export
@@ -1556,7 +1561,7 @@ afterArena old g =
     patch c = if canAct c || c.expired then c else revive c
 
     isVictory : Note -> Bool
-    isVictory (Victory _ _) = True
+    isVictory RoundWon = True
     isVictory _ = False
 
 ||| Leaving the den's door gives up a drink half drunk and the arena's purse.

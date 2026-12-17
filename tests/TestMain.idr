@@ -1915,7 +1915,7 @@ withVit v c = { abilities := { vit := v } c.abilities } c
 pulls : Nat -> Game -> Nat -> Nat
 pulls Z _ k = k
 pulls (S n) g k =
-  let g' = step (Trigger 0 10) ({ mode := Exploring, gold := 5000, party $= updateAt 0 ({ hp := 10 }) } g)
+  let g' = step (Trigger 0 10) ({ mode := Exploring, gold := 5000, pulledOn := 0, party $= updateAt 0 ({ hp := 10 }) } g)
   in pulls n g' (if any isShot (take (g'.told `minus` g.told) g'.notes) then S k else k)
 
 ||| Each element with its index.
@@ -1970,6 +1970,13 @@ denTests =
   , check "an empty chamber pays four times the stake" (Just 5300) (map (.gold) clicked)
   , check "about one chamber in six holds the bullet, over 600 pulls" True
       (let n = pulls 600 den 0 in n >= 80 && n <= 120)
+  , check "Russian roulette is played once a day" ([PulledToday], True)
+      (maybe ([], False) (\g => let g' = step (Trigger 0 10) g in (take 1 g'.notes, g'.gold == g.gold)) clicked)
+  , check "and again the next day" True
+      (maybe False (\g => let g' = step (Trigger 0 10) ({ day $= S } g) in hasNote isClick g' || hasNote isShot g') clicked)
+  , check "the day of the last pull is saved" (Just 4) (map (.pulledOn) (loadText dun (saveText ({ pulledOn := 4 } start))))
+  , check "the arena pays no experience and no gold of its own" (True, True)
+      (all (\(a, b) => a.xp == b.xp) (zip won1.party (mighty den).party), won1.gold == 4800)
   , check "a bullet for the last one standing is a wipe" (Just True)
       (map isDefeated (seeded (hasNote isShot) (Trigger 0 10) ({ party $= mapIndexed (\i, c => if i == 0 then c else { hp := 0 } c) } den)))
   , check "so is a fall when nobody else can act" (Just True)
@@ -1980,11 +1987,11 @@ denTests =
   , check "entering pays and starts the first round" (True, 1, 4800, Just [Kobold])
       (isFighting entered, entered.arena, entered.gold, map (map (.kind) . (.groups)) (inBattle entered))
   , check "a round won adds to the purse" ("Exploring", 1, 150) (isMode won1, won1.arena, won1.purse)
-  , check "taking the purse pays it" (won1.gold + 150, 0) (let g = step ArenaQuit won1 in (g.gold, g.arena))
+  , check "taking the purse pays it" (4950, 0) (let g = step ArenaQuit won1 in (g.gold, g.arena))
   , check "the next round is the second" (Just [Ogre, Skeleton])
       (map (map (.kind) . (.groups)) (inBattle (step ArenaNext won1)))
-  , check "the fifth round won pays 3000 and ends the arena" (True, 0, True)
-      (let g = fightOut 30 (step ArenaNext ({ arena := 4, purse := 1500 } won1)) in (g.gold >= won1.gold + 3000, g.arena, elem (ArenaChampion 3000) g.notes))
+  , check "the fifth round won pays 3000 and ends the arena" (7800, 0, True)
+      (let g = fightOut 30 (step ArenaNext ({ arena := 4, purse := 1500 } won1)) in (g.gold, g.arena, elem (ArenaChampion 3000) g.notes))
   , check "a lost round is no wipe: all carried out at 1 HP, the purse gone" ("Exploring", 0, 0, True, True)
       (isMode lost, lost.arena, lost.purse, all (\c => c.hp >= 1) lost.party, elem ArenaLost lost.notes)
   , check "walking away between rounds gives up the purse" (0, 0)
@@ -2033,7 +2040,7 @@ raidTests =
       (map (.banned) (loadText dun (saveText ({ banned := 9 } start))))
   , check "a save of version 12 has no ban and no raid" (Just (0, "Exploring"))
       (map (\g => (g.banned, isMode g))
-           (loadText dun (unlines (map (\l => if l == "lambda-crawl save 13" then "lambda-crawl save 12" else l)
+           (loadText dun (unlines (map (\l => if l == "lambda-crawl save 14" then "lambda-crawl save 12" else l)
                                       (filter (not . isPrefixOf "banned") (lines (saveText start)))))))
   ]
 

@@ -84,6 +84,8 @@ data Note
   | ArenaLeft                        -- the purse given up
   | ArenaPaid Nat                    -- the purse taken between rounds
   | NotAllFit                        -- someone cannot fight
+  | RoundWon                         -- an arena round won
+  | PulledToday                      -- Russian roulette is played once a day
   | Critical String MonsterKind      -- a ninja's blow kills outright
   | ClassChanged String Class
   | CurseStruck String GearKind      -- the piece just put on is cursed
@@ -261,6 +263,8 @@ Show Note where
   show ArenaLeft = "ArenaLeft"
   show (ArenaPaid p) = "ArenaPaid " ++ show p
   show NotAllFit = "NotAllFit"
+  show RoundWon = "RoundWon"
+  show PulledToday = "PulledToday"
   show (Critical a k) = "Critical " ++ a ++ " " ++ show k
   show (ClassChanged a c) = "ClassChanged " ++ a ++ " " ++ show c
   show (CurseStruck a k) = "CurseStruck " ++ a ++ " " ++ show k
