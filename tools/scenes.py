@@ -97,3 +97,4 @@ for name, clock in (('town-day', 600), ('town-night', 1260)):
     write(name, 6, 10, 14, 'N', clock)
 for name, clock in (('road-day', 600), ('road-dusk', 1080)):
     write(name, 3, 43, 22, 'N', clock)
+write('road-west', 3, 43, 21, 'W', 600)

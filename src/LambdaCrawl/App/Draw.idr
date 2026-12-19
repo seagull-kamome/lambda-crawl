@@ -44,7 +44,9 @@ drawView cm c g =
       lv = currentLevel g
       bands = viewBands viewDepth lv g.pos g.facing
       things = mapMaybe (\(d, f) => map (\(pct, pic) => standingAt (not (isOutdoor lv)) pct d pic) (propPicture f)) (propsAhead viewDepth lv g.pos g.facing)
-      trees = map (\(d, left) => besideAt left d treePicture) (treesAhead viewDepth lv g.pos g.facing)
+      gates = [p | ((f, p), _) <- g.dungeon.links, f == g.floor]
+      trees = map (\(d, side) => maybe (standingAt False 90 d treePicture) (\left => besideAt left d treePicture) side)
+                  (treesAhead viewDepth gates lv g.pos g.facing)
       props = sortBy (\a, b => compare a.dist b.dist) (things ++ trees)
       -- the dark hides the corridor, not the monsters met in it
       dark = maybe (inDarkness g) (const False) (inBattle g)

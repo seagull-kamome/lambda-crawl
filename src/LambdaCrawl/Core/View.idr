@@ -82,29 +82,34 @@ propsAhead n lv p d = go 0 n p
           here = if i > 0 && shown f then [(i, f)] else []
       in if edgeAt lv q d /= Open then here else here ++ go (S i) k (offset d q)
 
-||| The trees beside the road ahead in the open world: for each band from
-||| the first on, until an edge ahead that is not open, a tree on the left
-||| or right where the cell beside is open grass or forest path and its
-||| place picks it (about one cell in three, always the same cells).
+||| The trees in sight in the open world: for each band from the first on,
+||| until an edge ahead that is not open, a tree on the left (`Just True`),
+||| on the right (`Just False`) or straight ahead (`Nothing`) where that cell
+||| is open grass or forest path, is not one of the cells in `clear` (the
+||| entrances) and its place picks it (about one cell in three, so a tree
+||| stays on its cell whichever way the party looks).
 export
-treesAhead : Nat -> Level -> Pos -> Dir -> List (Nat, Bool)
-treesAhead n lv p d = if not (isOutdoor lv) then [] else go 0 n p
+treesAhead : Nat -> List Pos -> Level -> Pos -> Dir -> List (Nat, Maybe Bool)
+treesAhead n clear lv p d = if not (isOutdoor lv) then [] else go 0 n p
   where
     grassy : Ground -> Bool
     grassy Meadow = True
     grassy ForestPath = True
     grassy _ = False
 
-    tree : Pos -> Dir -> Bool
-    tree q side =
-      let r = offset side q
-      in edgeAt lv q side == Open && grassy (groundAt lv r) && (r.x * 7 + r.y * 13) `mod` 3 == 0
+    picked : Pos -> Bool
+    picked r = grassy (groundAt lv r) && not (elem r clear) && (r.x * 7 + r.y * 13) `mod` 3 == 0
 
-    go : Nat -> Nat -> Pos -> List (Nat, Bool)
+    tree : Pos -> Dir -> Bool
+    tree q side = edgeAt lv q side == Open && picked (offset side q)
+
+    go : Nat -> Nat -> Pos -> List (Nat, Maybe Bool)
     go _ Z _ = []
     go i (S k) q =
       let here = if i == 0 then []
-                 else (if tree q (turnLeft d) then [(i, True)] else []) ++ (if tree q (turnRight d) then [(i, False)] else [])
+                 else (if tree q (turnLeft d) then [(i, Just True)] else [])
+                      ++ (if tree q (turnRight d) then [(i, Just False)] else [])
+                      ++ (if picked q then [(i, Nothing)] else [])
       in if edgeAt lv q d /= Open then here else here ++ go (S i) k (offset d q)
 
 ||| The bands of the `n` cells from the party's own cell forward.
