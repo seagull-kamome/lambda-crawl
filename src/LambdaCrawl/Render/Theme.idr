@@ -312,12 +312,32 @@ torchRGB s =
   else if s.u >= 26 && s.u < 38 && s.v >= 28 && s.v < 40 then Just (False, (44, 40, 36))
   else Nothing
 
+||| A window in each plaster panel of a house, between the beams.
+windowAt : Spot -> Bool
+windowAt s = s.du <= 4 && s.v >= 24 && s.v < 36 && s.u `mod` 16 >= 5 && s.u `mod` 16 < 11
+
+||| Whether the lamps are lit indoors: from dusk till dawn.
+lampsLit : Phase -> Bool
+lampsLit Dusk = True
+lampsLit Night = True
+lampsLit _ = False
+
+||| The wall of a house: its windows dark glass by day and lit, as bright
+||| far away as near, from dusk till dawn.
+houseFace : Lighting -> Bool -> Spot -> Color
+houseFace lt facing s =
+  if windowAt s
+     then if lampsLit lt.phase then rgb (255, 212, 120) else rgb (litRGB lt False s.dist (60, 76, 96))
+     else rgb (litRGB lt False s.dist (wallRGB facing Building Face s))
+
 ||| The colour of the surface at pixel (x, y) of the view.
 export
 surfaceColorAt : Lighting -> Int -> Int -> Surface -> Color
 surfaceColorAt lt _ _ (Ceil _ s) = rgb (litRGB lt True s.dist (ceilRGB s))
 surfaceColorAt lt x y Sky = rgb (skyAt lt.phase x y)
 surfaceColorAt lt _ _ (Floor _ g s) = rgb (litRGB lt (indoorGround g) s.dist (groundRGB g s))
+surfaceColorAt lt _ _ (Front _ Building Face s) = houseFace lt True s
+surfaceColorAt lt _ _ (Side _ Building Face s) = houseFace lt False s
 surfaceColorAt lt _ _ (Front _ k p s) = rgb (litRGB lt (indoor k) s.dist (wallRGB True k p s))
 surfaceColorAt lt _ _ (Side d k Face s) =
   case (if torchAt lt d then torchRGB s else Nothing) of
