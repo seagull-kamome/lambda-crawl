@@ -130,6 +130,37 @@ moveTests =
           (run [Forward, TurnRight, Forward, TurnLeft, TurnLeft, TurnLeft, Forward] start).visited
   ]
 
+||| `[0 .. n]`.
+natsTo : Nat -> List Nat
+natsTo Z = [Z]
+natsTo (S k) = natsTo k ++ [S k]
+
+||| Every number no greater than the one before.
+falling : List Int -> Bool
+falling (a :: b :: rest) = b <= a && falling (b :: rest)
+falling _ = True
+
+||| The courses of bricks (v / 16) down the middle of a stone wall `n`
+||| cells ahead.
+frontCourses : Nat -> List Int
+frontCourses n =
+  let bands = replicate n (rockBand Open Wall Wall Wall Wall) ++ [rockBand Wall Wall Wall Wall Wall]
+      column = map (\row => maybe Void id (getAt 24 row)) (pixelRows bands)
+  in nub (mapMaybe course column)
+  where
+    course : Surface -> Maybe Int
+    course (Front _ _ Face s) = Just (s.v `div` 16)
+    course _ = Nothing
+
+||| Meadow at `dist` sixteenths of a cell, by day, too far for its speckle.
+groundAt : Int -> Color
+groundAt d = surfaceColorAt plainLight 0 30 (Floor 0 Meadow (MkSpot 0 0 d 64 64))
+
+||| How much bluer than red a colour is.
+blueness : Color -> Int
+blueness (RGB r _ b) = cast b - cast r
+blueness _ = 0
+
 viewTests : List Result
 viewTests =
   [ check "bands facing north"
@@ -149,6 +180,15 @@ viewTests =
   , check "picture is left-right symmetric in a closed corridor"
           True (let p = asciiView (replicate 4 (rockBand Open Wall Wall Wall Wall))
                 in map (pack . reverse . unpack) p == p)
+  , check "light never grows with distance, indoors or out" (True, True)
+          (let ds = map cast (natsTo 100)
+           in (falling (map (lightAlong True) ds), falling (map (lightAlong False) ds)))
+  , check "a wall shows its four courses of bricks from one cell away and from two" ([0, 1, 2, 3], [0, 1, 2, 3])
+          (frontCourses 1, frontCourses 2)
+  , check "far ground fades into the blue of the sky" True
+          (blueness (groundAt 60) > blueness (groundAt 4))
+  , check "beyond the light a dungeon is the colour of its gloom" (RGB 40 8 0)
+          (surfaceColorAt (siteLight Day (Just Volcano)) 0 0 Void)
   , check "automap marks the player" [(14, 5, '^')]
           (map (\(x, y, c, _) => (x, y, c)) (filter isPlayer (automap start)))
   , check "outdoors the automap marks the player in the right half of its cell" [(14, 5, '^')]
