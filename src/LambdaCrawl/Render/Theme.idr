@@ -258,6 +258,29 @@ litRGB lt False dist c = mix (lightAlong False dist) (shade (dayLight lt.phase) 
 ceilRGB : Spot -> (Int, Int, Int)
 ceilRGB s = if not (tooFine 64 s.dv) && s.v < max 6 s.dv then (62, 48, 36) else (40, 42, 58)
 
+||| The colours of the pictures: monsters and things in the view.  An
+||| unknown character shows magenta.
+paintRGB : Char -> (Int, Int, Int)
+paintRGB 'g' = (90, 200, 100)
+paintRGB 'G' = (40, 120, 55)
+paintRGB 'w' = (240, 240, 240)
+paintRGB 'k' = (12, 12, 12)
+paintRGB 'b' = (130, 92, 58)
+paintRGB 'r' = (180, 86, 64)
+paintRGB 'p' = (230, 150, 160)
+paintRGB 'y' = (176, 136, 60)
+paintRGB 'W' = (226, 220, 198)
+paintRGB 'v' = (96, 64, 118)
+paintRGB 'V' = (62, 42, 82)
+paintRGB 'z' = (122, 142, 100)
+paintRGB 'c' = (82, 72, 92)
+paintRGB 'o' = (172, 132, 84)
+paintRGB 'R' = (196, 44, 36)
+paintRGB 'O' = (244, 160, 44)
+paintRGB 'B' = (164, 190, 228)
+paintRGB 's' = (150, 150, 160)
+paintRGB _ = (255, 0, 255)
+
 ||| The colour of the surface at pixel (x, y) of the view.
 export
 surfaceColorAt : Lighting -> Int -> Int -> Surface -> Color
@@ -267,28 +290,8 @@ surfaceColorAt lt _ _ (Floor _ g s) = rgb (litRGB lt (indoorGround g) s.dist (gr
 surfaceColorAt lt _ _ (Front _ k p s) = rgb (litRGB lt (indoor k) s.dist (wallRGB True k p s))
 surfaceColorAt lt _ _ (Side _ k p s) = rgb (litRGB lt (indoor k) s.dist (wallRGB False k p s))
 surfaceColorAt lt _ _ Void = rgb lt.gloom
-surfaceColorAt _ _ _ (Paint c) = paint c
-  where
-    paint : Char -> Color
-    paint 'g' = RGB 90 200 100
-    paint 'G' = RGB 40 120 55
-    paint 'w' = RGB 240 240 240
-    paint 'k' = RGB 12 12 12
-    paint 'b' = RGB 130 92 58
-    paint 'r' = RGB 180 86 64
-    paint 'p' = RGB 230 150 160
-    paint 'y' = RGB 176 136 60
-    paint 'W' = RGB 226 220 198
-    paint 'v' = RGB 96 64 118
-    paint 'V' = RGB 62 42 82
-    paint 'z' = RGB 122 142 100
-    paint 'c' = RGB 82 72 92
-    paint 'o' = RGB 172 132 84
-    paint 'R' = RGB 196 44 36
-    paint 'O' = RGB 244 160 44
-    paint 'B' = RGB 164 190 228
-    paint 's' = RGB 150 150 160
-    paint _ = RGB 255 0 255
+surfaceColorAt _ _ _ (Paint c) = rgb (paintRGB c)
+surfaceColorAt lt _ _ (Prop c inside d) = rgb (litRGB lt inside d (paintRGB c))
 
 -------------------------------------------------------------------------------
 -- Terminals without TrueColor

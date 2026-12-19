@@ -84,6 +84,7 @@ data Surface
   | Side Nat Barrier Part Spot   -- a wall along the line of sight
   | Void            -- beyond the last band
   | Paint Char      -- a monster picture; the palette is in `Render.Theme`
+  | Prop Char Bool Int  -- a thing standing in the view: palette, indoors, distance
 
 isDoor : Edge -> Bool
 isDoor Door = True
@@ -250,11 +251,43 @@ indexed = go 0
     go _ [] = []
     go i (x :: xs) = (i, x) :: go (i + 1) xs
 
-||| All pixels, top row first, with monster pictures over the walls; the
-||| first picture covering a pixel wins.
+||| A picture standing in the view `dist` sixteenths of a cell away,
+||| indoors or out, lit like the walls around it.
+public export
+record Standing where
+  constructor MkStanding
+  placed : Placed
+  dist : Int
+  inside : Bool
+
+||| A thing on the floor of the cell in band `d`, in the middle of it,
+||| `pct` percent of the cell wide.
 export
-pixelRowsPlaced : List Band -> List Placed -> List (List Surface)
-pixelRowsPlaced bands pics =
+standingAt : Bool -> Int -> Nat -> List (List Char) -> Standing
+standingAt inside pct d rows =
+  let xm = (boundX d + boundX (S d)) `div` 2
+      ym = (boundY d + boundY (S d)) `div` 2
+      side = ((viewW - 2 * xm) * pct) `div` 100
+      floorRow = viewH - 1 - ym
+  in MkStanding (MkPlaced rows (viewW `div` 2 - side `div` 2) (floorRow - (side * 15) `div` 16) side)
+                (16 * cast d + 8) inside
+
+||| How far away a surface is; the sky and the dark beyond are farthest.
+distOf : Surface -> Int
+distOf (Ceil _ s) = s.dist
+distOf (Floor _ _ s) = s.dist
+distOf (Front _ _ _ s) = s.dist
+distOf (Side _ _ _ s) = s.dist
+distOf (Prop _ _ d) = d
+distOf (Paint _) = 0
+distOf _ = 100000
+
+||| All pixels, top row first.  Monster pictures cover everything, the
+||| first covering a pixel winning; a standing thing (nearest first) only
+||| shows where it is nearer than the surface behind it.
+export
+pixelRowsScene : List Band -> List Standing -> List Placed -> List (List Surface)
+pixelRowsScene bands props pics =
   map (\y => map (\x => pixel x y) (upTo viewW)) (upTo viewH)
   where
     paintAt : List Placed -> Int -> Int -> Maybe Char
@@ -263,10 +296,21 @@ pixelRowsPlaced bands pics =
                               Just c => Just c
                               Nothing => paintAt ps x y
 
+    propAt : List Standing -> Int -> Int -> Surface -> Surface
+    propAt [] _ _ s = s
+    propAt (p :: ps) x y s = case placedAt p.placed x y of
+                               Just c => if p.dist < distOf s then Prop c p.inside p.dist else propAt ps x y s
+                               Nothing => propAt ps x y s
+
     pixel : Int -> Int -> Surface
     pixel x y = case paintAt pics x y of
                   Just c => Paint c
-                  Nothing => surfaceAt bands x y
+                  Nothing => propAt props x y (surfaceAt bands x y)
+
+||| All pixels with monster pictures over the walls.
+export
+pixelRowsPlaced : List Band -> List Placed -> List (List Surface)
+pixelRowsPlaced bands pics = pixelRowsScene bands [] pics
 
 ||| All pixels with at most one picture, in the middle.
 export
@@ -329,6 +373,7 @@ surfaceChar (Front _ _ SealPanel _) = 'S'
 surfaceChar (Side _ _ SealPanel _) = 'S'
 surfaceChar Void = ' '
 surfaceChar (Paint c) = c
+surfaceChar (Prop c _ _) = c
 
 export
 asciiViewWith : List Band -> Maybe (List (List Char)) -> List String

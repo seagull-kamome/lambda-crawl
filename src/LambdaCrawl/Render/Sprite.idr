@@ -4,6 +4,7 @@
 module LambdaCrawl.Render.Sprite
 
 import LambdaCrawl.Core.Monster
+import LambdaCrawl.Core.Level
 
 %default total
 
@@ -492,6 +493,78 @@ fireGiant =
   , "................"
   , "................"
   ]
+
+||| A chest on the floor: dark wood bound with brass.
+chestRows : List String
+chestRows =
+  [ "................"
+  , "................"
+  , "................"
+  , "................"
+  , "................"
+  , "................"
+  , "..bbbbbbbbbbbb.."
+  , ".bkbbbbbbbbbbkb."
+  , ".bbbbbbbbbbbbbb."
+  , ".yyyyyyyyyyyyyy."
+  , ".bbbbbbyybbbbbb."
+  , ".bbbbbbkkbbbbbb."
+  , ".bbbbbbbbbbbbbb."
+  , ".bbbbbbbbbbbbbb."
+  , ".yyyyyyyyyyyyyy."
+  , "................"
+  ]
+
+||| Stairs going down: steps into a dark hole in the floor.
+downRows : List String
+downRows =
+  [ "................"
+  , "................"
+  , "................"
+  , "................"
+  , "................"
+  , "................"
+  , "................"
+  , "................"
+  , "..ssssssssssss.."
+  , ".sWWWWWWWWWWWWs."
+  , ".skkkkkkkkkkkks."
+  , ".skWWWWWWWWWWks."
+  , ".skkkkkkkkkkkks."
+  , ".skkWWWWWWWWkks."
+  , ".skkkkkkkkkkkks."
+  , "................"
+  ]
+
+||| Stairs going up: stone steps rising away.
+upRows : List String
+upRows =
+  [ "................"
+  , "................"
+  , "................"
+  , "................"
+  , "......WWWW......"
+  , "......ssss......"
+  , ".....WWWWWW....."
+  , ".....ssssss....."
+  , "....WWWWWWWW...."
+  , "....ssssssss...."
+  , "...WWWWWWWWWW..."
+  , "...ssssssssss..."
+  , "..WWWWWWWWWWWW.."
+  , "..ssssssssssss.."
+  , "..ssssssssssss.."
+  , "................"
+  ]
+
+||| The picture of a thing on the floor, if it has one, and how much of
+||| the cell's width it takes, in percent.
+export
+propPicture : Feature -> Maybe (Int, List (List Char))
+propPicture Chest = Just (70, map unpack chestRows)
+propPicture DownStairs = Just (100, map unpack downRows)
+propPicture UpStairs = Just (100, map unpack upRows)
+propPicture _ = Nothing
 
 export
 sprite : MonsterKind -> List (List Char)

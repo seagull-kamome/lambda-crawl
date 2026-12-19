@@ -67,6 +67,30 @@ for name, floor, var in SCENES:
     rs, x, y = start(var)
     d = max(DIRS, key=lambda d: run(rs, x, y, d))
     write(name, floor, x, y, d)
+
+
+def sight(rs, want, ahead):
+    """A cell and facing from which `want` lies `ahead` open cells away."""
+    h, w = (len(rs) - 1) // 2, (len(rs[0]) - 1) // 2
+    for y in range(h):
+        for x in range(w):
+            if rs[2 * y + 1][2 * x + 1] not in '.<':
+                continue
+            for d, (dx, dy) in DIRS.items():
+                if run(rs, x, y, d) >= ahead:
+                    tx, ty = x + dx * ahead, y + dy * ahead
+                    if rs[2 * ty + 1][2 * tx + 1] == want:
+                        return x, y, d
+
+
+for want, label in (('$', 'chest'), ('>', 'down'), ('<', 'up')):
+    for name, floor, var in SCENES:
+        hit = sight(rows(var), want, 2)
+        near = sight(rows(var), want, 1)
+        if hit and near:
+            write('%s-%s' % (label, name), floor, *hit)
+            write('%s1-%s' % (label, name), floor, *near)
+            break
 for name, clock in (('world-dawn', 390), ('world-day', 600), ('world-dusk', 1080), ('world-night', 1260)):
     write(name, 3, 30, 20, 'N', clock)
 for name, clock in (('town-day', 600), ('town-night', 1260)):

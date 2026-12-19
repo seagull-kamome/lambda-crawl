@@ -130,6 +130,18 @@ moveTests =
           (run [Forward, TurnRight, Forward, TurnLeft, TurnLeft, TurnLeft, Forward] start).visited
   ]
 
+||| A small level from rows, or an empty one if they do not parse.
+strip : List String -> Level
+strip rows = either (const level) id (parseLevel "strip" rows)
+
+isSide, isFront, isProp : Surface -> Bool
+isSide (Side _ _ _ _) = True
+isSide _ = False
+isFront (Front _ _ _ _) = True
+isFront _ = False
+isProp (Prop _ _ _) = True
+isProp _ = False
+
 ||| `[0 .. n]`.
 natsTo : Nat -> List Nat
 natsTo Z = [Z]
@@ -180,6 +192,21 @@ viewTests =
   , check "picture is left-right symmetric in a closed corridor"
           True (let p = asciiView (replicate 4 (rockBand Open Wall Wall Wall Wall))
                 in map (pack . reverse . unpack) p == p)
+  , check "a chest two cells ahead is drawn in band 2" [(2, Chest)]
+          (propsAhead 4 (strip ["+-+-+-+-+", "|. . $ .|", "+-+-+-+-+"]) (MkPos 0 0) East)
+  , check "but not behind a wall" []
+          (propsAhead 4 (strip ["+-+-+-+-+", "|. .|$ .|", "+-+-+-+-+"]) (MkPos 0 0) East)
+  , check "nor on the party's own cell" []
+          (propsAhead 4 (strip ["+-+-+-+-+", "|$ . . .|", "+-+-+-+-+"]) (MkPos 0 0) East)
+  , check "stairs are drawn and traps are not" [(2, DownStairs), (3, UpStairs)]
+          (propsAhead 4 (strip ["+-+-+-+-+", "|. ^ > <|", "+-+-+-+-+"]) (MkPos 0 0) East)
+  , check "a thing shows only in front of what is behind it" (True, True, True)
+      (let bands = [rockBand Open Wall Wall Wall Wall, rockBand Wall Wall Wall Wall Wall]
+           block = replicate 16 (replicate 16 'b')
+           far = pixelRowsScene bands [MkStanding (MkPlaced block 0 0 48) 40 True] []
+           near = pixelRowsScene bands [MkStanding (MkPlaced block 0 0 48) 4 True] []
+           at = \rows, x, y => maybe Void id (getAt y rows >>= getAt x)
+       in (isSide (at far 2 20), isFront (at far 24 20), isProp (at near 24 20)))
   , check "light never grows with distance, indoors or out" (True, True)
           (let ds = map cast (natsTo 100)
            in (falling (map (lightAlong True) ds), falling (map (lightAlong False) ds)))
@@ -804,6 +831,9 @@ spellTests =
   , check "the new chests hold the cloak and the sword" (True, True)
       (( elem (Gear Cloak) (step Interact ({ party $= map ({ hp := 99, maxHp := 99 }) } (onFloor 1 (MkPos 9 5) North))).inventory
        , elem (Gear Sword) (step Interact (onFloor 2 (MkPos 9 9) North)).inventory ))
+  , check "an opened chest is no longer drawn" (True, False)
+      (let g = { party $= map ({ hp := 99, maxHp := 99 }) } (onFloor 1 (MkPos 9 5) North)
+       in (featureAt (currentLevel g) (MkPos 9 5) == Chest, featureAt (currentLevel (step Interact g)) (MkPos 9 5) == Chest))
   ]
 
 

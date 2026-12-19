@@ -60,6 +60,27 @@ band lv d p =
             (barrierAt lv (offset l p) d) (barrierAt lv (offset r p) d)
             (isOutdoor lv)
 
+||| What stands on the floor of the cells ahead that the view shows: a
+||| chest or stairs, with the band it is in, nearest first.  The party's own
+||| cell and anything past the first edge that is not open are left out;
+||| traps and other hidden things are never shown.
+export
+propsAhead : Nat -> Level -> Pos -> Dir -> List (Nat, Feature)
+propsAhead n lv p d = go 0 n p
+  where
+    shown : Feature -> Bool
+    shown Chest = True
+    shown UpStairs = True
+    shown DownStairs = True
+    shown _ = False
+
+    go : Nat -> Nat -> Pos -> List (Nat, Feature)
+    go _ Z _ = []
+    go i (S k) q =
+      let f = featureAt lv q
+          here = if i > 0 && shown f then [(i, f)] else []
+      in if edgeAt lv q d /= Open then here else here ++ go (S i) k (offset d q)
+
 ||| The bands of the `n` cells from the party's own cell forward.
 export
 viewBands : Nat -> Level -> Pos -> Dir -> List Band
