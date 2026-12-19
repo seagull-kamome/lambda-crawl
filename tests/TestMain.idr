@@ -187,7 +187,7 @@ viewTests =
           (frontCourses 1, frontCourses 2)
   , check "far ground fades into the blue of the sky" True
           (blueness (groundAt 60) > blueness (groundAt 4))
-  , check "beyond the light a dungeon is the colour of its gloom" (RGB 40 6 0)
+  , check "beyond the light a dungeon is the colour of its gloom" (RGB 40 8 0)
           (surfaceColorAt (siteLight Day (Just Volcano)) 0 0 Void)
   , check "automap marks the player" [(14, 5, '^')]
           (map (\(x, y, c, _) => (x, y, c)) (filter isPlayer (automap start)))

@@ -40,19 +40,16 @@ lightAlong inside dist =
       t = if inside then light else lightOut
   in (t d * (16 - f) + t (S d) * f) `div` 16
 
-||| One channel, 0 to 255.
+||| One channel, 0 to 255, in steps of 4: neighbouring cells then more
+||| often share a colour, and the terminal is sent fewer colour changes.
 byte : Int -> Bits8
-byte v = cast (max 0 (min 255 v))
+byte v = cast (max 0 (min 252 ((v + 2) `div` 4 * 4)))
 
 rgb : (Int, Int, Int) -> Color
 rgb (r, g, b) = RGB (byte r) (byte g) (byte b)
 
 shade : Int -> (Int, Int, Int) -> (Int, Int, Int)
 shade pct (r, g, b) = ((r * pct) `div` 100, (g * pct) `div` 100, (b * pct) `div` 100)
-
-||| `a` brightened or darkened by `n` on every channel.
-lift : Int -> (Int, Int, Int) -> (Int, Int, Int)
-lift n (r, g, b) = (r + n, g + n, b + n)
 
 ||| `pct` percent of `a` and the rest of `b`.
 mix : Int -> (Int, Int, Int) -> (Int, Int, Int) -> (Int, Int, Int)
@@ -62,10 +59,6 @@ mix pct (r, g, b) (r', g', b') =
 ||| A cheap, fixed speckle in 0..7 for (x, y).
 speckle : Int -> Int -> Int
 speckle x y = (x * 37 + y * 91 + (x * y) `mod` 13) `mod` 8
-
-||| A small fixed variation, -2 to 2, for the `i`th brick of course `c`.
-jitter : Int -> Int -> Int
-jitter c i = (c * 7 + i * 13 + (c * i) `mod` 5) `mod` 5 - 2
 
 ||| Whether this pixel holds a line that repeats every `n` along a
 ||| coordinate whose pixels span `step`: one pixel wide whatever the
@@ -87,12 +80,11 @@ bricks courses perCourse face joint s =
       bw = 64 `div` perCourse
       c = s.v `div` ch
       off = if c `mod` 2 == 0 then 0 else bw `div` 2
-      i = (s.u + off) `div` bw
   in if tooFine ch s.dv then face
      else if onLine ch s.dv s.v then joint
-     else if tooFine bw s.du then lift (3 * jitter c 0) face
+     else if tooFine bw s.du then face
      else if onLine bw s.du (s.u + off) then joint
-     else lift (4 * jitter c i) face
+     else face
 
 ||| Square slabs, `n` to a cell each way, with seams between.
 slabs : Int -> (Int, Int, Int) -> (Int, Int, Int) -> Spot -> (Int, Int, Int)
@@ -100,7 +92,7 @@ slabs n face seam s =
   let w = 64 `div` n
   in if tooFine w s.du || tooFine w s.dv then face
      else if onLine w s.du s.u || onLine w s.dv s.v then seam
-     else lift (3 * jitter (s.v `div` w) (s.u `div` w)) face
+     else face
 
 ||| A speckle scaled to the surface: four texture units to a dot.  Far
 ||| away, where two dots across fall in a pixel, the plain colour.  (Along
