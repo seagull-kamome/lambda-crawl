@@ -6,6 +6,7 @@
 module LambdaCrawl.Render.Theme
 
 import LambdaCrawl.Core.Terrain
+import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Clock
 import LambdaCrawl.Render.Raster
 import TermUI.Style
@@ -20,21 +21,7 @@ light 2 = 48
 light 3 = 32
 light _ = 22
 
-scaled : Int -> (Int, Int, Int) -> Color
-scaled pct (r, g, b) = RGB (ch r) (ch g) (ch b)
-  where
-    ch : Int -> Bits8
-    ch v = cast ((v * pct) `div` 100)
-
-wall : Bool -> Part -> (Int, Int, Int)
-wall _ Rim = (52, 46, 40)
-wall _ DoorPanel = (150, 96, 48)
-wall _ LockPanel = (98, 104, 118)
-wall _ SealPanel = (120, 70, 150)
-wall True Face = (176, 166, 146)
-wall False Face = (134, 126, 110)
-
-||| Outdoors the light falls off more gently.
+||| Out of doors the air is clearer.
 lightOut : Nat -> Int
 lightOut 0 = 100
 lightOut 1 = 86
@@ -42,69 +29,141 @@ lightOut 2 = 74
 lightOut 3 = 64
 lightOut _ = 56
 
-||| A cheap, fixed speckle in 0..7 for pixel (x, y).
-speckle : Int -> Int -> Int
-speckle x y = (x * 37 + y * 91 + (x * y) `mod` 13) `mod` 8
+||| The light at `dist` sixteenths of a cell, read from a table of light per
+||| band between the bands' middles, so it falls off without steps.
+export
+lightAlong : Bool -> Int -> Int
+lightAlong inside dist =
+  let k = max 0 (dist - 8)
+      d = cast {to = Nat} (k `div` 16)
+      f = k `mod` 16
+      t = if inside then light else lightOut
+  in (t d * (16 - f) + t (S d) * f) `div` 16
+
+||| One channel, 0 to 255.
+byte : Int -> Bits8
+byte v = cast (max 0 (min 255 v))
+
+rgb : (Int, Int, Int) -> Color
+rgb (r, g, b) = RGB (byte r) (byte g) (byte b)
 
 shade : Int -> (Int, Int, Int) -> (Int, Int, Int)
 shade pct (r, g, b) = ((r * pct) `div` 100, (g * pct) `div` 100, (b * pct) `div` 100)
 
-||| The colour of a patch of ground at pixel (x, y).
-groundRGB : Ground -> Int -> Int -> (Int, Int, Int)
-groundRGB StoneFloor _ _ = (96, 80, 62)
-groundRGB SandstoneFloor x y = if x `mod` 6 == 0 || y `mod` 4 == 0 then (118, 94, 62) else (150, 120, 80)
-groundRGB Meadow x y = case speckle x y of
+||| `a` brightened or darkened by `n` on every channel.
+lift : Int -> (Int, Int, Int) -> (Int, Int, Int)
+lift n (r, g, b) = (r + n, g + n, b + n)
+
+||| `pct` percent of `a` and the rest of `b`.
+mix : Int -> (Int, Int, Int) -> (Int, Int, Int) -> (Int, Int, Int)
+mix pct (r, g, b) (r', g', b') =
+  ((r * pct + r' * (100 - pct)) `div` 100, (g * pct + g' * (100 - pct)) `div` 100, (b * pct + b' * (100 - pct)) `div` 100)
+
+||| A cheap, fixed speckle in 0..7 for (x, y).
+speckle : Int -> Int -> Int
+speckle x y = (x * 37 + y * 91 + (x * y) `mod` 13) `mod` 8
+
+||| A small fixed variation, -2 to 2, for the `i`th brick of course `c`.
+jitter : Int -> Int -> Int
+jitter c i = (c * 7 + i * 13 + (c * i) `mod` 5) `mod` 5 - 2
+
+||| Whether this pixel holds a line that repeats every `n` along a
+||| coordinate whose pixels span `step`: one pixel wide whatever the
+||| distance.
+onLine : Int -> Int -> Int -> Bool
+onLine n step c = c `mod` n < step
+
+||| Too fine to draw: a line every `n` that would fall on every other pixel
+||| or closer.
+tooFine : Int -> Int -> Bool
+tooFine n step = 2 * step >= n
+
+||| Courses of bricks: `courses` to a cell, `perCourse` bricks to a course,
+||| every other course set off by half a brick.  `face` and `joint` are the
+||| brick and the mortar.  Far away the joints go first, then the courses.
+bricks : Int -> Int -> (Int, Int, Int) -> (Int, Int, Int) -> Spot -> (Int, Int, Int)
+bricks courses perCourse face joint s =
+  let ch = 64 `div` courses
+      bw = 64 `div` perCourse
+      c = s.v `div` ch
+      off = if c `mod` 2 == 0 then 0 else bw `div` 2
+      i = (s.u + off) `div` bw
+  in if tooFine ch s.dv then face
+     else if onLine ch s.dv s.v then joint
+     else if tooFine bw s.du then lift (3 * jitter c 0) face
+     else if onLine bw s.du (s.u + off) then joint
+     else lift (4 * jitter c i) face
+
+||| Square slabs, `n` to a cell each way, with seams between.
+slabs : Int -> (Int, Int, Int) -> (Int, Int, Int) -> Spot -> (Int, Int, Int)
+slabs n face seam s =
+  let w = 64 `div` n
+  in if tooFine w s.du || tooFine w s.dv then face
+     else if onLine w s.du s.u || onLine w s.dv s.v then seam
+     else lift (3 * jitter (s.v `div` w) (s.u `div` w)) face
+
+||| A speckle scaled to the surface: four texture units to a dot.  Far
+||| away, where two dots across fall in a pixel, the plain colour.  (Along
+||| the line of sight a floor is foreshortened anyway, so only `du` counts.)
+speckleAt : Spot -> Int
+speckleAt s = if s.du > 8 then 7 else speckle (s.u `div` 4) (s.v `div` 4)
+
+||| The colour of a patch of ground.
+groundRGB : Ground -> Spot -> (Int, Int, Int)
+groundRGB StoneFloor s = slabs 2 (96, 80, 62) (64, 54, 42) s
+groundRGB SandstoneFloor s = slabs 4 (150, 120, 80) (118, 94, 62) s
+groundRGB Meadow s = case speckleAt s of
   0 => (112, 180, 80)
   1 => (52, 108, 44)
   _ => (72, 142, 60)
-groundRGB ForestPath x y = case speckle x y of
+groundRGB ForestPath s = case speckleAt s of
   0 => (58, 98, 44)
   1 => (70, 60, 38)
   _ => (92, 80, 52)
-groundRGB Boardwalk x y = if x `mod` 5 == 0 then (70, 50, 30) else (138, 102, 64)
-groundRGB Sand x y = if (y + x `div` 6) `mod` 3 == 0 then (182, 156, 100) else (208, 184, 124)
-groundRGB Road x y = case speckle x y of
+groundRGB Boardwalk s = if not (tooFine 16 s.du) && onLine 16 s.du s.u then (70, 50, 30) else (138, 102, 64)
+groundRGB Sand s = if not (tooFine 16 s.dv) && (s.v `div` 16 + s.u `div` 24) `mod` 3 == 0 then (182, 156, 100) else (208, 184, 124)
+groundRGB Road s = case speckleAt s of
   0 => (120, 100, 70)
   1 => (150, 130, 96)
   _ => (138, 116, 82)
-groundRGB Snow x y = if speckle x y == 0 then (196, 206, 222) else (236, 240, 246)
-groundRGB Marsh x y = case speckle x y of
+groundRGB Snow s = if speckleAt s == 0 then (196, 206, 222) else (236, 240, 246)
+groundRGB Marsh s = case speckleAt s of
   0 => (60, 96, 86)
   1 => (92, 112, 60)
   _ => (70, 90, 58)
-groundRGB Cobble x y =
-  if y `mod` 3 == 0 || (x + 2 * ((y `div` 3) `mod` 2)) `mod` 4 == 0 then (84, 82, 80) else (138, 134, 126)
+groundRGB Cobble s = bricks 2 4 (138, 134, 126) (84, 82, 80) s
 
-||| White plaster between dark beams, under a red roof.
-buildingRGB : Int -> Int -> (Int, Int, Int)
-buildingRGB x y =
-  if y < 8 then (if (x + y) `mod` 4 == 0 then (120, 40, 32) else (164, 60, 44))
-  else if y == 8 || x `mod` 10 == 0 then (82, 56, 36) else (222, 214, 196)
+||| White plaster between dark beams, under a red tiled roof.
+buildingRGB : Spot -> (Int, Int, Int)
+buildingRGB s =
+  if s.v < 13 then (if not (tooFine 4 s.dv) && onLine 4 s.dv s.v then (120, 40, 32) else (164, 60, 44))
+  else if onLine 13 s.dv (s.v - 13) && s.v < 13 + max 2 s.dv || onLine 16 s.du s.u then (82, 56, 36)
+  else (222, 214, 196)
 
-||| The colour of a wall face at pixel (x, y), before shading.
-barrierRGB : Barrier -> Int -> Int -> (Int, Int, Int)
-barrierRGB StoneWall _ _ = (176, 166, 146)
-barrierRGB SandstoneWall x y =
-  if y `mod` 3 == 0 || (x + 3 * ((y `div` 3) `mod` 2)) `mod` 6 == 0 then (140, 108, 68) else (198, 162, 106)
-barrierRGB Hedge x y = if speckle x y < 2 then (84, 152, 62) else (46, 104, 42)
-barrierRGB Trees x y =
-  if y < 19
-     then case speckle x y of
+||| The colour of a wall face, before shading.
+barrierRGB : Barrier -> Spot -> (Int, Int, Int)
+barrierRGB StoneWall s = bricks 4 2 (176, 166, 146) (118, 110, 98) s
+barrierRGB SandstoneWall s = bricks 3 2 (198, 162, 106) (140, 108, 68) s
+barrierRGB Hedge s = if speckleAt s < 2 then (84, 152, 62) else (46, 104, 42)
+barrierRGB Trees s =
+  if s.v < 30
+     then case speckleAt s of
             0 => (70, 140, 56)
             1 => (24, 68, 28)
             _ => (40, 102, 40)
-     else if x `mod` 5 < 2 then (96, 64, 36) else (28, 58, 28)
-barrierRGB DeepWater x y = if (x + 2 * y) `mod` 7 == 0 then (120, 168, 224) else (36, 78, 150)
-barrierRGB Dune _ y = if y `mod` 4 == 0 then (160, 120, 72) else (192, 152, 94)
-barrierRGB Mountain x y =
-  if y < 12 && speckle x y > 1 then (222, 224, 232)
-  else if speckle x y == 0 then (132, 122, 114) else (106, 98, 92)
-barrierRGB Building x y = buildingRGB x y
-barrierRGB Pines x y =
-  if y < 19
-     then if (x + y) `mod` 5 == 0 then (236, 240, 246) else if speckle x y == 0 then (40, 80, 64) else (24, 60, 48)
-     else if x `mod` 5 < 2 then (88, 60, 36) else (232, 236, 242)
-barrierRGB Reeds x y = if x `mod` 3 == 0 then (150, 150, 80) else if y < 10 then (122, 128, 66) else (64, 92, 54)
+     else if (s.u `div` 4) `mod` 4 < 2 then (96, 64, 36) else (28, 58, 28)
+barrierRGB DeepWater s = if (s.u `div` 4 + 2 * (s.v `div` 4)) `mod` 7 == 0 && s.du <= 8 then (120, 168, 224) else (36, 78, 150)
+barrierRGB Dune s = if (s.v `div` 6) `mod` 4 == 0 && s.dv <= 6 then (160, 120, 72) else (192, 152, 94)
+barrierRGB Mountain s =
+  if s.v < 19 && speckleAt s > 1 then (222, 224, 232)
+  else if speckleAt s == 0 then (132, 122, 114) else (106, 98, 92)
+barrierRGB Building s = buildingRGB s
+barrierRGB Pines s =
+  if s.v < 30
+     then if (s.u `div` 4 + s.v `div` 4) `mod` 5 == 0 && s.du <= 8 then (236, 240, 246) else if speckleAt s == 0 then (40, 80, 64) else (24, 60, 48)
+     else if (s.u `div` 4) `mod` 4 < 2 then (88, 60, 36) else (232, 236, 242)
+barrierRGB Reeds s =
+  if (s.u `div` 5) `mod` 3 == 0 && s.du <= 8 then (150, 150, 80) else if s.v < 16 then (122, 128, 66) else (64, 92, 54)
 
 indoor : Barrier -> Bool
 indoor StoneWall = True
@@ -116,18 +175,22 @@ indoorGround StoneFloor = True
 indoorGround SandstoneFloor = True
 indoorGround _ = False
 
-lit : Bool -> Nat -> Int
-lit True d = light d
-lit False d = lightOut d
+||| Planks of a wooden door, the bands of an iron one, the seal's sigil.
+panelRGB : Part -> Spot -> (Int, Int, Int)
+panelRGB DoorPanel s = if not (tooFine 12 s.du) && onLine 12 s.du s.u then (104, 64, 32) else (150, 96, 48)
+panelRGB LockPanel s =
+  if not (tooFine 32 s.dv) && (s.v `mod` 32) `div` (max 1 s.dv) == 1 then (64, 68, 80) else (98, 104, 118)
+panelRGB SealPanel s =
+  let cu = s.u - 32
+      cv = s.v - 40
+  in if s.du <= 8 && abs (cu * cu + cv * cv - 196) < 60 then (196, 150, 230) else (120, 70, 150)
+panelRGB _ _ = (0, 0, 0)
 
-||| The rock dungeon keeps its own wall colours, panels and rims.
-wallRGB : Bool -> Barrier -> Part -> Int -> Int -> (Int, Int, Int)
-wallRGB facing StoneWall p _ _ = wall facing p
-wallRGB _ _ DoorPanel _ _ = (150, 96, 48)
-wallRGB _ _ LockPanel _ _ = (98, 104, 118)
-wallRGB _ _ SealPanel _ _ = (120, 70, 150)
-wallRGB facing k Rim x y = shade (if indoor k then 55 else 85) (barrierRGB k x y)
-wallRGB facing k Face x y = if facing then barrierRGB k x y else shade 80 (barrierRGB k x y)
+||| A wall facing the party or along the line of sight, before light.
+wallRGB : Bool -> Barrier -> Part -> Spot -> (Int, Int, Int)
+wallRGB facing k Rim s = shade (if indoor k then 45 else 85) (barrierRGB k s)
+wallRGB facing k Face s = if facing then barrierRGB k s else shade 80 (barrierRGB k s)
+wallRGB _ _ p s = panelRGB p s
 
 ||| The sky, lighter towards the horizon.
 skyRGB : Int -> (Int, Int, Int)
@@ -148,20 +211,70 @@ skyAt Dawn _ y = (190 + 2 * y, 120 + 4 * y, 100 + 4 * y)
 skyAt Dusk _ y = (150 + 4 * y, 70 + 3 * y, 80 + 2 * y)
 skyAt Night x y = if (x * 7 + y * 13) `mod` 37 == 0 then (220, 220, 236) else (10 + y, 14 + y, 40 + 2 * y)
 
-||| Light at depth `d`, dimmed outdoors by the time of day.
-litAt : Phase -> Bool -> Nat -> Int
-litAt ph inside d = if inside then lit True d else (lit False d * dayLight ph) `div` 100
+||| The haze far ground fades into: the sky just above the horizon.
+haze : Phase -> (Int, Int, Int)
+haze ph = skyAt ph 1 (horizon - 1)
 
-||| The colour of the surface at pixel (x, y) of the view, at this time of
-||| day (`Day` underground).
+||| How the view is lit: the time of day (`Day` underground), and, under
+||| ground, the colour of the light near the party, in percent of each
+||| channel, and of the gloom it fades into.
+public export
+record Lighting where
+  constructor MkLighting
+  phase : Phase
+  glow : (Int, Int, Int)
+  gloom : (Int, Int, Int)
+
+||| Plain daylight and a black gloom.
 export
-surfaceColorAt : Phase -> Int -> Int -> Surface -> Color
-surfaceColorAt _ _ _ (Ceil d _) = scaled (light d) (40, 42, 58)
-surfaceColorAt ph x y Sky = scaled 100 (skyAt ph x y)
-surfaceColorAt ph x y (Floor d g _) = scaled (litAt ph (indoorGround g) d) (groundRGB g x y)
-surfaceColorAt ph x y (Front d k p _) = scaled (litAt ph (indoor k) d) (wallRGB True k p x y)
-surfaceColorAt ph x y (Side d k p _) = scaled (litAt ph (indoor k) d) (wallRGB False k p x y)
-surfaceColorAt _ _ _ Void = RGB 0 0 0
+plainLight : Lighting
+plainLight = MkLighting Day (100, 100, 100) (0, 0, 0)
+
+||| The light of each dungeon: torches in the labyrinth and the castle, blue
+||| in the ice, green in the sewer, red in the volcano.
+export
+siteLight : Phase -> Maybe Site -> Lighting
+siteLight ph Nothing = { phase := ph } plainLight
+siteLight _ (Just s) = uncurry (MkLighting Day) (tint s)
+  where
+    tint : Site -> ((Int, Int, Int), (Int, Int, Int))
+    tint Labyrinth = ((116, 100, 80), (0, 0, 0))
+    tint Temple = ((110, 104, 88), (24, 16, 8))
+    tint Sewer = ((88, 106, 80), (8, 20, 10))
+    tint Wreck = ((86, 102, 108), (4, 14, 22))
+    tint Tomb = ((94, 92, 112), (16, 8, 24))
+    tint IceCave = ((86, 102, 126), (6, 14, 30))
+    tint Mine = ((104, 88, 68), (0, 0, 0))
+    tint Shrine = ((104, 104, 104), (30, 30, 34))
+    tint FrostKeep = ((94, 104, 120), (24, 30, 40))
+    tint Castle = ((114, 100, 82), (0, 0, 0))
+    tint Volcano = ((120, 86, 68), (40, 6, 0))
+    tint Spring = ((86, 108, 112), (4, 22, 26))
+    tint Manor = ((114, 106, 78), (0, 0, 0))
+    tint Jail = ((84, 84, 84), (0, 0, 0))
+
+||| A colour lit at `dist`: indoors tinted by the glow and fading into the
+||| gloom, outdoors dimmed by the time of day and fading into the haze.
+litRGB : Lighting -> Bool -> Int -> (Int, Int, Int) -> (Int, Int, Int)
+litRGB lt True dist c =
+  let (gr, gg, gb) = lt.glow
+      (r, g, b) = c
+  in mix (lightAlong True dist) ((r * gr) `div` 100, (g * gg) `div` 100, (b * gb) `div` 100) lt.gloom
+litRGB lt False dist c = mix (lightAlong False dist) (shade (dayLight lt.phase) c) (haze lt.phase)
+
+||| The ceiling: rough stone crossed by a beam at every cell.
+ceilRGB : Spot -> (Int, Int, Int)
+ceilRGB s = if not (tooFine 64 s.dv) && s.v < max 6 s.dv then (62, 48, 36) else (40, 42, 58)
+
+||| The colour of the surface at pixel (x, y) of the view.
+export
+surfaceColorAt : Lighting -> Int -> Int -> Surface -> Color
+surfaceColorAt lt _ _ (Ceil _ s) = rgb (litRGB lt True s.dist (ceilRGB s))
+surfaceColorAt lt x y Sky = rgb (skyAt lt.phase x y)
+surfaceColorAt lt _ _ (Floor _ g s) = rgb (litRGB lt (indoorGround g) s.dist (groundRGB g s))
+surfaceColorAt lt _ _ (Front _ k p s) = rgb (litRGB lt (indoor k) s.dist (wallRGB True k p s))
+surfaceColorAt lt _ _ (Side _ k p s) = rgb (litRGB lt (indoor k) s.dist (wallRGB False k p s))
+surfaceColorAt lt _ _ Void = rgb lt.gloom
 surfaceColorAt _ _ _ (Paint c) = paint c
   where
     paint : Char -> Color

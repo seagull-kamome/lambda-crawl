@@ -61,13 +61,17 @@ Eq Part where
 
 ||| Where on its surface a pixel lies: `u` across and `v` down (or, on
 ||| floors and ceilings, along the line of sight), both 0 to 63 over one
-||| cell; and how far away it is, in sixteenths of a cell.
+||| cell; how far away it is, in sixteenths of a cell; and how much of `u`
+||| and `v` one pixel spans, so a pattern can draw its lines one pixel
+||| wide and leave out what is too fine to show.
 public export
 record Spot where
   constructor MkSpot
   u : Int
   v : Int
   dist : Int
+  du : Int
+  dv : Int
 
 ||| A surface and the band it belongs to (0 = nearest).  Walls carry the
 ||| barrier they are made of, floors their ground.
@@ -101,6 +105,7 @@ panel CogDoor = LockPanel
 panel RiddleDoor = SealPanel
 panel _ = DoorPanel
 
+export
 horizon : Int
 horizon = viewH `div` 2
 
@@ -115,6 +120,10 @@ clamp64 n = if n < 0 then 0 else if n > 63 then 63 else n
 ||| Where `p` falls in `lo .. hi`, as 0 to 63.
 across : Int -> Int -> Int -> Int
 across lo hi p = clamp64 (((p - lo) * 64) `div` (hi - lo + 1))
+
+||| How much of 0 to 63 one pixel spans over `n` pixels.
+perPixel : Int -> Int
+perPixel n = if n <= 1 then 64 else max 1 (64 `div` n)
 
 ||| The far edge of band `d` on the screen; beyond the last band the
 ||| ground runs on to the horizon.
@@ -134,6 +143,7 @@ groundSpot d x y =
       w = viewW - 2 * xl
       dist = 16 * cast d + f
   in MkSpot (wrap64 (((x - xl) * 64) `div` (if w <= 0 then 1 else w))) (wrap64 (dist * 4)) dist
+            (perPixel w) (perPixel span)
 
 ||| What is overhead in band `d`: the ceiling, or the sky outdoors.
 overhead : Band -> Nat -> Int -> Int -> Surface
@@ -149,7 +159,7 @@ wallOr b d k x y s = if low k && y < horizon then overhead b d x y else s
 ||| The spot of a pixel on a wall facing the party, filling `l..r` x `t..b`
 ||| at the far edge of band `d`.
 frontSpot : Nat -> (l, t, r, b : Int) -> Int -> Int -> Spot
-frontSpot d l t r b x y = MkSpot (across l r x) (across t b y) (16 * cast d + 16)
+frontSpot d l t r b x y = MkSpot (across l r x) (across t b y) (16 * cast d + 16) (perPixel (r - l + 1)) (perPixel (b - t + 1))
 
 ||| A pixel of a wall that faces the party and fills `l..r` x `t..b`.
 facingPart : Edge -> (l, t, r, b : Int) -> Int -> Int -> Part
@@ -186,6 +196,7 @@ sidePixel b d side far sk fk x mx y =
              bot = viewH - 1 - top
              bw = x1 - x0
              spot = MkSpot (across x0 (x1 - 1) mx) (across top bot y) (16 * cast d + ((mx - x0) * 16) `div` bw)
+                           (perPixel bw) (perPixel (bot - top + 1))
          in if y < top || y > bot
                then ceilOrFloor b d x y
                else wallOr b d sk x y $

@@ -5,6 +5,7 @@
 module LambdaCrawl.App.Draw
 
 import LambdaCrawl.Core.Game
+import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.View
@@ -18,25 +19,28 @@ import TermUI.Style
 
 %default covering
 
+||| How the view is lit here and now.
+lighting : Game -> Lighting
+lighting g = siteLight (if underSky g then phaseOf g.clock else Day)
+                       (case placeOf g.dungeon g.floor of
+                          Depth s _ => Just s
+                          _ => Nothing)
+
 export
 drawView : ColorMode -> Canvas -> Game -> IO ()
 drawView cm c g =
   let pics = maybe [] (\b => battleLayout (map sprite (standingKinds b.groups))) (inBattle g)
       bands = viewBands viewDepth (currentLevel g) g.pos g.facing
+      -- the dark hides the corridor, not the monsters met in it
+      dark = maybe (inDarkness g) (const False) (inBattle g)
+      lt = lighting g
   in for_ (indexed (pairRows (pixelRowsPlaced bands pics))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
       putCell c (cast x) (cast y) '▀' (adaptStyle cm (if dark then MkStyle black black 0 0
-                                                       else MkStyle (surfaceColorAt ph x (2 * y) top) (surfaceColorAt ph x (2 * y + 1) bottom) 0 0))
+                                                       else MkStyle (surfaceColorAt lt x (2 * y) top) (surfaceColorAt lt x (2 * y + 1) bottom) 0 0))
   where
-    -- the dark hides the corridor, not the monsters met in it
-    dark : Bool
-    dark = maybe (inDarkness g) (const False) (inBattle g)
-
     black : Color
     black = RGB 0 0 0
-
-    ph : Phase
-    ph = if underSky g then phaseOf g.clock else Day
 
 roleStyle : MapRole -> Style
 roleStyle MapWall = fgColor (RGB 150 140 120) plain
