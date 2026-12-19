@@ -207,6 +207,16 @@ viewTests =
            near = pixelRowsScene bands [MkStanding (MkPlaced block 0 0 48) 4 True] []
            at = \rows, x, y => maybe Void id (getAt y rows >>= getAt x)
        in (isSide (at far 2 20), isFront (at far 24 20), isProp (at near 24 20)))
+  , check "torches hang on every other cell, fixed to the walls" ([True, False, True, False], [False, True, False, True])
+          (let lt = siteLight Day (Just Labyrinth) in
+           (map (torchAt lt) [0, 1, 2, 3], map (torchAt ({ parity := 1 } lt)) [0, 1, 2, 3]))
+  , check "a step forward brings the torch one band nearer" True
+          (let lt = siteLight Day (Just Labyrinth) in torchAt ({ parity := 1 } lt) 1 == torchAt lt 2)
+  , check "there are no torches in the ice" False (any (torchAt (siteLight Day (Just IceCave))) [0, 1, 2, 3])
+  , check "a flame is as bright far away as near" True
+          (let lt = siteLight Day (Just Labyrinth)
+               flame = \d => surfaceColorAt lt 0 0 (Side d StoneWall Face (MkSpot 32 18 (16 * cast d + 8) 4 4))
+           in flame 0 == flame 2)
   , check "light never grows with distance, indoors or out" (True, True)
           (let ds = map cast (natsTo 100)
            in (falling (map (lightAlong True) ds), falling (map (lightAlong False) ds)))

@@ -216,19 +216,32 @@ record Lighting where
   phase : Phase
   glow : (Int, Int, Int)
   gloom : (Int, Int, Int)
+  ||| Whether torches hang on the walls, one every other cell
+  torches : Bool
+  ||| The parity (x + y) of the party's cell, which anchors the torches
+  parity : Int
 
 ||| Plain daylight and a black gloom.
 export
 plainLight : Lighting
-plainLight = MkLighting Day (100, 100, 100) (0, 0, 0)
+plainLight = MkLighting Day (100, 100, 100) (0, 0, 0) False 0
 
 ||| The light of each dungeon: torches in the labyrinth and the castle, blue
 ||| in the ice, green in the sewer, red in the volcano.
 export
 siteLight : Phase -> Maybe Site -> Lighting
 siteLight ph Nothing = { phase := ph } plainLight
-siteLight _ (Just s) = uncurry (MkLighting Day) (tint s)
+siteLight _ (Just s) = MkLighting Day (fst (tint s)) (snd (tint s)) (lit s) 0
   where
+    lit : Site -> Bool
+    lit Labyrinth = True
+    lit Temple = True
+    lit Castle = True
+    lit Manor = True
+    lit Jail = True
+    lit Mine = True
+    lit _ = False
+
     tint : Site -> ((Int, Int, Int), (Int, Int, Int))
     tint Labyrinth = ((116, 100, 80), (0, 0, 0))
     tint Temple = ((110, 104, 88), (24, 16, 8))
@@ -281,6 +294,24 @@ paintRGB 'B' = (164, 190, 228)
 paintRGB 's' = (150, 150, 160)
 paintRGB _ = (255, 0, 255)
 
+||| Whether a torch hangs on the side walls of the cell in band `d`: on
+||| every other cell, counted from where the party stands, so a torch
+||| comes one band nearer with each step forward.
+export
+torchAt : Lighting -> Nat -> Bool
+torchAt lt d = lt.torches && (lt.parity + cast d) `mod` 2 == 0
+
+||| A torch in the middle of a side wall: an iron bracket and a flame.
+||| The flame gives its own light (`True`); the bracket is lit like the
+||| wall.  Too far away to make out, it is left off.
+torchRGB : Spot -> Maybe (Bool, (Int, Int, Int))
+torchRGB s =
+  if s.du > 12 then Nothing
+  else if s.u >= 27 && s.u < 37 && s.v >= 14 && s.v < 22 then Just (True, (255, 236, 140))
+  else if s.u >= 22 && s.u < 42 && s.v >= 10 && s.v < 28 then Just (True, (240, 140, 40))
+  else if s.u >= 26 && s.u < 38 && s.v >= 28 && s.v < 40 then Just (False, (44, 40, 36))
+  else Nothing
+
 ||| The colour of the surface at pixel (x, y) of the view.
 export
 surfaceColorAt : Lighting -> Int -> Int -> Surface -> Color
@@ -288,6 +319,11 @@ surfaceColorAt lt _ _ (Ceil _ s) = rgb (litRGB lt True s.dist (ceilRGB s))
 surfaceColorAt lt x y Sky = rgb (skyAt lt.phase x y)
 surfaceColorAt lt _ _ (Floor _ g s) = rgb (litRGB lt (indoorGround g) s.dist (groundRGB g s))
 surfaceColorAt lt _ _ (Front _ k p s) = rgb (litRGB lt (indoor k) s.dist (wallRGB True k p s))
+surfaceColorAt lt _ _ (Side d k Face s) =
+  case (if torchAt lt d then torchRGB s else Nothing) of
+    Just (True, c) => rgb c
+    Just (False, c) => rgb (litRGB lt True s.dist c)
+    Nothing => rgb (litRGB lt (indoor k) s.dist (wallRGB False k Face s))
 surfaceColorAt lt _ _ (Side _ k p s) = rgb (litRGB lt (indoor k) s.dist (wallRGB False k p s))
 surfaceColorAt lt _ _ Void = rgb lt.gloom
 surfaceColorAt _ _ _ (Paint c) = rgb (paintRGB c)

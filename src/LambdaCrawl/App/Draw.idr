@@ -7,6 +7,7 @@ module LambdaCrawl.App.Draw
 import LambdaCrawl.Core.Game
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Level
+import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.View
@@ -22,10 +23,11 @@ import TermUI.Style
 
 ||| How the view is lit here and now.
 lighting : Game -> Lighting
-lighting g = siteLight (if underSky g then phaseOf g.clock else Day)
-                       (case placeOf g.dungeon g.floor of
-                          Depth s _ => Just s
-                          _ => Nothing)
+lighting g = { parity := (g.pos.x + g.pos.y) `mod` 2 }
+                (siteLight (if underSky g then phaseOf g.clock else Day)
+                           (case placeOf g.dungeon g.floor of
+                              Depth s _ => Just s
+                              _ => Nothing))
 
 export
 drawView : ColorMode -> Canvas -> Game -> IO ()
