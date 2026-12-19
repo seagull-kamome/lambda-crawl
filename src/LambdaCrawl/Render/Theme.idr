@@ -216,19 +216,35 @@ record Lighting where
   phase : Phase
   glow : (Int, Int, Int)
   gloom : (Int, Int, Int)
+  ||| Whether torches hang on the walls, one every other cell
+  torches : Bool
+  ||| The parity (x + y) of the party's cell, which anchors the torches
+  parity : Int
+  ||| Which way the party faces, 0 to 3 from north, which turns the far
+  ||| mountains and the clouds
+  heading : Int
 
 ||| Plain daylight and a black gloom.
 export
 plainLight : Lighting
-plainLight = MkLighting Day (100, 100, 100) (0, 0, 0)
+plainLight = MkLighting Day (100, 100, 100) (0, 0, 0) False 0 0
 
 ||| The light of each dungeon: torches in the labyrinth and the castle, blue
 ||| in the ice, green in the sewer, red in the volcano.
 export
 siteLight : Phase -> Maybe Site -> Lighting
 siteLight ph Nothing = { phase := ph } plainLight
-siteLight _ (Just s) = uncurry (MkLighting Day) (tint s)
+siteLight _ (Just s) = MkLighting Day (fst (tint s)) (snd (tint s)) (lit s) 0 0
   where
+    lit : Site -> Bool
+    lit Labyrinth = True
+    lit Temple = True
+    lit Castle = True
+    lit Manor = True
+    lit Jail = True
+    lit Mine = True
+    lit _ = False
+
     tint : Site -> ((Int, Int, Int), (Int, Int, Int))
     tint Labyrinth = ((116, 100, 80), (0, 0, 0))
     tint Temple = ((110, 104, 88), (24, 16, 8))
@@ -258,37 +274,122 @@ litRGB lt False dist c = mix (lightAlong False dist) (shade (dayLight lt.phase) 
 ceilRGB : Spot -> (Int, Int, Int)
 ceilRGB s = if not (tooFine 64 s.dv) && s.v < max 6 s.dv then (62, 48, 36) else (40, 42, 58)
 
+||| The colours of the pictures: monsters and things in the view.  An
+||| unknown character shows magenta.
+paintRGB : Char -> (Int, Int, Int)
+paintRGB 'g' = (90, 200, 100)
+paintRGB 'G' = (40, 120, 55)
+paintRGB 'w' = (240, 240, 240)
+paintRGB 'k' = (12, 12, 12)
+paintRGB 'b' = (130, 92, 58)
+paintRGB 'r' = (180, 86, 64)
+paintRGB 'p' = (230, 150, 160)
+paintRGB 'y' = (176, 136, 60)
+paintRGB 'W' = (226, 220, 198)
+paintRGB 'v' = (96, 64, 118)
+paintRGB 'V' = (62, 42, 82)
+paintRGB 'z' = (122, 142, 100)
+paintRGB 'c' = (82, 72, 92)
+paintRGB 'o' = (172, 132, 84)
+paintRGB 'R' = (196, 44, 36)
+paintRGB 'O' = (244, 160, 44)
+paintRGB 'B' = (164, 190, 228)
+paintRGB 's' = (150, 150, 160)
+paintRGB _ = (255, 0, 255)
+
+||| Where a column of the view falls on the panorama around the party,
+||| 192 columns wide, one view (48 columns) to each heading.
+panorama : Lighting -> Int -> Int
+panorama lt x = (x + 48 * lt.heading) `mod` 192
+
+||| How many rows the far mountains rise above the horizon at panorama
+||| column `c`: two ridges of different widths laid over each other.
+ridge : Int -> Int
+ridge c = 1 + (abs (c `mod` 32 - 16) * 3) `div` 16 + (abs ((c * 3) `mod` 40 - 20)) `div` 8
+
+||| The clouds: a few flat ellipses at fixed places on the panorama.
+cloudAt : Int -> Int -> Bool
+cloudAt c y = any inside [ (22, 5, 9, 2), (18, 3, 5, 1), (74, 3, 12, 2), (79, 1, 6, 1)
+                         , (128, 7, 8, 1), (168, 4, 11, 2), (164, 2, 5, 1) ]
+  where
+    -- measured against ry + 1 rather than ry, so the ends of a cloud
+    -- are blunt rather than a single pixel
+    inside : (Int, Int, Int, Int) -> Bool
+    inside (cx, cy, rx, ry) =
+      let dx = min (abs (c - cx)) (192 - abs (c - cx))
+          dy = y - cy
+          r = ry + 1
+      in abs dy <= ry && dx * dx * r * r + dy * dy * rx * rx <= rx * rx * r * r
+
+cloudRGB : Phase -> (Int, Int, Int)
+cloudRGB Dawn = (250, 200, 170)
+cloudRGB Day = (240, 244, 250)
+cloudRGB Dusk = (236, 150, 130)
+cloudRGB Night = (0, 0, 0)
+
+||| The sky with far mountains on the horizon, half lost in the haze, and
+||| clouds except at night.
+skyPixel : Lighting -> Int -> Int -> (Int, Int, Int)
+skyPixel lt x y =
+  let c = panorama lt x
+  in if y >= horizon - ridge c then mix 55 (shade (dayLight lt.phase) (92, 102, 126)) (haze lt.phase)
+     else if lt.phase /= Night && cloudAt c y then cloudRGB lt.phase
+     else skyAt lt.phase x y
+
+||| Whether a torch hangs on the side walls of the cell in band `d`: on
+||| every other cell, counted from where the party stands, so a torch
+||| comes one band nearer with each step forward.
+export
+torchAt : Lighting -> Nat -> Bool
+torchAt lt d = lt.torches && (lt.parity + cast d) `mod` 2 == 0
+
+||| A torch in the middle of a side wall: an iron bracket and a flame.
+||| The flame gives its own light (`True`); the bracket is lit like the
+||| wall.  Too far away to make out, it is left off.
+torchRGB : Spot -> Maybe (Bool, (Int, Int, Int))
+torchRGB s =
+  if s.du > 12 then Nothing
+  else if s.u >= 27 && s.u < 37 && s.v >= 14 && s.v < 22 then Just (True, (255, 236, 140))
+  else if s.u >= 22 && s.u < 42 && s.v >= 10 && s.v < 28 then Just (True, (240, 140, 40))
+  else if s.u >= 26 && s.u < 38 && s.v >= 28 && s.v < 40 then Just (False, (44, 40, 36))
+  else Nothing
+
+||| A window in each plaster panel of a house, between the beams.
+windowAt : Spot -> Bool
+windowAt s = s.du <= 4 && s.v >= 24 && s.v < 36 && s.u `mod` 16 >= 5 && s.u `mod` 16 < 11
+
+||| Whether the lamps are lit indoors: from dusk till dawn.
+lampsLit : Phase -> Bool
+lampsLit Dusk = True
+lampsLit Night = True
+lampsLit _ = False
+
+||| The wall of a house: its windows dark glass by day and lit, as bright
+||| far away as near, from dusk till dawn.
+houseFace : Lighting -> Bool -> Spot -> Color
+houseFace lt facing s =
+  if windowAt s
+     then if lampsLit lt.phase then rgb (255, 212, 120) else rgb (litRGB lt False s.dist (60, 76, 96))
+     else rgb (litRGB lt False s.dist (wallRGB facing Building Face s))
+
 ||| The colour of the surface at pixel (x, y) of the view.
 export
 surfaceColorAt : Lighting -> Int -> Int -> Surface -> Color
 surfaceColorAt lt _ _ (Ceil _ s) = rgb (litRGB lt True s.dist (ceilRGB s))
-surfaceColorAt lt x y Sky = rgb (skyAt lt.phase x y)
+surfaceColorAt lt x y Sky = rgb (skyPixel lt x y)
 surfaceColorAt lt _ _ (Floor _ g s) = rgb (litRGB lt (indoorGround g) s.dist (groundRGB g s))
+surfaceColorAt lt _ _ (Front _ Building Face s) = houseFace lt True s
+surfaceColorAt lt _ _ (Side _ Building Face s) = houseFace lt False s
 surfaceColorAt lt _ _ (Front _ k p s) = rgb (litRGB lt (indoor k) s.dist (wallRGB True k p s))
+surfaceColorAt lt _ _ (Side d k Face s) =
+  case (if torchAt lt d then torchRGB s else Nothing) of
+    Just (True, c) => rgb c
+    Just (False, c) => rgb (litRGB lt True s.dist c)
+    Nothing => rgb (litRGB lt (indoor k) s.dist (wallRGB False k Face s))
 surfaceColorAt lt _ _ (Side _ k p s) = rgb (litRGB lt (indoor k) s.dist (wallRGB False k p s))
 surfaceColorAt lt _ _ Void = rgb lt.gloom
-surfaceColorAt _ _ _ (Paint c) = paint c
-  where
-    paint : Char -> Color
-    paint 'g' = RGB 90 200 100
-    paint 'G' = RGB 40 120 55
-    paint 'w' = RGB 240 240 240
-    paint 'k' = RGB 12 12 12
-    paint 'b' = RGB 130 92 58
-    paint 'r' = RGB 180 86 64
-    paint 'p' = RGB 230 150 160
-    paint 'y' = RGB 176 136 60
-    paint 'W' = RGB 226 220 198
-    paint 'v' = RGB 96 64 118
-    paint 'V' = RGB 62 42 82
-    paint 'z' = RGB 122 142 100
-    paint 'c' = RGB 82 72 92
-    paint 'o' = RGB 172 132 84
-    paint 'R' = RGB 196 44 36
-    paint 'O' = RGB 244 160 44
-    paint 'B' = RGB 164 190 228
-    paint 's' = RGB 150 150 160
-    paint _ = RGB 255 0 255
+surfaceColorAt _ _ _ (Paint c) = rgb (paintRGB c)
+surfaceColorAt lt _ _ (Prop c inside d) = rgb (litRGB lt inside d (paintRGB c))
 
 -------------------------------------------------------------------------------
 -- Terminals without TrueColor

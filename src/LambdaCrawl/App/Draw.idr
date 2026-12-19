@@ -6,6 +6,9 @@ module LambdaCrawl.App.Draw
 
 import LambdaCrawl.Core.Game
 import LambdaCrawl.Core.Dungeon
+import LambdaCrawl.Core.Level
+import Data.List
+import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.View
@@ -19,22 +22,36 @@ import TermUI.Style
 
 %default covering
 
+||| 0 to 3 clockwise from north.
+headingOf : Dir -> Int
+headingOf North = 0
+headingOf East = 1
+headingOf South = 2
+headingOf West = 3
+
 ||| How the view is lit here and now.
 lighting : Game -> Lighting
-lighting g = siteLight (if underSky g then phaseOf g.clock else Day)
-                       (case placeOf g.dungeon g.floor of
-                          Depth s _ => Just s
-                          _ => Nothing)
+lighting g = { parity := (g.pos.x + g.pos.y) `mod` 2, heading := headingOf g.facing }
+                (siteLight (if underSky g then phaseOf g.clock else Day)
+                           (case placeOf g.dungeon g.floor of
+                              Depth s _ => Just s
+                              _ => Nothing))
 
 export
 drawView : ColorMode -> Canvas -> Game -> IO ()
 drawView cm c g =
   let pics = maybe [] (\b => battleLayout (map sprite (standingKinds b.groups))) (inBattle g)
-      bands = viewBands viewDepth (currentLevel g) g.pos g.facing
+      lv = currentLevel g
+      bands = viewBands viewDepth lv g.pos g.facing
+      things = mapMaybe (\(d, f) => map (\(pct, pic) => standingAt (not (isOutdoor lv)) pct d pic) (propPicture f)) (propsAhead viewDepth lv g.pos g.facing)
+      gates = [p | ((f, p), _) <- g.dungeon.links, f == g.floor]
+      trees = map (\(d, side) => maybe (standingAt False 90 d treePicture) (\left => besideAt left d treePicture) side)
+                  (treesAhead viewDepth gates lv g.pos g.facing)
+      props = sortBy (\a, b => compare a.dist b.dist) (things ++ trees)
       -- the dark hides the corridor, not the monsters met in it
       dark = maybe (inDarkness g) (const False) (inBattle g)
       lt = lighting g
-  in for_ (indexed (pairRows (pixelRowsPlaced bands pics))) $ \(y, row) =>
+  in for_ (indexed (pairRows (pixelRowsScene bands props pics))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
       putCell c (cast x) (cast y) '▀' (adaptStyle cm (if dark then MkStyle black black 0 0
                                                        else MkStyle (surfaceColorAt lt x (2 * y) top) (surfaceColorAt lt x (2 * y + 1) bottom) 0 0))
