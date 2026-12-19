@@ -4,6 +4,7 @@ module LambdaCrawl.Core.View
 
 import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Level
+import LambdaCrawl.Core.Terrain
 
 %default total
 
@@ -79,6 +80,31 @@ propsAhead n lv p d = go 0 n p
     go i (S k) q =
       let f = featureAt lv q
           here = if i > 0 && shown f then [(i, f)] else []
+      in if edgeAt lv q d /= Open then here else here ++ go (S i) k (offset d q)
+
+||| The trees beside the road ahead in the open world: for each band from
+||| the first on, until an edge ahead that is not open, a tree on the left
+||| or right where the cell beside is open grass or forest path and its
+||| place picks it (about one cell in three, always the same cells).
+export
+treesAhead : Nat -> Level -> Pos -> Dir -> List (Nat, Bool)
+treesAhead n lv p d = if not (isOutdoor lv) then [] else go 0 n p
+  where
+    grassy : Ground -> Bool
+    grassy Meadow = True
+    grassy ForestPath = True
+    grassy _ = False
+
+    tree : Pos -> Dir -> Bool
+    tree q side =
+      let r = offset side q
+      in edgeAt lv q side == Open && grassy (groundAt lv r) && (r.x * 7 + r.y * 13) `mod` 3 == 0
+
+    go : Nat -> Nat -> Pos -> List (Nat, Bool)
+    go _ Z _ = []
+    go i (S k) q =
+      let here = if i == 0 then []
+                 else (if tree q (turnLeft d) then [(i, True)] else []) ++ (if tree q (turnRight d) then [(i, False)] else [])
       in if edgeAt lv q d /= Open then here else here ++ go (S i) k (offset d q)
 
 ||| The bands of the `n` cells from the party's own cell forward.

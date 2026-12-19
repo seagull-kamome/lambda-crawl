@@ -7,6 +7,7 @@ module LambdaCrawl.App.Draw
 import LambdaCrawl.Core.Game
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Level
+import Data.List
 import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Monster
@@ -42,7 +43,9 @@ drawView cm c g =
   let pics = maybe [] (\b => battleLayout (map sprite (standingKinds b.groups))) (inBattle g)
       lv = currentLevel g
       bands = viewBands viewDepth lv g.pos g.facing
-      props = mapMaybe (\(d, f) => map (\(pct, pic) => standingAt (not (isOutdoor lv)) pct d pic) (propPicture f)) (propsAhead viewDepth lv g.pos g.facing)
+      things = mapMaybe (\(d, f) => map (\(pct, pic) => standingAt (not (isOutdoor lv)) pct d pic) (propPicture f)) (propsAhead viewDepth lv g.pos g.facing)
+      trees = map (\(d, left) => besideAt left d treePicture) (treesAhead viewDepth lv g.pos g.facing)
+      props = sortBy (\a, b => compare a.dist b.dist) (things ++ trees)
       -- the dark hides the corridor, not the monsters met in it
       dark = maybe (inDarkness g) (const False) (inBattle g)
       lt = lighting g

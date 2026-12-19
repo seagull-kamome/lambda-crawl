@@ -130,6 +130,13 @@ moveTests =
           (run [Forward, TurnRight, Forward, TurnLeft, TurnLeft, TurnLeft, Forward] start).visited
   ]
 
+||| A small world of meadow, its middle three columns grass and the two
+||| beside them `side`.
+meadow : Char -> Level
+meadow side =
+  let row = pack ['M', '.', side, '.', side, '.', 'M']
+  in either (const level) id (parseWorld "meadow" ([ "MMMMMMM" ] ++ replicate 5 row ++ [ "MMMMMMM" ]))
+
 ||| A small level from rows, or an empty one if they do not parse.
 strip : List String -> Level
 strip rows = either (const level) id (parseLevel "strip" rows)
@@ -233,6 +240,10 @@ viewTests =
            in row 0 /= row 1)
   , check "clouds by day, none at night" (True, False)
           (cloudy Day, cloudy Night)
+  , check "trees stand beside the road where their cell picks them" [(1, True), (3, False)]
+          (treesAhead 4 (meadow '.') (MkPos 3 5) North)
+  , check "but not on the road, nor indoors" ([], [])
+          (treesAhead 4 (meadow '=') (MkPos 3 5) North, treesAhead 4 level (MkPos 0 8) North)
   , check "light never grows with distance, indoors or out" (True, True)
           (let ds = map cast (natsTo 100)
            in (falling (map (lightAlong True) ds), falling (map (lightAlong False) ds)))

@@ -557,6 +557,28 @@ upRows =
   , "................"
   ]
 
+||| A broad tree beside the road.
+export
+treePicture : List (List Char)
+treePicture = map unpack
+  [ "......gggg......"
+  , "....gggGgggg...."
+  , "...ggGgggggGg..."
+  , "..gggggGggggggg."
+  , ".ggGggggggGgggg."
+  , ".gggggGgggggGgg."
+  , ".ggggggggGggggg."
+  , "..ggGgggggggGg.."
+  , "...gggggGgggg..."
+  , ".....ggbbbgg...."
+  , "......bbbb......"
+  , "......bbbb......"
+  , "......bbbb......"
+  , ".....bbbbbb....."
+  , "................"
+  , "................"
+  ]
+
 ||| The picture of a thing on the floor, if it has one, and how much of
 ||| the cell's width it takes, in percent.
 export

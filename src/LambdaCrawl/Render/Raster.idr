@@ -272,6 +272,21 @@ standingAt inside pct d rows =
   in MkStanding (MkPlaced rows (viewW `div` 2 - side `div` 2) (floorRow - (side * 15) `div` 16) side)
                 (16 * cast d + 8) inside
 
+||| A tree in the cell beside the one in band `d`, on the left or right.
+export
+besideAt : Bool -> Nat -> List (List Char) -> Standing
+besideAt left d rows =
+  let xm = (boundX d + boundX (S d)) `div` 2
+      ym = (boundY d + boundY (S d)) `div` 2
+      w = viewW - 2 * xm
+      side = (w * 9) `div` 10
+      -- nearer the road than the middle of the cell beside, so the trunk of
+      -- the nearest tree stays on the screen
+      reach = (w * 7) `div` 10
+      cx = if left then viewW `div` 2 - reach else viewW `div` 2 + reach
+      floorRow = viewH - 1 - ym
+  in MkStanding (MkPlaced rows (cx - side `div` 2) (floorRow - (side * 14) `div` 16) side) (16 * cast d + 8) False
+
 ||| How far away a surface is; the sky and the dark beyond are farthest.
 distOf : Surface -> Int
 distOf (Ceil _ s) = s.dist
