@@ -156,11 +156,11 @@ litAt ph inside d = if inside then lit True d else (lit False d * dayLight ph) `
 ||| day (`Day` underground).
 export
 surfaceColorAt : Phase -> Int -> Int -> Surface -> Color
-surfaceColorAt _ _ _ (Ceil d) = scaled (light d) (40, 42, 58)
+surfaceColorAt _ _ _ (Ceil d _) = scaled (light d) (40, 42, 58)
 surfaceColorAt ph x y Sky = scaled 100 (skyAt ph x y)
-surfaceColorAt ph x y (Floor d g) = scaled (litAt ph (indoorGround g) d) (groundRGB g x y)
-surfaceColorAt ph x y (Front d k p) = scaled (litAt ph (indoor k) d) (wallRGB True k p x y)
-surfaceColorAt ph x y (Side d k p) = scaled (litAt ph (indoor k) d) (wallRGB False k p x y)
+surfaceColorAt ph x y (Floor d g _) = scaled (litAt ph (indoorGround g) d) (groundRGB g x y)
+surfaceColorAt ph x y (Front d k p _) = scaled (litAt ph (indoor k) d) (wallRGB True k p x y)
+surfaceColorAt ph x y (Side d k p _) = scaled (litAt ph (indoor k) d) (wallRGB False k p x y)
 surfaceColorAt _ _ _ Void = RGB 0 0 0
 surfaceColorAt _ _ _ (Paint c) = paint c
   where

@@ -59,15 +59,25 @@ Eq Part where
   SealPanel == SealPanel = True
   _ == _ = False
 
+||| Where on its surface a pixel lies: `u` across and `v` down (or, on
+||| floors and ceilings, along the line of sight), both 0 to 63 over one
+||| cell; and how far away it is, in sixteenths of a cell.
+public export
+record Spot where
+  constructor MkSpot
+  u : Int
+  v : Int
+  dist : Int
+
 ||| A surface and the band it belongs to (0 = nearest).  Walls carry the
 ||| barrier they are made of, floors their ground.
 public export
 data Surface
-  = Ceil Nat
+  = Ceil Nat Spot
   | Sky
-  | Floor Nat Ground
-  | Front Nat Barrier Part  -- a wall facing the party
-  | Side Nat Barrier Part   -- a wall along the line of sight
+  | Floor Nat Ground Spot
+  | Front Nat Barrier Part Spot  -- a wall facing the party
+  | Side Nat Barrier Part Spot   -- a wall along the line of sight
   | Void            -- beyond the last band
   | Paint Char      -- a monster picture; the palette is in `Render.Theme`
 
@@ -94,16 +104,52 @@ panel _ = DoorPanel
 horizon : Int
 horizon = viewH `div` 2
 
-||| What is overhead in band `d`: the ceiling, or the sky outdoors.
-overhead : Band -> Nat -> Surface
-overhead b d = if b.outdoor then Sky else Ceil d
+||| `n` in 0 to 63, wrapping.
+wrap64 : Int -> Int
+wrap64 n = let m = n `mod` 64 in if m < 0 then m + 64 else m
 
-ceilOrFloor : Band -> Nat -> Int -> Surface
-ceilOrFloor b d y = if y < horizon then overhead b d else Floor d b.ground
+||| `n` in 0 to 63, clamped.
+clamp64 : Int -> Int
+clamp64 n = if n < 0 then 0 else if n > 63 then 63 else n
+
+||| Where `p` falls in `lo .. hi`, as 0 to 63.
+across : Int -> Int -> Int -> Int
+across lo hi p = clamp64 (((p - lo) * 64) `div` (hi - lo + 1))
+
+||| The far edge of band `d` on the screen; beyond the last band the
+||| ground runs on to the horizon.
+nextY : Nat -> Int
+nextY d = if boundY (S d) > boundY d then boundY (S d) else horizon
+
+||| The spot of a floor or ceiling pixel at (x, y) in band `d`: how far it
+||| lies from the row, and where across the cells it falls.
+groundSpot : Nat -> Int -> Int -> Spot
+groundSpot d x y =
+  let yy = if y < horizon then y else viewH - 1 - y
+      y0 = boundY d
+      span = nextY d - y0
+      f = if span <= 0 then 0 else ((yy - y0) * 16) `div` span
+      x0 = boundX d
+      xl = x0 + ((boundX (S d) - x0) * f) `div` 16
+      w = viewW - 2 * xl
+      dist = 16 * cast d + f
+  in MkSpot (wrap64 (((x - xl) * 64) `div` (if w <= 0 then 1 else w))) (wrap64 (dist * 4)) dist
+
+||| What is overhead in band `d`: the ceiling, or the sky outdoors.
+overhead : Band -> Nat -> Int -> Int -> Surface
+overhead b d x y = if b.outdoor then Sky else Ceil d (groundSpot d x y)
+
+ceilOrFloor : Band -> Nat -> Int -> Int -> Surface
+ceilOrFloor b d x y = if y < horizon then overhead b d x y else Floor d b.ground (groundSpot d x y)
 
 ||| A low barrier, such as deep water, shows only below the horizon.
-wallOr : Band -> Nat -> Barrier -> Int -> Surface -> Surface
-wallOr b d k y s = if low k && y < horizon then overhead b d else s
+wallOr : Band -> Nat -> Barrier -> Int -> Int -> Surface -> Surface
+wallOr b d k x y s = if low k && y < horizon then overhead b d x y else s
+
+||| The spot of a pixel on a wall facing the party, filling `l..r` x `t..b`
+||| at the far edge of band `d`.
+frontSpot : Nat -> (l, t, r, b : Int) -> Int -> Int -> Spot
+frontSpot d l t r b x y = MkSpot (across l r x) (across t b y) (16 * cast d + 16)
 
 ||| A pixel of a wall that faces the party and fills `l..r` x `t..b`.
 facingPart : Edge -> (l, t, r, b : Int) -> Int -> Int -> Part
@@ -120,8 +166,8 @@ facingPart e l t r b x y =
 ||| A pixel left of rectangle `d + 1`, at column `mx` (the right half is
 ||| mirrored onto the left before it gets here).
 sidePixel : Band -> Nat -> (side, farOfNeighbour : Edge) -> (sideWall, farWall : Barrier)
-            -> (mx, y : Int) -> Surface
-sidePixel b d side far sk fk mx y =
+            -> (x, mx, y : Int) -> Surface
+sidePixel b d side far sk fk x mx y =
   let x0 = boundX d
       x1 = boundX (S d)
       y0 = boundY d
@@ -129,22 +175,27 @@ sidePixel b d side far sk fk mx y =
   in case side of
        Open =>
          if far /= Open && y >= y1 && y <= viewH - 1 - y1
-            then wallOr b d fk y (Front d fk (facingPart far (x1 - (viewW - 2 * x1)) y1 (x1 - 1) (viewH - 1 - y1) mx y))
-            else ceilOrFloor b d y
+            then let l = x1 - (viewW - 2 * x1)
+                     r = x1 - 1
+                     spot = frontSpot d l y1 r (viewH - 1 - y1) mx y
+                     spot' = if x == mx then spot else { u $= (63 -) } spot
+                 in wallOr b d fk x y (Front d fk (facingPart far l y1 r (viewH - 1 - y1) mx y) spot')
+            else ceilOrFloor b d x y
        _ =>
          let top = y0 + ((mx - x0) * (y1 - y0)) `div` (x1 - x0)
              bot = viewH - 1 - top
              bw = x1 - x0
+             spot = MkSpot (across x0 (x1 - 1) mx) (across top bot y) (16 * cast d + ((mx - x0) * 16) `div` bw)
          in if y < top || y > bot
-               then ceilOrFloor b d y
-               else wallOr b d sk y $
+               then ceilOrFloor b d x y
+               else wallOr b d sk x y $
                  if y == top || y == bot || mx == x0 || mx == x1 - 1
-                 then Side d sk Rim
+                 then Side d sk Rim spot
                  else if isDoor side && mx >= x0 + bw `div` 4
                          && mx <= x1 - 1 - bw `div` 4
                          && y >= top + (bot - top) `div` 4
-                   then Side d sk (panel side)
-                   else Side d sk Face
+                   then Side d sk (panel side) spot
+                   else Side d sk Face spot
 
 ||| The surface at pixel (x, y).
 export
@@ -153,7 +204,7 @@ surfaceAt bands x y = go 0 Nothing bands
   where
     ||| Beyond the last band: darkness indoors, the horizon outdoors.
     go : Nat -> Maybe Band -> List Band -> Surface
-    go d (Just b) [] = if b.outdoor then ceilOrFloor b d y else Void
+    go d (Just b) [] = if b.outdoor then ceilOrFloor b d x y else Void
     go _ Nothing [] = Void
     go d _ (b :: rest) =
       let x1 = boundX (S d)
@@ -163,12 +214,12 @@ surfaceAt bands x y = go 0 Nothing bands
       in if x >= x1 && x <= r1 && y >= y1 && y <= b1
             then case b.front of
                    Open => go (S d) (Just b) rest
-                   e => wallOr b d b.frontWall y (Front d b.frontWall (facingPart e x1 y1 r1 b1 x y))
+                   e => wallOr b d b.frontWall x y (Front d b.frontWall (facingPart e x1 y1 r1 b1 x y) (frontSpot d x1 y1 r1 b1 x y))
             else if x < x1
-              then sidePixel b d b.left b.leftFront b.leftWall b.leftFrontWall x y
+              then sidePixel b d b.left b.leftFront b.leftWall b.leftFrontWall x x y
               else if x > r1
-                then sidePixel b d b.right b.rightFront b.rightWall b.rightFrontWall (viewW - 1 - x) y
-                else ceilOrFloor b d y
+                then sidePixel b d b.right b.rightFront b.rightWall b.rightFrontWall x (viewW - 1 - x) y
+                else ceilOrFloor b d x y
 
 natsBelow : Nat -> List Nat
 natsBelow Z = []
@@ -240,9 +291,9 @@ wallChar f Reeds = if f then 'R' else 'r'
 ||| upper case facing the party and lower case along the sides.
 export
 surfaceChar : Surface -> Char
-surfaceChar (Ceil _) = ' '
+surfaceChar (Ceil _ _) = ' '
 surfaceChar Sky = '\''
-surfaceChar (Floor _ g) = groundChar g
+surfaceChar (Floor _ g _) = groundChar g
   where
     groundChar : Ground -> Char
     groundChar StoneFloor = '.'
@@ -255,16 +306,16 @@ surfaceChar (Floor _ g) = groundChar g
     groundChar Road = '#'
     groundChar Snow = 'w'
     groundChar Marsh = 'm'
-surfaceChar (Front _ k Face) = wallChar True k
-surfaceChar (Side _ k Face) = wallChar False k
-surfaceChar (Front _ _ Rim) = '+'
-surfaceChar (Side _ _ Rim) = '+'
-surfaceChar (Front _ _ DoorPanel) = 'D'
-surfaceChar (Side _ _ DoorPanel) = 'D'
-surfaceChar (Front _ _ LockPanel) = 'L'
-surfaceChar (Side _ _ LockPanel) = 'L'
-surfaceChar (Front _ _ SealPanel) = 'S'
-surfaceChar (Side _ _ SealPanel) = 'S'
+surfaceChar (Front _ k Face _) = wallChar True k
+surfaceChar (Side _ k Face _) = wallChar False k
+surfaceChar (Front _ _ Rim _) = '+'
+surfaceChar (Side _ _ Rim _) = '+'
+surfaceChar (Front _ _ DoorPanel _) = 'D'
+surfaceChar (Side _ _ DoorPanel _) = 'D'
+surfaceChar (Front _ _ LockPanel _) = 'L'
+surfaceChar (Side _ _ LockPanel _) = 'L'
+surfaceChar (Front _ _ SealPanel _) = 'S'
+surfaceChar (Side _ _ SealPanel _) = 'S'
 surfaceChar Void = ' '
 surfaceChar (Paint c) = c
 
