@@ -21,9 +21,16 @@ import TermUI.Style
 
 %default covering
 
+||| 0 to 3 clockwise from north.
+headingOf : Dir -> Int
+headingOf North = 0
+headingOf East = 1
+headingOf South = 2
+headingOf West = 3
+
 ||| How the view is lit here and now.
 lighting : Game -> Lighting
-lighting g = { parity := (g.pos.x + g.pos.y) `mod` 2 }
+lighting g = { parity := (g.pos.x + g.pos.y) `mod` 2, heading := headingOf g.facing }
                 (siteLight (if underSky g then phaseOf g.clock else Day)
                            (case placeOf g.dungeon g.floor of
                               Depth s _ => Just s

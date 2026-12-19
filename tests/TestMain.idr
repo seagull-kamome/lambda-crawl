@@ -147,6 +147,14 @@ natsTo : Nat -> List Nat
 natsTo Z = [Z]
 natsTo (S k) = natsTo k ++ [S k]
 
+||| Whether a white cloud shows anywhere in the upper sky, whichever way
+||| the party faces.
+cloudy : Phase -> Bool
+cloudy ph = any white [(h, x, y) | h <- [0, 1, 2, 3], x <- map cast (natsTo 47), y <- [2, 3, 4, 5, 6, 7, 8]]
+  where
+    white : (Int, Int, Int) -> Bool
+    white (h, x, y) = surfaceColorAt ({ phase := ph, heading := h } plainLight) x y Sky == RGB 240 244 252
+
 ||| Every number no greater than the one before.
 falling : List Int -> Bool
 falling (a :: b :: rest) = b <= a && falling (b :: rest)
@@ -220,6 +228,11 @@ viewTests =
   , check "house windows are lit at night, as bright far away as near, and dark by day" (True, True)
           (let window = \ph, d => surfaceColorAt ({ phase := ph } plainLight) 0 0 (Front d Building Face (MkSpot 8 30 (16 * cast d + 16) 2 2))
            in (window Night 0 == window Night 2 && window Night 0 == RGB 252 212 120, window Day 0 /= window Night 0))
+  , check "the far mountains turn with the party" True
+          (let row = \h => map (\x => surfaceColorAt ({ heading := h } plainLight) x 17 Sky) (map cast (natsTo 47))
+           in row 0 /= row 1)
+  , check "clouds by day, none at night" (True, False)
+          (cloudy Day, cloudy Night)
   , check "light never grows with distance, indoors or out" (True, True)
           (let ds = map cast (natsTo 100)
            in (falling (map (lightAlong True) ds), falling (map (lightAlong False) ds)))

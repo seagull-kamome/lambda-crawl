@@ -220,18 +220,21 @@ record Lighting where
   torches : Bool
   ||| The parity (x + y) of the party's cell, which anchors the torches
   parity : Int
+  ||| Which way the party faces, 0 to 3 from north, which turns the far
+  ||| mountains and the clouds
+  heading : Int
 
 ||| Plain daylight and a black gloom.
 export
 plainLight : Lighting
-plainLight = MkLighting Day (100, 100, 100) (0, 0, 0) False 0
+plainLight = MkLighting Day (100, 100, 100) (0, 0, 0) False 0 0
 
 ||| The light of each dungeon: torches in the labyrinth and the castle, blue
 ||| in the ice, green in the sewer, red in the volcano.
 export
 siteLight : Phase -> Maybe Site -> Lighting
 siteLight ph Nothing = { phase := ph } plainLight
-siteLight _ (Just s) = MkLighting Day (fst (tint s)) (snd (tint s)) (lit s) 0
+siteLight _ (Just s) = MkLighting Day (fst (tint s)) (snd (tint s)) (lit s) 0 0
   where
     lit : Site -> Bool
     lit Labyrinth = True
@@ -294,6 +297,45 @@ paintRGB 'B' = (164, 190, 228)
 paintRGB 's' = (150, 150, 160)
 paintRGB _ = (255, 0, 255)
 
+||| Where a column of the view falls on the panorama around the party,
+||| 192 columns wide, one view (48 columns) to each heading.
+panorama : Lighting -> Int -> Int
+panorama lt x = (x + 48 * lt.heading) `mod` 192
+
+||| How many rows the far mountains rise above the horizon at panorama
+||| column `c`: two ridges of different widths laid over each other.
+ridge : Int -> Int
+ridge c = 1 + (abs (c `mod` 32 - 16) * 3) `div` 16 + (abs ((c * 3) `mod` 40 - 20)) `div` 8
+
+||| The clouds: a few flat ellipses at fixed places on the panorama.
+cloudAt : Int -> Int -> Bool
+cloudAt c y = any inside [ (22, 5, 9, 2), (18, 3, 5, 1), (74, 3, 12, 2), (79, 1, 6, 1)
+                         , (128, 7, 8, 1), (168, 4, 11, 2), (164, 2, 5, 1) ]
+  where
+    -- measured against ry + 1 rather than ry, so the ends of a cloud
+    -- are blunt rather than a single pixel
+    inside : (Int, Int, Int, Int) -> Bool
+    inside (cx, cy, rx, ry) =
+      let dx = min (abs (c - cx)) (192 - abs (c - cx))
+          dy = y - cy
+          r = ry + 1
+      in abs dy <= ry && dx * dx * r * r + dy * dy * rx * rx <= rx * rx * r * r
+
+cloudRGB : Phase -> (Int, Int, Int)
+cloudRGB Dawn = (250, 200, 170)
+cloudRGB Day = (240, 244, 250)
+cloudRGB Dusk = (236, 150, 130)
+cloudRGB Night = (0, 0, 0)
+
+||| The sky with far mountains on the horizon, half lost in the haze, and
+||| clouds except at night.
+skyPixel : Lighting -> Int -> Int -> (Int, Int, Int)
+skyPixel lt x y =
+  let c = panorama lt x
+  in if y >= horizon - ridge c then mix 55 (shade (dayLight lt.phase) (92, 102, 126)) (haze lt.phase)
+     else if lt.phase /= Night && cloudAt c y then cloudRGB lt.phase
+     else skyAt lt.phase x y
+
 ||| Whether a torch hangs on the side walls of the cell in band `d`: on
 ||| every other cell, counted from where the party stands, so a torch
 ||| comes one band nearer with each step forward.
@@ -334,7 +376,7 @@ houseFace lt facing s =
 export
 surfaceColorAt : Lighting -> Int -> Int -> Surface -> Color
 surfaceColorAt lt _ _ (Ceil _ s) = rgb (litRGB lt True s.dist (ceilRGB s))
-surfaceColorAt lt x y Sky = rgb (skyAt lt.phase x y)
+surfaceColorAt lt x y Sky = rgb (skyPixel lt x y)
 surfaceColorAt lt _ _ (Floor _ g s) = rgb (litRGB lt (indoorGround g) s.dist (groundRGB g s))
 surfaceColorAt lt _ _ (Front _ Building Face s) = houseFace lt True s
 surfaceColorAt lt _ _ (Side _ Building Face s) = houseFace lt False s
