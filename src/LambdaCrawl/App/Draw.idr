@@ -44,6 +44,7 @@ drawView : ColorMode -> Canvas -> Game -> Maybe Flash -> IO ()
 drawView cm c g fl =
   let kinds = maybe [] (\b => standingKinds b.groups) (inBattle g)
       pics = battleLayout (map (outlined . sprite) kinds)
+      shadows = mapMaybe shadowOf pics
       lit = case fl of
               Just (Struck k rgb) => map (\p => (p, rgb)) (map snd (filter ((== k) . fst) (zip kinds pics)))
               _ => []
@@ -60,15 +61,15 @@ drawView cm c g fl =
   in for_ (indexed (pairRows (pixelRowsScene bands props pics))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
       putCell c (cast x) (cast y) '▀' (adaptStyle cm (if dark then MkStyle black black 0 0
-                                                       else MkStyle (colorAt lt pics lit x (2 * y) top) (colorAt lt pics lit x (2 * y + 1) bottom) 0 0))
+                                                       else MkStyle (colorAt lt shadows lit x (2 * y) top) (colorAt lt shadows lit x (2 * y + 1) bottom) 0 0))
   where
     -- the shadows fall on the floor and walls, never on a monster
-    colorAt : Lighting -> List Placed -> List (Placed, (Int, Int, Int)) -> Int -> Int -> Surface -> Color
-    colorAt lt ps lit x y s@(Paint p) =
+    colorAt : Lighting -> List Shadow -> List (Placed, (Int, Int, Int)) -> Int -> Int -> Surface -> Color
+    colorAt lt ss lit x y s@(Paint p) =
       case filter (\(q, _) => isJust (placedAt q x y)) lit of
         ((_, rgb) :: _) => flashColor rgb p
         [] => surfaceColorAt lt x y s
-    colorAt lt ps lit x y s = if shadowAt ps x y then darken 40 (surfaceColorAt lt x y s) else surfaceColorAt lt x y s
+    colorAt lt ss lit x y s = if inShadow ss x y then darken 40 (surfaceColorAt lt x y s) else surfaceColorAt lt x y s
 
     black : Color
     black = RGB 0 0 0

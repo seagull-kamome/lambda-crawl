@@ -672,32 +672,51 @@ placedAt p x y =
     Just '.' => Nothing
     other => other
 
-||| Whether view pixel (x, y) lies in the shadow a placed picture casts on
-||| the floor: a flat ellipse under its lowest row, as wide as the bottom of
-||| its shape.
+||| The shadow a placed picture casts on the floor: a flat ellipse under
+||| its lowest row, as wide as the bottom of its shape and some more.  The
+||| centre and the half width are in half pixels.
+public export
+record Shadow where
+  constructor MkShadow
+  cx2 : Int
+  rx2 : Int
+  cy : Int
+  ry : Int
+
+||| The shadow of a placed picture, if it shows anything.
 export
-shadowAt : List Placed -> Int -> Int -> Bool
-shadowAt ps x y = any under ps
+shadowOf : Placed -> Maybe Shadow
+shadowOf p =
+  let rowsWith = filter (not . null . solidCols . snd) (zip [0 .. cast (length p.rows) - 1] p.rows)
+  in case reverse rowsWith of
+       [] => Nothing
+       bottom@((lowest, _) :: _) =>
+         let cols = concatMap (solidCols . snd) (take 3 bottom)
+             lo = foldr min 15 cols
+             hi = foldr max 0 cols
+         in Just (MkShadow (2 * p.left + ((lo + hi + 1) * p.side) `div` 16)
+                           (((hi - lo + 1) * p.side) `div` 16 + p.side `div` 3)
+                           (p.top + ((lowest + 1) * p.side) `div` 16 - 1)
+                           (max 2 (p.side `div` 8)))
   where
     solidCols : List Char -> List Int
     solidCols row = map fst (filter ((/= '.') . snd) (zip [0 .. cast (length row) - 1] row))
 
-    under : Placed -> Bool
-    under p =
-      let rowsWith = filter (not . null . solidCols . snd) (zip [0 .. cast (length p.rows) - 1] p.rows)
-      in case reverse rowsWith of
-           [] => False
-           ((lowest, _) :: _) =>
-             let cols = concatMap (solidCols . snd) (take 3 (reverse rowsWith))
-                 lo = foldr min 15 cols
-                 hi = foldr max 0 cols
-                 cx2 = 2 * p.left + ((lo + hi + 1) * p.side) `div` 16
-                 rx2 = ((hi - lo + 1) * p.side) `div` 16 + p.side `div` 3
-                 cy = p.top + ((lowest + 1) * p.side) `div` 16 - 1
-                 ry = max 2 (p.side `div` 8)
-                 dx2 = 2 * x + 1 - cx2
-                 dy = y - cy
-             in dx2 * dx2 * ry * ry + 4 * dy * dy * rx2 * rx2 <= rx2 * rx2 * ry * ry
+||| Whether view pixel (x, y) lies in one of the shadows.
+export
+inShadow : List Shadow -> Int -> Int -> Bool
+inShadow ss x y = any inside ss
+  where
+    inside : Shadow -> Bool
+    inside s =
+      let dx2 = 2 * x + 1 - s.cx2
+          dy = y - s.cy
+      in dx2 * dx2 * s.ry * s.ry + 4 * dy * dy * s.rx2 * s.rx2 <= s.rx2 * s.rx2 * s.ry * s.ry
+
+||| Whether view pixel (x, y) lies in the shadow of one of the pictures.
+export
+shadowAt : List Placed -> Int -> Int -> Bool
+shadowAt ps = inShadow (mapMaybe shadowOf ps)
 
 ||| Where the pictures of the groups standing go, the front group first:
 ||| one fills the middle; two or three stand side by side on the same

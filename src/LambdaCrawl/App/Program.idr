@@ -47,6 +47,13 @@ panelW = 31
 flashNow : Model -> Maybe Flash
 flashNow m = if m.flashing then flashOf (drop m.hidden m.game.notes) else Nothing
 
+||| Whether the flash showing now lights up monsters in the view (a
+||| member's row is drawn with the panel, without the canvases).
+inView : Model -> Bool
+inView m = case flashNow m of
+  Just (Struck _ _) => True
+  _ => False
+
 ||| Redraw the canvases and, outside battle, save the game.
 redraw : Model -> Cmd Msg
 redraw m = Perform $ do
@@ -131,14 +138,14 @@ update' Erase m = ({ menu $= erase } m, NoCmd)
 update' (Reveal n) m =
   if n /= m.batch || m.hidden == 0 then (m, NoCmd) else
   let (m', flash) = lightUp ({ hidden $= (`minus` 1) } m)
-  in (m', Batch ((if m.flashing || m'.flashing then [repaint m'] else []) ++ flash
+  in (m', Batch ((if inView m || inView m' then [repaint m'] else []) ++ flash
                  ++ (if m'.hidden > 0 then [After revealDelay (Reveal n)] else [])))
 update' (Unflash n) m =
   if n /= m.flashNo || not m.flashing then (m, NoCmd) else
-  let m' : Model = { flashing := False } m in (m', repaint m')
+  let m' : Model = { flashing := False } m in (m', if inView m then repaint m' else NoCmd)
 update' Skip m =
   let m' : Model = { hidden := 0, batch $= S, flashing := False } m
-  in (m', if m.flashing then repaint m' else NoCmd)
+  in (m', if inView m then repaint m' else NoCmd)
 update' (Scroll d) m = ({ menu $= scroll d (length m.game.notes) } m, NoCmd)
 update' (Pick n) m =
   let (action, menu) = pick m.game m.menu n
