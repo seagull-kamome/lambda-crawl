@@ -1688,6 +1688,11 @@ tavernTests =
   , check "the front group is drawn biggest" [28, 18] (map (.side) (battleLayout [sprite Slime, sprite Bat]))
   , check "a picture is rimmed on the clear cells beside it, not across corners" [".K.", "KgK", ".K."]
       (map pack (outlined (map unpack ["...", ".g.", "..."])))
+  , check "a monster casts a shadow under its feet, not above them nor far aside" (True, False, False)
+      (let ps = battleLayout [sprite Skeleton]
+           foot = 6 + 32
+       in (any (\y => shadowAt ps 24 y) [foot - 2 .. foot + 1], shadowAt ps 24 20, shadowAt ps 2 foot))
+  , check "no picture, no shadow" False (any (\(x, y) => shadowAt [] x y) [(24, 38), (0, 0)])
   , check "every monster keeps its shape inside the rim" True
       (all (\k => map (map (\c => if c == 'K' then '.' else c)) (outlined (sprite k)) == sprite k) [Slime, Dragon, Bat, FireGiant])
   , check "notes are counted as they come" 3

@@ -51,6 +51,12 @@ rgb (r, g, b) = RGB (byte r) (byte g) (byte b)
 shade : Int -> (Int, Int, Int) -> (Int, Int, Int)
 shade pct (r, g, b) = ((r * pct) `div` 100, (g * pct) `div` 100, (b * pct) `div` 100)
 
+||| A colour darkened to `pct` per cent.
+export
+darken : Int -> Color -> Color
+darken pct (RGB r g b) = rgb (shade pct (cast r, cast g, cast b))
+darken _ c = c
+
 ||| `pct` percent of `a` and the rest of `b`.
 mix : Int -> (Int, Int, Int) -> (Int, Int, Int) -> (Int, Int, Int)
 mix pct (r, g, b) (r', g', b') =
