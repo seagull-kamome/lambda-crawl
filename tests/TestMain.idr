@@ -19,6 +19,7 @@ import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Casino
 import LambdaCrawl.App.Config
+import LambdaCrawl.Render.Flash
 import LambdaCrawl.App.Lang
 import LambdaCrawl.App.Text
 import LambdaCrawl.App.Menu
@@ -1693,6 +1694,17 @@ tavernTests =
            foot = 6 + 32
        in (any (\y => shadowAt ps 24 y) [foot - 2 .. foot + 1], shadowAt ps 24 20, shadowAt ps 2 foot))
   , check "no picture, no shadow" False (any (\(x, y) => shadowAt [] x y) [(24, 38), (0, 0)])
+  , check "a weapon's hit flashes the monster white, a miss nothing"
+      (Just (Struck Slime (255, 255, 255)), Nothing)
+      (flashOf [Hit "Ald" Slime 3, Encounter [(Slime, 2)]], flashOf [Miss "Ald" Slime])
+  , check "a spell's hit flashes in the colour of the spell cast before it"
+      [Just (Struck Bat (176, 232, 255)), Just (Struck Slime (255, 196, 96))]
+      [ flashOf [FoeHurt Bat 4, FoeHurt Slime 2, SpellCast "Nero" Blizzard]
+      , flashOf [FoeHurt Slime 5, SpellCast "Nero" FireBolt, Hit "Ald" Slime 1] ]
+  , check "a monster's hit flashes the member's row" (Just "Ald")
+      (woundedName (flashOf [FoeHit Ogre "Ald" 6]))
+  , check "the dark rim stays dark in a flash" (True, False)
+      (flashColor (255, 255, 255) 'K' == flashColor (255, 196, 96) 'K', flashColor (255, 255, 255) 'g' == flashColor (255, 196, 96) 'g')
   , check "every monster keeps its shape inside the rim" True
       (all (\k => map (map (\c => if c == 'K' then '.' else c)) (outlined (sprite k)) == sprite k) [Slime, Dragon, Bat, FireGiant])
   , check "notes are counted as they come" 3

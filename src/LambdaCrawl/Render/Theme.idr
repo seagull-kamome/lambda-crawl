@@ -304,6 +304,12 @@ paintRGB 's' = (150, 150, 160)
 paintRGB 'K' = (26, 18, 34)
 paintRGB _ = (255, 0, 255)
 
+||| A palette colour lit up by a flash of colour `c`; the dark rim stays.
+export
+flashColor : (Int, Int, Int) -> Char -> Color
+flashColor _ 'K' = rgb (paintRGB 'K')
+flashColor c p = rgb (mix 80 c (paintRGB p))
+
 ||| Where a column of the view falls on the panorama around the party,
 ||| 192 columns wide, one view (48 columns) to each heading.
 panorama : Lighting -> Int -> Int

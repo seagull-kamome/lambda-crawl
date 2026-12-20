@@ -5,6 +5,7 @@ import Data.String
 import LambdaCrawl.App.Config
 import LambdaCrawl.App.Lang
 import LambdaCrawl.App.Draw
+import LambdaCrawl.Render.Flash
 import LambdaCrawl.App.Menu
 import LambdaCrawl.App.Model
 import LambdaCrawl.App.Program
@@ -61,8 +62,8 @@ main = do
       v <- newCanvas (cast viewW) (cast (viewH `div` 2))
       m <- newCanvas (cast mapCols) (cast mapRows)
       cm <- maybe detectColor pure (opts.color <|> settings.color)
-      drawAll cm v m g
-      r <- runProgram (program (MkModel g v m NoMenu t lang settings cm cfg sp alert 0 0))
+      drawAll cm v m g Nothing
+      r <- runProgram (program (MkModel g v m NoMenu t lang settings cm cfg sp alert 0 0 False 0))
       case r of
         Left e => putStrLn (t.noTerminal (show e))
         Right _ => putStrLn t.farewell

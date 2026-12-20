@@ -24,6 +24,7 @@ data Msg
   | Erase        -- Backspace while typing a name
   | Scroll Int   -- through the message history, older when positive
   | Reveal Nat   -- show one more note of a round; the number is the batch
+  | Unflash Nat  -- end a flash; the number is the flash's
   | Skip         -- a key while notes are still coming: show them all
   | Failed String  -- writing a file failed
 
@@ -50,3 +51,7 @@ record Model where
   hidden : Nat
   ||| Which telling the pending `Reveal` belongs to; a stale one is ignored.
   batch : Nat
+  ||| Whether the newest note shown is lighting up its monsters or member.
+  flashing : Bool
+  ||| Which flash the pending `Unflash` belongs to; a stale one is ignored.
+  flashNo : Nat
