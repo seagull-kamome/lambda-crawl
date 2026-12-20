@@ -181,7 +181,7 @@ parameters (t : Catalog) (cm : ColorMode)
   ||| The HP bar behind a member's name: green, then yellow at half, red at
   ||| a quarter, all dark enough for the name to read on it.
   barRGB : Nat -> Color
-  barRGB 0 = RGB 34 84 44
+  barRGB 0 = RGB 20 95 30
   barRGB 1 = RGB 100 84 24
   barRGB _ = RGB 116 34 30
 
