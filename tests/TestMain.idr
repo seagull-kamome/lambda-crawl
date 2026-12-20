@@ -19,6 +19,7 @@ import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Casino
 import LambdaCrawl.App.Config
+import LambdaCrawl.Render.Flash
 import LambdaCrawl.App.Lang
 import LambdaCrawl.App.Text
 import LambdaCrawl.App.Menu
@@ -1686,6 +1687,26 @@ tavernTests =
        in all (\p => p.left >= 0 && p.left + p.side <= 48 && p.top + p.side == 38) ps
           && all id (zipWith (\p, q => p.left + p.side <= q.left) ps (drop 1 ps)))
   , check "the front group is drawn biggest" [28, 18] (map (.side) (battleLayout [sprite Slime, sprite Bat]))
+  , check "a picture is rimmed on the clear cells beside it, not across corners" [".K.", "KgK", ".K."]
+      (map pack (outlined (map unpack ["...", ".g.", "..."])))
+  , check "a monster casts a shadow under its feet, not above them nor far aside" (True, False, False)
+      (let ps = battleLayout [sprite Skeleton]
+           foot = 6 + 32
+       in (any (\y => shadowAt ps 24 y) [foot - 2 .. foot + 1], shadowAt ps 24 20, shadowAt ps 2 foot))
+  , check "no picture, no shadow" False (any (\(x, y) => shadowAt [] x y) [(24, 38), (0, 0)])
+  , check "a weapon's hit flashes the monster white, a miss nothing"
+      (Just (Struck Slime (255, 255, 255)), Nothing)
+      (flashOf [Hit "Ald" Slime 3, Encounter [(Slime, 2)]], flashOf [Miss "Ald" Slime])
+  , check "a spell's hit flashes in the colour of the spell cast before it"
+      [Just (Struck Bat (176, 232, 255)), Just (Struck Slime (255, 196, 96))]
+      [ flashOf [FoeHurt Bat 4, FoeHurt Slime 2, SpellCast "Nero" Blizzard]
+      , flashOf [FoeHurt Slime 5, SpellCast "Nero" FireBolt, Hit "Ald" Slime 1] ]
+  , check "a monster's hit flashes the member's row" (Just "Ald")
+      (woundedName (flashOf [FoeHit Ogre "Ald" 6]))
+  , check "the dark rim stays dark in a flash" (True, False)
+      (flashColor (255, 255, 255) 'K' == flashColor (255, 196, 96) 'K', flashColor (255, 255, 255) 'g' == flashColor (255, 196, 96) 'g')
+  , check "every monster keeps its shape inside the rim" True
+      (all (\k => map (map (\c => if c == 'K' then '.' else c)) (outlined (sprite k)) == sprite k) [Slime, Dragon, Bat, FireGiant])
   , check "notes are counted as they come" 3
       (let g = step Forward ({ facing := West } start) in g.told + 2 `minus` start.told)
   , check "join and leave by number" ((Just (Core (Join 1)), JoinMenu), (Just (Core (Leave 4)), LeaveMenu))

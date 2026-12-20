@@ -3,6 +3,7 @@
 ||| `Render.Theme`; '.' is transparent.
 module LambdaCrawl.Render.Sprite
 
+import Data.List
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Level
 
@@ -633,6 +634,24 @@ spriteAt rows x y =
     Just '.' => Nothing
     other => other
 
+||| The picture with a dark rim (`K`) on every clear cell beside the shape,
+||| so a monster stands out from any wall or sky behind it.
+export
+outlined : List (List Char) -> List (List Char)
+outlined rows = map (\(y, row) => map (\(x, c) => if c == '.' && any solid (around x y) then 'K' else c) (number row)) (number rows)
+  where
+    number : List a -> List (Int, a)
+    number xs = zip [0 .. cast (length xs) - 1] xs
+
+    cell : Int -> Int -> Maybe Char
+    cell x y = if x < 0 || y < 0 then Nothing else nth (cast y) rows >>= nth (cast x)
+
+    solid : (Int, Int) -> Bool
+    solid (x, y) = maybe False (/= '.') (cell x y)
+
+    around : Int -> Int -> List (Int, Int)
+    around x y = [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+
 ||| A monster picture placed in the view: its rows, the top-left pixel and
 ||| the side of the square it fills.
 public export
@@ -652,6 +671,52 @@ placedAt p x y =
   case nth (cast (((y - p.top) * 16) `div` p.side)) p.rows >>= nth (cast (((x - p.left) * 16) `div` p.side)) of
     Just '.' => Nothing
     other => other
+
+||| The shadow a placed picture casts on the floor: a flat ellipse under
+||| its lowest row, as wide as the bottom of its shape and some more.  The
+||| centre and the half width are in half pixels.
+public export
+record Shadow where
+  constructor MkShadow
+  cx2 : Int
+  rx2 : Int
+  cy : Int
+  ry : Int
+
+||| The shadow of a placed picture, if it shows anything.
+export
+shadowOf : Placed -> Maybe Shadow
+shadowOf p =
+  let rowsWith = filter (not . null . solidCols . snd) (zip [0 .. cast (length p.rows) - 1] p.rows)
+  in case reverse rowsWith of
+       [] => Nothing
+       bottom@((lowest, _) :: _) =>
+         let cols = concatMap (solidCols . snd) (take 3 bottom)
+             lo = foldr min 15 cols
+             hi = foldr max 0 cols
+         in Just (MkShadow (2 * p.left + ((lo + hi + 1) * p.side) `div` 16)
+                           (((hi - lo + 1) * p.side) `div` 16 + p.side `div` 3)
+                           (p.top + ((lowest + 1) * p.side) `div` 16 - 1)
+                           (max 2 (p.side `div` 8)))
+  where
+    solidCols : List Char -> List Int
+    solidCols row = map fst (filter ((/= '.') . snd) (zip [0 .. cast (length row) - 1] row))
+
+||| Whether view pixel (x, y) lies in one of the shadows.
+export
+inShadow : List Shadow -> Int -> Int -> Bool
+inShadow ss x y = any inside ss
+  where
+    inside : Shadow -> Bool
+    inside s =
+      let dx2 = 2 * x + 1 - s.cx2
+          dy = y - s.cy
+      in dx2 * dx2 * s.ry * s.ry + 4 * dy * dy * s.rx2 * s.rx2 <= s.rx2 * s.rx2 * s.ry * s.ry
+
+||| Whether view pixel (x, y) lies in the shadow of one of the pictures.
+export
+shadowAt : List Placed -> Int -> Int -> Bool
+shadowAt ps = inShadow (mapMaybe shadowOf ps)
 
 ||| Where the pictures of the groups standing go, the front group first:
 ||| one fills the middle; two or three stand side by side on the same

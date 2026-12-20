@@ -8,11 +8,13 @@ import LambdaCrawl.Core.Game
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Level
 import Data.List
+import Data.Maybe
 import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.View
 import LambdaCrawl.Render.Automap
+import LambdaCrawl.Render.Flash
 import LambdaCrawl.Render.Raster
 import LambdaCrawl.Render.Sprite
 import LambdaCrawl.Render.Theme
@@ -38,9 +40,14 @@ lighting g = { parity := (g.pos.x + g.pos.y) `mod` 2, heading := headingOf g.fac
                               _ => Nothing))
 
 export
-drawView : ColorMode -> Canvas -> Game -> IO ()
-drawView cm c g =
-  let pics = maybe [] (\b => battleLayout (map sprite (standingKinds b.groups))) (inBattle g)
+drawView : ColorMode -> Canvas -> Game -> Maybe Flash -> IO ()
+drawView cm c g fl =
+  let kinds = maybe [] (\b => standingKinds b.groups) (inBattle g)
+      pics = battleLayout (map (outlined . sprite) kinds)
+      shadows = mapMaybe shadowOf pics
+      lit = case fl of
+              Just (Struck k rgb) => map (\p => (p, rgb)) (map snd (filter ((== k) . fst) (zip kinds pics)))
+              _ => []
       lv = currentLevel g
       bands = viewBands viewDepth lv g.pos g.facing
       things = mapMaybe (\(d, f) => map (\(pct, pic) => standingAt (not (isOutdoor lv)) pct d pic) (propPicture f)) (propsAhead viewDepth lv g.pos g.facing)
@@ -54,8 +61,16 @@ drawView cm c g =
   in for_ (indexed (pairRows (pixelRowsScene bands props pics))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
       putCell c (cast x) (cast y) '▀' (adaptStyle cm (if dark then MkStyle black black 0 0
-                                                       else MkStyle (surfaceColorAt lt x (2 * y) top) (surfaceColorAt lt x (2 * y + 1) bottom) 0 0))
+                                                       else MkStyle (colorAt lt shadows lit x (2 * y) top) (colorAt lt shadows lit x (2 * y + 1) bottom) 0 0))
   where
+    -- the shadows fall on the floor and walls, never on a monster
+    colorAt : Lighting -> List Shadow -> List (Placed, (Int, Int, Int)) -> Int -> Int -> Surface -> Color
+    colorAt lt ss lit x y s@(Paint p) =
+      case filter (\(q, _) => isJust (placedAt q x y)) lit of
+        ((_, rgb) :: _) => flashColor rgb p
+        [] => surfaceColorAt lt x y s
+    colorAt lt ss lit x y s = if inShadow ss x y then darken 40 (surfaceColorAt lt x y s) else surfaceColorAt lt x y s
+
     black : Color
     black = RGB 0 0 0
 
@@ -75,5 +90,5 @@ drawAutomap cm c g = do
   for_ (automap g) $ \(x, y, ch, role) => putCell c (cast x) (cast y) ch (adaptStyle cm (roleStyle role))
 
 export
-drawAll : ColorMode -> Canvas -> Canvas -> Game -> IO ()
-drawAll cm v m g = drawView cm v g >> drawAutomap cm m g
+drawAll : ColorMode -> Canvas -> Canvas -> Game -> Maybe Flash -> IO ()
+drawAll cm v m g fl = drawView cm v g fl >> drawAutomap cm m g

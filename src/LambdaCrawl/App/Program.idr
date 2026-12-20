@@ -28,6 +28,7 @@ import LambdaCrawl.Core.Rng
 import LambdaCrawl.Core.Save
 import LambdaCrawl.Core.Spell
 import LambdaCrawl.Render.Automap
+import LambdaCrawl.Render.Flash
 import LambdaCrawl.Render.Raster
 import LambdaCrawl.Render.Theme
 import TermUI.Input
@@ -42,10 +43,21 @@ import TermUI.Width
 panelW : Int
 panelW = 31
 
+||| The flash showing now, if any.
+flashNow : Model -> Maybe Flash
+flashNow m = if m.flashing then flashOf (drop m.hidden m.game.notes) else Nothing
+
+||| Whether the flash showing now lights up monsters in the view (a
+||| member's row is drawn with the panel, without the canvases).
+inView : Model -> Bool
+inView m = case flashNow m of
+  Just (Struck _ _) => True
+  _ => False
+
 ||| Redraw the canvases and, outside battle, save the game.
 redraw : Model -> Cmd Msg
 redraw m = Perform $ do
-  drawAll m.colorMode m.view m.automap m.game
+  drawAll m.colorMode m.view m.automap m.game (flashNow m)
   case m.game.mode of
     Fighting _ => pure Redrawn
     _ => either Failed (const Redrawn) <$> writeAtomic m.savePath (saveText m.game)
@@ -63,6 +75,22 @@ modeTag Raided = 4
 revealDelay : Nat
 revealDelay = 300
 
+||| How long a blow lights up its target, in milliseconds.
+flashDelay : Nat
+flashDelay = 120
+
+||| Redraw the canvases only, as a flash comes and goes.
+repaint : Model -> Cmd Msg
+repaint m = Perform (drawAll m.colorMode m.view m.automap m.game (flashNow m) >> pure Redrawn)
+
+||| Light up what the newest note shown strikes, with the command that
+||| ends the flash.
+lightUp : Model -> (Model, List (Cmd Msg))
+lightUp m =
+  case flashOf (drop m.hidden m.game.notes) of
+    Nothing => ({ flashing := False } m, [])
+    Just _ => let m' : Model = { flashing := True, flashNo $= S } m in (m', [After flashDelay (Unflash m'.flashNo)])
+
 act : Command -> Model -> (Model, Cmd Msg)
 act c m =
   let g = step c m.game
@@ -71,8 +99,9 @@ act c m =
       fought = modeTag m.game.mode == 1
       -- A battle round is told a line at a time: the first now, the rest later.
       hide = if fought && new > 1 then new `minus` 1 else 0
-      m' = { game := g, menu := menu, hidden := hide, batch $= S } m
-  in (m', if hide > 0 then Batch [redraw m', After revealDelay (Reveal m'.batch)] else redraw m')
+      m0 = { game := g, menu := menu, hidden := hide, batch $= S, flashing := False } m
+      (m', flash) = if fought && new > 0 then lightUp m0 else (m0, [])
+  in (m', Batch ([redraw m'] ++ flash ++ (if hide > 0 then [After revealDelay (Reveal m'.batch)] else [])))
 
 ||| Change the language and write the settings.
 toggleLang : Model -> (Model, Cmd Msg)
@@ -89,7 +118,7 @@ toggleColor m =
       s = setColor (Just cm) m.settings
       m' : Model = { settings := s, colorMode := cm } m
   in (m', Perform $ do
-        drawAll cm m'.view m'.automap m'.game
+        drawAll cm m'.view m'.automap m'.game Nothing
         either Failed (const Redrawn) <$> writeSettings m.configPath s)
 
 update' : Msg -> Model -> (Model, Cmd Msg)
@@ -108,9 +137,15 @@ update' (TypeChar c) m = ({ menu $= typeChar fits c } m, NoCmd)
 update' Erase m = ({ menu $= erase } m, NoCmd)
 update' (Reveal n) m =
   if n /= m.batch || m.hidden == 0 then (m, NoCmd) else
-  let m' : Model = { hidden $= (`minus` 1) } m
-  in (m', if m'.hidden > 0 then After revealDelay (Reveal n) else NoCmd)
-update' Skip m = ({ hidden := 0, batch $= S } m, NoCmd)
+  let (m', flash) = lightUp ({ hidden $= (`minus` 1) } m)
+  in (m', Batch ((if inView m || inView m' then [repaint m'] else []) ++ flash
+                 ++ (if m'.hidden > 0 then [After revealDelay (Reveal n)] else [])))
+update' (Unflash n) m =
+  if n /= m.flashNo || not m.flashing then (m, NoCmd) else
+  let m' : Model = { flashing := False } m in (m', if inView m then repaint m' else NoCmd)
+update' Skip m =
+  let m' : Model = { hidden := 0, batch $= S, flashing := False } m
+  in (m', if inView m then repaint m' else NoCmd)
 update' (Scroll d) m = ({ menu $= scroll d (length m.game.notes) } m, NoCmd)
 update' (Pick n) m =
   let (action, menu) = pick m.game m.menu n
@@ -126,6 +161,7 @@ export
 update : Msg -> Model -> (Model, Cmd Msg)
 update Redrawn m = update' Redrawn m
 update (Reveal n) m = update' (Reveal n) m
+update (Unflash n) m = update' (Unflash n) m
 update (Failed e) m = update' (Failed e) m
 update msg m = update' msg ({ alert := Nothing } m)
 
@@ -165,10 +201,11 @@ parameters (t : Catalog) (cm : ColorMode)
     _ => fgColor (adapt cm (RGB 235 80 64)) base
 
   ||| A member's row: the HP in a colour of its own, with a gauge.
-  memberLine : Maybe Nat -> (Nat, Character) -> Node Msg
-  memberLine current (i, c) =
-    let st = if current == Just i then withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)
-             else if canAct c then plain else dim
+  memberLine : Maybe Nat -> Maybe String -> (Nat, Character) -> Node Msg
+  memberLine current hurt (i, c) =
+    let st0 = if current == Just i then withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)
+              else if canAct c then plain else dim
+        st = if hurt == Just c.name then bgColor (adapt cm (RGB 150 32 32)) st0 else st0
         front = show (S i) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " L" ++ show c.level ++ " "
         sp = if casts c then " SP" ++ show c.sp else ""
         hp = pack [hpGauge c.hp c.maxHp] ++ "HP" ++ show c.hp ++ "/" ++ show c.maxHp
@@ -598,7 +635,7 @@ parameters (t : Catalog) (cm : ColorMode)
                 [if m.menu == NoMenu then canvas m.view else menuBox m.game m.menu]
           , column [width (Cells (cast panelW))]
               ([topPanel m] ++ map line (status m.game)
-               ++ map (memberLine (chooserOf m.game)) (numbered m.game.party)
+               ++ map (memberLine (chooserOf m.game) (woundedName (flashNow m))) (numbered m.game.party)
                -- A smaller party keeps the rows below in place.
                ++ replicate (partyLimit `minus` length m.game.party) (text ""))
           ]

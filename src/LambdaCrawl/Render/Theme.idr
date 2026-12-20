@@ -51,6 +51,12 @@ rgb (r, g, b) = RGB (byte r) (byte g) (byte b)
 shade : Int -> (Int, Int, Int) -> (Int, Int, Int)
 shade pct (r, g, b) = ((r * pct) `div` 100, (g * pct) `div` 100, (b * pct) `div` 100)
 
+||| A colour darkened to `pct` per cent.
+export
+darken : Int -> Color -> Color
+darken pct (RGB r g b) = rgb (shade pct (cast r, cast g, cast b))
+darken _ c = c
+
 ||| `pct` percent of `a` and the rest of `b`.
 mix : Int -> (Int, Int, Int) -> (Int, Int, Int) -> (Int, Int, Int)
 mix pct (r, g, b) (r', g', b') =
@@ -295,7 +301,14 @@ paintRGB 'R' = (196, 44, 36)
 paintRGB 'O' = (244, 160, 44)
 paintRGB 'B' = (164, 190, 228)
 paintRGB 's' = (150, 150, 160)
+paintRGB 'K' = (26, 18, 34)
 paintRGB _ = (255, 0, 255)
+
+||| A palette colour lit up by a flash of colour `c`; the dark rim stays.
+export
+flashColor : (Int, Int, Int) -> Char -> Color
+flashColor _ 'K' = rgb (paintRGB 'K')
+flashColor c p = rgb (mix 80 c (paintRGB p))
 
 ||| Where a column of the view falls on the panorama around the party,
 ||| 192 columns wide, one view (48 columns) to each heading.
