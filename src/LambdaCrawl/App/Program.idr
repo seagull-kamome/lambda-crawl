@@ -172,21 +172,44 @@ camping g = case g.mode of
   _ => False
 
 parameters (t : Catalog) (cm : ColorMode)
-  ||| The newest `n` notes, oldest first, padded with blank lines so the
-  ||| layout does not jump.
-  logLines : Nat -> List Note -> List String
-  logLines n notes =
-    let shown = reverse (List.take n notes)
-    in replicate (n `minus` length shown) "" ++ map t.noteText shown
-
   padTo : Int -> String -> String
   padTo w s = s ++ replicate (cast (max 0 (w - cast (stringWidth s)))) ' '
 
   dim : Style
   dim = fgColor (adapt cm (RGB 120 120 120)) plain
 
+  ||| The HP bar behind a member's name: green, then yellow at half, red at
+  ||| a quarter, all dark enough for the name to read on it.
+  barRGB : Nat -> Color
+  barRGB 0 = RGB 20 95 30
+  barRGB 1 = RGB 100 84 24
+  barRGB _ = RGB 116 34 30
+
+  ||| The line between the view and the panel.
+  rule : Style
+  rule = fgColor (adapt cm (RGB 72 68 62)) plain
+
   line : String -> Node Msg
   line = truncated plain
+
+  ||| The colour of a kind of news in the log.
+  toneStyle : Tone -> Style
+  toneStyle Plain = plain
+  toneStyle Harm = fgColor (adapt cm (RGB 235 80 64)) plain
+  toneStyle Strike = fgColor (adapt cm (RGB 255 236 110)) plain
+  toneStyle Boon = fgColor (adapt cm (RGB 110 210 120)) plain
+  toneStyle Glory = withAttr Bold (fgColor (adapt cm (RGB 240 178 50)) plain)
+  toneStyle Quiet = dim
+
+  noteLine : Note -> Node Msg
+  noteLine n = truncated (toneStyle (noteTone n)) (t.noteText n)
+
+  ||| The newest `n` notes, oldest first, padded with blank lines so the
+  ||| layout does not jump.
+  logLines : Nat -> List Note -> List (Node Msg)
+  logLines n notes =
+    let shown = reverse (List.take n notes)
+    in replicate (n `minus` length shown) (line "") ++ map noteLine shown
 
   statusMarks : Character -> String
   statusMarks c = (if c.poisoned then t.poisonMark else "") ++ (if c.paralyzed then t.paralysisMark else "")
@@ -205,15 +228,22 @@ parameters (t : Catalog) (cm : ColorMode)
   memberLine current hurt (i, c) =
     let st0 = if current == Just i then withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)
               else if canAct c then plain else dim
-        st = if hurt == Just c.name then bgColor (adapt cm (RGB 150 32 32)) st0 else st0
-        front = show (S i) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " L" ++ show c.level ++ " "
+        hurtNow = hurt == Just c.name
+        st = if hurtNow then bgColor (adapt cm (RGB 150 32 32)) st0 else st0
+        num = show (S i) ++ " "
+        name = padTo 7 c.name
+        after = t.className c.cls ++ " L" ++ show c.level ++ " "
+        front = num ++ name ++ after
         sp = if casts c then " SP" ++ show c.sp else ""
-        hp = pack [hpGauge c.hp c.maxHp] ++ "HP" ++ show c.hp ++ "/" ++ show c.maxHp
+        hp = "HP" ++ show c.hp ++ "/" ++ show c.maxHp
         rest = statusMarks c ++ sp
+        (filled, empty) = splitCols (hpBar 7 c.hp c.maxHp) name
+        -- the flash of a blow outshines the bar
+        barSt = if hurtNow then st else bgColor (adapt cm (barRGB (hpLevel c.hp c.maxHp))) st
     in if not (alive c) then truncated st (front ++ t.dead) else
        -- A row too wide for the panel would wrap; it is cut, uncoloured.
        if cast (stringWidth (front ++ hp ++ rest)) > panelW then truncated st (front ++ hp ++ rest) else
-       row [] [styled st front, styled (hpStyle st c) hp, styled st rest]
+       row [] [styled st num, styled barSt filled, styled st empty, styled st after, styled (hpStyle st c) hp, styled st rest]
 
   numbered : List a -> List (Nat, a)
   numbered = go 0
@@ -256,7 +286,7 @@ parameters (t : Catalog) (cm : ColorMode)
         column [height (Cells (cast mapRows))]
           (styled (withAttr Bold plain) (t.roundTitle b.round)
            :: groupRows b
-           ++ map line (logLines (cast mapRows `minus` (1 + length (livingGroups b.groups))) (sinceEncounter (drop m.hidden m.game.notes))))
+           ++ (logLines (cast mapRows `minus` (1 + length (livingGroups b.groups))) (sinceEncounter (drop m.hidden m.game.notes))))
 
   ||| Whether member `i` may cast anything now.
   canCast : Game -> Nat -> Bool
@@ -289,10 +319,10 @@ parameters (t : Catalog) (cm : ColorMode)
       Fighting b =>
         map line (take 2 (orderLines g b ++ ["", ""]))
         ++ maybe [text "", text ""] (battleGuide g) (chooser g.party b)
-      Defeated => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.defeatGuide]
-      Triumph => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.defeatGuide]
-      Raided => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim (t.label RaidGuide)]
-      Exploring => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.exploreGuide]
+      Defeated => logLines 3 (drop m.hidden g.notes) ++ [styled dim t.defeatGuide]
+      Triumph => logLines 3 (drop m.hidden g.notes) ++ [styled dim t.defeatGuide]
+      Raided => logLines 3 (drop m.hidden g.notes) ++ [styled dim (t.label RaidGuide)]
+      Exploring => logLines 3 (drop m.hidden g.notes) ++ [styled dim t.exploreGuide]
 
   ||| The four rows below; an alert takes the place of the last one.
   bottom : Model -> List (Node Msg)
@@ -540,7 +570,7 @@ parameters (t : Catalog) (cm : ColorMode)
     ( t.label HistoryTitle
     , case g.notes of
         [] => [styled dim (t.label NoHistory)]
-        ns => map (truncated plain . t.noteText) (reverse (take historyRows (drop n ns))) )
+        ns => map noteLine (reverse (take historyRows (drop n ns))) )
   menuLines g HelpMenu = (t.label HelpTitle, map (truncated plain) (lines (t.label HelpText)))
   menuLines g DetailPick = (t.label DetailPickTitle, memberEntries (const True) hpText g)
   menuLines g (Detail i) =
@@ -630,9 +660,10 @@ parameters (t : Catalog) (cm : ColorMode)
   view : Model -> Node Msg
   view m =
     column []
-      [ row [gap 1]
+      [ row []
           [ box [width (Cells (cast viewW)), height (Cells (cast (viewH `div` 2)))]
                 [if m.menu == NoMenu then canvas m.view else menuBox m.game m.menu]
+          , column [width (Cells 1)] (replicate (cast (viewH `div` 2)) (styled rule "│"))
           , column [width (Cells (cast panelW))]
               ([topPanel m] ++ map line (status m.game)
                ++ map (memberLine (chooserOf m.game) (woundedName (flashNow m))) (numbered m.game.party)

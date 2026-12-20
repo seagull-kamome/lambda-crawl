@@ -21,27 +21,125 @@ import TermUI.Width
 
 %default total
 
+||| What kind of news a note is, for its colour in the log.
+public export
+data Tone
+  = Plain
+  | Harm    -- the party suffers
+  | Strike  -- the monsters suffer
+  | Boon    -- the party is healed or helped
+  | Glory   -- rewards: victory, levels, gold and finds
+  | Quiet   -- small things: a bump, a miss
+
+export
+Eq Tone where
+  Plain == Plain = True
+  Harm == Harm = True
+  Strike == Strike = True
+  Boon == Boon = True
+  Glory == Glory = True
+  Quiet == Quiet = True
+  _ == _ = False
+
+export
+Show Tone where
+  show Plain = "Plain"
+  show Harm = "Harm"
+  show Strike = "Strike"
+  show Boon = "Boon"
+  show Glory = "Glory"
+  show Quiet = "Quiet"
+
+export
+noteTone : Note -> Tone
+noteTone (FoeHit _ _ _) = Harm
+noteTone (FoeBolt _ _ _) = Harm
+noteTone (Fallen _) = Harm
+noteTone (Poisoned _) = Harm
+noteTone (Paralyzed _) = Harm
+noteTone (FellAsleep _) = Harm
+noteTone (Silenced _) = Harm
+noteTone (Petrified _) = Harm
+noteTone (Drained _ _) = Harm
+noteTone (Chilled _ _) = Harm
+noteTone (Burned _ _) = Harm
+noteTone (TrapHurt _ _) = Harm
+noteTone (NeedleHurt _ _) = Harm
+noteTone (PoisonAche _) = Harm
+noteTone (AgedByTouch _) = Harm
+noteTone (Withered _ _) = Harm
+noteTone (DiedOfAge _) = Harm
+noteTone (GoneForGood _) = Harm
+noteTone (CurseStruck _ _) = Harm
+noteTone (Collapsed _ _ _) = Harm
+noteTone (Shot _) = Harm
+noteTone (Imprisoned _) = Harm
+noteTone Wiped = Harm
+noteTone ArenaLost = Harm
+noteTone (Hit _ _ _) = Strike
+noteTone (FoeHurt _ _) = Strike
+noteTone (Critical _ _) = Strike
+noteTone (Slain _) = Strike
+noteTone (Slept _ _) = Strike
+noteTone (Weakened _) = Strike
+noteTone DragonSlain = Strike
+noteTone (Healed _ _) = Boon
+noteTone (Cured _) = Boon
+noteTone (Raised _) = Boon
+noteTone (Revived _) = Boon
+noteTone (Treated _) = Boon
+noteTone (Unpetrified _) = Boon
+noteTone (UsedAntidote _) = Boon
+noteTone (UsedHerb _ _) = Boon
+noteTone (UsedPotion _ _) = Boon
+noteTone (SpRestored _ _) = Boon
+noteTone (Resisted _) = Boon
+noteTone (Dodged _) = Boon
+noteTone (Warded _ _) = Boon
+noteTone (PartyWarded _) = Boon
+noteTone PartyHasted = Boon
+noteTone PartyBlessed = Boon
+noteTone Sanctified = Boon
+noteTone (Victory _ _) = Glory
+noteTone (LevelUp _ _) = Glory
+noteTone (Grew _ _) = Glory
+noteTone (FoundGold _) = Glory
+noteTone (FoundItem _) = Glory
+noteTone (QuestDone _ _ _) = Glory
+noteTone (ArenaWon _ _) = Glory
+noteTone (ArenaChampion _) = Glory
+noteTone Triumphed = Glory
+noteTone Bumped = Quiet
+noteTone ThroughDoor = Quiet
+noteTone (Miss _ _) = Quiet
+noteTone (FoeMiss _ _) = Quiet
+noteTone (Fizzled _) = Quiet
+noteTone NothingHere = Quiet
+noteTone _ = Plain
+
 ||| How hurt a living member is: 0 above half HP, 1 at half or below,
 ||| 2 at a quarter or below.
 export
 hpLevel : Int -> Int -> Nat
 hpLevel hp m = if m <= 0 || 4 * hp <= m then 2 else if 2 * hp <= m then 1 else 0
 
-||| One character showing what is left of the HP, in eighths (at least one
-||| eighth while alive).
+||| How many of `w` columns the HP bar fills: the share of HP left, rounded
+||| up, so a living member always shows at least one.
 export
-hpGauge : Int -> Int -> Char
-hpGauge hp m =
-  let e = if m <= 0 then 1 else max 1 (min 8 ((8 * hp + m - 1) `div` m))
-  in case e of
-       1 => '▁'
-       2 => '▂'
-       3 => '▃'
-       4 => '▄'
-       5 => '▅'
-       6 => '▆'
-       7 => '▇'
-       _ => '█'
+hpBar : Int -> Int -> Int -> Int
+hpBar w hp m = if m <= 0 || hp <= 0 then 0 else max 1 (min w ((w * hp + m - 1) `div` m))
+
+||| A string cut after `n` columns; a wide character that starts before the
+||| cut goes to the first part.
+export
+splitCols : Int -> String -> (String, String)
+splitCols n s = go 0 [] (unpack s)
+  where
+    go : Int -> List Char -> List Char -> (String, String)
+    go _ acc [] = (pack (reverse acc), "")
+    go used acc (c :: cs) =
+      if used >= n then (pack (reverse acc), pack (c :: cs))
+      else go (used + cast (charWidth c)) (c :: acc) cs
 
 public export
 record Catalog where
