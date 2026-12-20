@@ -150,6 +150,21 @@ isFront _ = False
 isProp (Prop _ _ _) = True
 isProp _ = False
 
+||| The 256-colour indexes a colour takes over one 4 x 4 dither tile.
+tile : (Int, Int, Int) -> List Bits8
+tile (r, g, b) = [ index (adaptAt Ansi256 x y (RGB (cast r) (cast g) (cast b))) | y <- the (List Int) [0 .. 3], x <- the (List Int) [0 .. 3] ]
+  where
+    index : Color -> Bits8
+    index (Indexed n) = n
+    index _ = 0
+
+||| The mean colour of a tile.
+mean : List Bits8 -> (Int, Int, Int)
+mean ns =
+  let cs = map indexRGB ns
+      k = max 1 (cast (length cs))
+  in (sum (map fst cs) `div` k, sum (map (fst . snd) cs) `div` k, sum (map (snd . snd) cs) `div` k)
+
 ||| `[0 .. n]`.
 natsTo : Nat -> List Nat
 natsTo Z = [Z]
@@ -1059,6 +1074,14 @@ configTests =
   , check "a mid grey goes to the grey ramp" 244 (to256 128 128 128)
   , check "a cube colour stays in the cube" 67 (to256 95 135 175)
   , check "TrueColor keeps RGB" (RGB 1 2 3) (adapt TrueColor (RGB 1 2 3))
+  , check "a view pixel keeps RGB in TrueColor too" (RGB 1 2 3) (adaptAt TrueColor 3 5 (RGB 1 2 3))
+  , check "a grey and a dark colour are not dithered in 256 colours" (1, 1)
+      (length (nub (tile (128, 128, 128))), length (nub (tile (44, 36, 28))))
+  , check "a faint blue grey stays blue, a faint brown stays brown" (True, True)
+      (let (r, _, b) = mean (tile (112, 124, 148)) in b > r + 4,
+       let (r, g, b) = mean (tile (176, 140, 100)) in r > g && g > b)
+  , check "the dither only mixes a grey and one hue" True
+      (all (\c => length (filter (< 232) (nub (tile c))) <= 1) [(112, 124, 148), (176, 140, 100), (120, 96, 72), (150, 150, 120)])
   , check "each catalogue names six members" (6, 6) (length en.partyNames, length ja.partyNames)
   , check "each catalogue speaks its language" ("You bump into a wall.", "壁にぶつかった。") (en.noteText Bumped, ja.noteText Bumped)
   ]

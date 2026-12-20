@@ -10,6 +10,7 @@ import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Clock
 import LambdaCrawl.Render.Raster
 import TermUI.Style
+import Data.List
 
 %default total
 
@@ -450,6 +451,91 @@ export
 adapt : ColorMode -> Color -> Color
 adapt Ansi256 (RGB r g b) = Indexed (to256 (cast r) (cast g) (cast b))
 adapt _ c = c
+
+||| The colour of an xterm index from the cube or the grey ramp.
+export
+indexRGB : Bits8 -> (Int, Int, Int)
+indexRGB n =
+  let i = cast {to = Int} n
+  in if i >= 232 then (8 + 10 * (i - 232), 8 + 10 * (i - 232), 8 + 10 * (i - 232))
+     else (cubeLevel ((i - 16) `div` 36), cubeLevel ((i - 16) `div` 6 `mod` 6), cubeLevel ((i - 16) `mod` 6))
+
+||| A view pixel in 256 colours, dithered so that a faintly tinted colour
+||| keeps its hue: the cube cannot show a tint weaker than 40 a channel, so
+||| a 4 x 4 pattern mixes the nearest grey with the nearest cube colour of
+||| the same hue.  Only these two take part, so no third hue shows up; dark
+||| colours and pairs far apart in brightness get the nearest colour alone,
+||| as the dots would show.
+export
+adaptAt : ColorMode -> Int -> Int -> Color -> Color
+adaptAt Ansi256 x y (RGB r g b) =
+  let (lo, hi, share) = tintPair (cast r, cast g, cast b)
+  in Indexed (if bayer < share then hi else lo)
+  where
+    bayer : Int
+    bayer = case (y `mod` 4, x `mod` 4) of
+      (0, 0) => 0
+      (0, 1) => 8
+      (0, 2) => 2
+      (0, 3) => 10
+      (1, 0) => 12
+      (1, 1) => 4
+      (1, 2) => 14
+      (1, 3) => 6
+      (2, 0) => 3
+      (2, 1) => 11
+      (2, 2) => 1
+      (2, 3) => 9
+      (3, 0) => 15
+      (3, 1) => 7
+      (3, 2) => 13
+      _ => 5
+
+    weighed : (Int, Int, Int) -> (Int, Int, Int) -> Int
+    weighed (r, g, b) (r', g', b') = 3 * sq (r - r') + 4 * sq (g - g') + 2 * sq (b - b')
+
+    lum9 : (Int, Int, Int) -> Int
+    lum9 (r, g, b) = 3 * r + 4 * g + 2 * b
+
+    -- the cube levels at or below v and the next one up
+    around : Int -> List Int
+    around v = let lo = if v < 95 then 0 else min 5 ((v - 55) `div` 40) in nub [lo, min 5 (lo + 1)]
+
+    -- whether k turns one of r-g, g-b, b-r of c the other way round, flattens
+    -- a clear one or makes one out of next to nothing
+    sameHue : (Int, Int, Int) -> (Int, Int, Int) -> Bool
+    sameHue (r, g, b) (r', g', b') = all keeps [(r - g, r' - g'), (g - b, g' - b'), (b - r, b' - r')]
+      where
+        keeps : (Int, Int) -> Bool
+        keeps (dc, dk) =
+          if abs dc < 6 then abs dk < 40
+          else if dk == 0 then abs dc < 20
+          else (dc > 0) == (dk > 0)
+
+    nearestOf : (Int, Int, Int) -> List Bits8 -> Bits8
+    nearestOf c (n :: ns) = foldl (\m, k => if weighed c (indexRGB k) < weighed c (indexRGB m) then k else m) n ns
+    nearestOf c [] = to256 (fst c) (fst (snd c)) (snd (snd c))
+
+    tintPair : (Int, Int, Int) -> (Bits8, Bits8, Int)
+    tintPair c@(r, g, b) =
+      let plain = to256 r g b
+          avg = (r + g + b) `div` 3
+          gl = max 0 (min 23 ((max 0 (avg - 8)) `div` 10))
+          greys = map (\i => cast (232 + i)) (nub [gl, min 23 (gl + 1)])
+          cubes = [ cast (16 + 36 * i + 6 * j + k) | i <- around r, j <- around g, k <- around b
+                  , not (i == j && j == k), sameHue c (cubeLevel i, cubeLevel j, cubeLevel k) ]
+      in if lum9 c < 585 || null cubes then (plain, plain, 0) else
+         let gr = nearestOf c greys
+             cu = nearestOf c cubes
+             (gr', gg, gb) = indexRGB gr
+             (cr, cg, cb) = indexRGB cu
+         in if abs (lum9 (gr', gg, gb) - lum9 (cr, cg, cb)) > 225 then (plain, plain, 0) else
+            let (dr, dg, db) = (cr - gr', cg - gg, cb - gb)
+                den = 3 * dr * dr + 4 * dg * dg + 2 * db * db
+                num = 3 * dr * (r - gr') + 4 * dg * (g - gg) + 2 * db * (b - gb)
+            in if den == 0 || num <= 0 then (gr, gr, 0)
+               else (gr, cu, min 16 ((32 * num + den) `div` (2 * den)))
+adaptAt m _ _ c = adapt m c
 
 ||| A style with both colours adapted.
 export
