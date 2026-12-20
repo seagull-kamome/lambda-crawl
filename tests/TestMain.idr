@@ -983,9 +983,18 @@ menuTests =
   , check "the inn has five rooms" ((Just (Core (Lodge Stables)), NoMenu), (Just (Core (Lodge Suite)), NoMenu), (Nothing, InnMenu))
       (pick start InnMenu 0, pick start InnMenu 4, pick start InnMenu 5)
   , check "the temple cares for the member chosen" (Just (Core (Care 3)), TempleMenu) (pick start TempleMenu 3)
-  , check "the camp leads to items, spells, members, quests, sleep and away"
-      [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Nothing, QuestLog), (Just (Core Bivouac), CampMenu), (Nothing, BishopMenu), (Nothing, NoMenu)]
-      (map (pick start CampMenu) [0, 1, 2, 3, 4, 5, 6])
+  , check "the camp leads to items, spells, members, order, quests, sleep and away"
+      [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Nothing, OrderMenu False Nothing), (Nothing, QuestLog), (Just (Core Bivouac), CampMenu), (Nothing, BishopMenu), (Nothing, NoMenu)]
+      (map (pick start CampMenu) [0, 1, 2, 3, 4, 5, 6, 7])
+  , check "two members change places" [1, 0, 2] (swapAt 0 1 [0, 1, 2])
+  , check "a place out of the line moves nobody" [0, 1, 2] (swapAt 0 5 [0, 1, 2])
+  , check "the order menu picks one member, then the place to swap with"
+      [(Nothing, OrderMenu False (Just 1)), (Just (Core (Swap 1 4)), OrderMenu False Nothing), (Nothing, OrderMenu False Nothing), (Nothing, OrderMenu True Nothing)]
+      [pick start (OrderMenu False Nothing) 1, pick start (OrderMenu False (Just 1)) 4, pick start (OrderMenu False (Just 1)) 1, pick start (OrderMenu True Nothing) 9]
+  , check "back from the order goes where it came from" [OrderMenu True Nothing, TavernMenu, CampMenu]
+      (map (back start) [OrderMenu True (Just 2), OrderMenu True Nothing, OrderMenu False Nothing])
+  , check "a swap brings a back-row member to the front" (map (\i => maybe "" (.name) (getAt i start.party)) [3, 1, 2, 0, 4, 5])
+      (map (.name) (step (Swap 0 3) start).party)
   , check "back from the camp's lists is the camp" [CampMenu, CampMenu, CampMenu]
       (map (back start) [ItemMenu, CasterMenu, DetailPick])
   , check "gear in the items is not used from there" (Nothing, ItemMenu) (pick ({ inventory := [Gear Sword] } start) ItemMenu 0)
@@ -1583,7 +1592,7 @@ storyTests =
                                                              (drop 1 (lines (saveText ({ quests := [(RatHunt, 4)] } start))))))))
   , check "the tavern menu has the board and the report"
       [(Nothing, QuestBoard), (Just (Core ReportQuests), TavernMenu), (Just (Core (TakeQuest BoneHunt)), QuestBoard)]
-      [pick tavern TavernMenu 3, pick tavern TavernMenu 4, pick tavern QuestBoard 1]
+      [pick tavern TavernMenu 4, pick tavern TavernMenu 5, pick tavern QuestBoard 1]
   , check "back from the board and the log" (TavernMenu, CampMenu) (back tavern QuestBoard, back start QuestLog)
   , check "a cheap quest comes back after 7 days" ([QuestNotOffered RatHunt], [QuestTaken RatHunt])
       (take 1 (step (TakeQuest RatHunt) ({ questsDone := [(RatHunt, 3)], day := 9 } tavern)).notes,

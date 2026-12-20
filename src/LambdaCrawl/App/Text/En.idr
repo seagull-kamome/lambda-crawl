@@ -332,6 +332,11 @@ label (TavernTitle p w) = "The tavern  Party " ++ show p ++ ", waiting " ++ show
 label RecruitEntry = "Make a character"
 label JoinEntry = "Add to the party"
 label LeaveEntry = "Leave the party"
+label OrderEntry = "Marching order"
+label (OrderTitle Nothing) = "Move whom? (the first three fight in front)"
+label (OrderTitle (Just n)) = "Swap " ++ n ++ " with whom?"
+label (RowMark True) = "F"
+label (RowMark False) = "B"
 label (ClassFull c) = show c
 label QuestBoardEntry = "Quest board"
 label ReportEntry = "Report quests"
@@ -473,7 +478,7 @@ label HistoryTitle = "Messages"
 label HistoryGuide = "Up/Down scroll  Esc close"
 label NoHistory = "(nothing yet)"
 label HelpTitle = "Keys"
-label HelpText = "w s Up Down  forward, back\na d L R      turn\nq e          step aside\nEnter x      look, go in\nc            camp (items, spells, members, quests, sleep)\nm            messages\no            options\nin battle    f fight p parry c cast i items r run\n             BS take back  v details\nEsc          quit"
+label HelpText = "w s Up Down  forward, back\na d L R      turn\nq e          step aside\nEnter x      look, go in\nc            camp (items, spells, members, order, quests, sleep)\nm            messages\no            options\nin battle    f fight p parry c cast i items r run\n             BS take back  v details\nEsc          quit"
 
 export
 placeName : Place -> String

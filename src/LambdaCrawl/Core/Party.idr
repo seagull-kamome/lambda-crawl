@@ -320,6 +320,17 @@ frontRow = take 3 . go 0
     go _ [] = []
     go i (c :: cs) = if present c then i :: go (S i) cs else go (S i) cs
 
+||| The elements at `i` and `j` change places; out of range, nothing moves.
+export
+swapAt : Nat -> Nat -> List e -> List e
+swapAt i j xs = case (getAt i xs, getAt j xs) of
+    (Just x, Just y) => go 0 x y xs
+    _ => xs
+  where
+    go : Nat -> e -> e -> List e -> List e
+    go _ _ _ [] = []
+    go k x y (z :: zs) = (if k == i then y else if k == j then x else z) :: go (S k) x y zs
+
 ||| Change the member at index `i`.
 export
 updateAt : Nat -> (a -> a) -> List a -> List a

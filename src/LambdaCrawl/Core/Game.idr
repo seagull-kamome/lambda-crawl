@@ -59,6 +59,7 @@ data Command
   | ReportQuests        -- at the tavern, for the quests done
   | Join Nat            -- the n-th waiting character joins the party
   | Leave Nat           -- this member goes to wait at the tavern
+  | Swap Nat Nat        -- these two members change places in the line
   | ChangeClass Nat Class  -- this member takes up another class, at the tavern
   | Bivouac             -- a night in the open, from the camp
   | Equip GearKind Nat  -- give this gear to this member
@@ -115,6 +116,7 @@ Show Command where
   show ReportQuests = "ReportQuests"
   show (Join i) = "Join " ++ show i
   show (Leave i) = "Leave " ++ show i
+  show (Swap i j) = "Swap " ++ show i ++ " " ++ show j
   show (ChangeClass i k) = "ChangeClass " ++ show i ++ " " ++ show k
   show Bivouac = "Bivouac"
   show (Equip k i) = "Equip " ++ show k ++ " " ++ show i
@@ -1516,6 +1518,7 @@ explore (TakeQuest q) g = takeQuest q g
 explore ReportQuests g = reportQuests g
 explore (Join i) g = join i g
 explore (Leave i) g = leave i g
+explore (Swap i j) g = { party $= swapAt i j } g
 explore (ChangeClass i k) g = changeClassAt i k g
 explore Bivouac g = bivouac g
 explore (Equip k i) g = equip k i g
