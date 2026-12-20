@@ -11,4 +11,4 @@ tools/rec.sh ./build/exec/lambda-crawl build/rec/play 20 \
   f f p p p c@700 1@4000 \
   f f p p p c@700 1@4500
 python3 tools/rec2gif.py build/rec/play build/rec/play.gif "$1"
-gifsicle -O3 build/rec/play.gif -o doc/play.gif
+gifsicle -O3 --colors 256 build/rec/play.gif -o doc/play.gif
