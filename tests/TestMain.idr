@@ -986,6 +986,11 @@ menuTests =
   , check "the camp leads to items, spells, members, order, quests, sleep and away"
       [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Nothing, OrderMenu False Nothing), (Nothing, QuestLog), (Just (Core Bivouac), CampMenu), (Nothing, BishopMenu), (Nothing, NoMenu)]
       (map (pick start CampMenu) [0, 1, 2, 3, 4, 5, 6, 7])
+  , check "a long name is cut with an ellipsis, a wide character kept whole"
+      ["アルド", "アレクサン…", "アレクサ…", "abcde…"]
+      [fitName 6 "アルド", fitName 11 "アレクサンドラ", fitName 10 "アレクサンドラ", fitName 6 "abcdefgh"]
+  , check "the names get what the widest row leaves, from 6 to 16 columns" [10, 6, 16]
+      [nameColumns 30 [12, 20, 18], nameColumns 30 [26], nameColumns 30 [8]]
   , check "two members change places" [1, 0, 2] (swapAt 0 1 [0, 1, 2])
   , check "a place out of the line moves nobody" [0, 1, 2] (swapAt 0 5 [0, 1, 2])
   , check "the order menu picks one member, then the place to swap with"

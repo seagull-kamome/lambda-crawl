@@ -131,9 +131,9 @@ update' Close m = ({ menu := NoMenu } m, NoCmd)
 update' Back m = ({ menu $= back m.game } m, NoCmd)
 update' (TypeChar c) m = ({ menu $= typeChar fits c } m, NoCmd)
   where
-    -- The party panel keeps 6 columns for a name.
+    -- A longer name is cut in the party panel, not refused.
     fits : String -> Bool
-    fits s = cast (stringWidth s) <= the Int 6 && all (\c => c /= '|' && ord c >= 32 && (ord c < 127 || ord c > 159)) (unpack s)
+    fits s = cast (stringWidth s) <= nameLimit && all (\c => c /= '|' && ord c >= 32 && (ord c < 127 || ord c > 159)) (unpack s)
 update' Erase m = ({ menu $= erase } m, NoCmd)
 update' (Reveal n) m =
   if n /= m.batch || m.hidden == 0 then (m, NoCmd) else
@@ -223,26 +223,36 @@ parameters (t : Catalog) (cm : ColorMode)
     1 => fgColor (adapt cm (RGB 235 200 60)) base
     _ => fgColor (adapt cm (RGB 235 80 64)) base
 
-  ||| A member's row: the HP in a colour of its own, with a gauge.
-  memberLine : Maybe Nat -> Maybe String -> (Nat, Character) -> Node Msg
-  memberLine current hurt (i, c) =
+  ||| A member's row after the name: class and level, the HP (or the word
+  ||| for the fallen), then the marks and the SP.
+  afterName : Character -> (String, String, String)
+  afterName c =
+    ( " " ++ t.className c.cls ++ " L" ++ show c.level ++ " "
+    , if alive c then show c.hp ++ "/" ++ show c.maxHp else t.dead
+    , if alive c then statusMarks c ++ (if casts c then " SP" ++ show c.sp else "") else "" )
+
+  ||| The columns the names get in the panel, after the one-digit number.
+  nameCols : List Character -> Int
+  nameCols cs = nameColumns (panelW - 1) (map (\c => let (a, h, r) = afterName c in cast (stringWidth (a ++ h ++ r))) cs)
+
+  ||| A member's row: the number, the name on its HP bar (`w` columns, cut
+  ||| with "…" if longer), class, level, the HP in a colour of its own.
+  memberLine : Int -> Maybe Nat -> Maybe String -> (Nat, Character) -> Node Msg
+  memberLine w current hurt (i, c) =
     let st0 = if current == Just i then withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)
               else if canAct c then plain else dim
         hurtNow = hurt == Just c.name
         st = if hurtNow then bgColor (adapt cm (RGB 150 32 32)) st0 else st0
-        num = show (S i) ++ " "
-        name = padTo 7 c.name
-        after = t.className c.cls ++ " L" ++ show c.level ++ " "
-        front = num ++ name ++ after
-        sp = if casts c then " SP" ++ show c.sp else ""
-        hp = "HP" ++ show c.hp ++ "/" ++ show c.maxHp
-        rest = statusMarks c ++ sp
-        (filled, empty) = splitCols (hpBar 7 c.hp c.maxHp) name
+        num = show (S i)
+        name = padTo w (fitName w c.name)
+        (after, hp, rest) = afterName c
+        whole = num ++ name ++ after ++ hp ++ rest
+        (filled, empty) = splitCols (hpBar w c.hp c.maxHp) name
         -- the flash of a blow outshines the bar
         barSt = if hurtNow then st else bgColor (adapt cm (barRGB (hpLevel c.hp c.maxHp))) st
-    in if not (alive c) then truncated st (front ++ t.dead) else
+    in if not (alive c) then truncated st whole else
        -- A row too wide for the panel would wrap; it is cut, uncoloured.
-       if cast (stringWidth (front ++ hp ++ rest)) > panelW then truncated st (front ++ hp ++ rest) else
+       if cast (stringWidth whole) > panelW then truncated st whole else
        row [] [styled st num, styled barSt filled, styled st empty, styled st after, styled (hpStyle st c) hp, styled st rest]
 
   numbered : List a -> List (Nat, a)
@@ -340,7 +350,7 @@ parameters (t : Catalog) (cm : ColorMode)
 
   memberEntries : (Character -> Bool) -> (Character -> String) -> Game -> List (Node Msg)
   memberEntries ok detail g =
-    map (\(i, c) => entry i (ok c) (padTo 7 c.name ++ t.className c.cls ++ " " ++ detail c)) (numbered g.party)
+    map (\(i, c) => entry i (ok c) (padTo (nameLimit + 1) c.name ++ t.className c.cls ++ " " ++ detail c)) (numbered g.party)
 
   hpText : Character -> String
   hpText c = if alive c then "HP" ++ show c.hp ++ "/" ++ show c.maxHp else t.dead
@@ -500,16 +510,16 @@ parameters (t : Catalog) (cm : ColorMode)
     , case g.roster of
         [] => [styled dim (t.label NobodyWaiting)]
         cs => map (\(n, c) => entry n (length g.party < partyLimit)
-                                 (padTo 7 c.name ++ t.label (SexMark c.sex) ++ " " ++ t.className c.cls ++ " L" ++ show c.level ++ " " ++ hpText c))
+                                 (padTo (nameLimit + 1) c.name ++ t.label (SexMark c.sex) ++ " " ++ t.className c.cls ++ " L" ++ show c.level ++ " " ++ hpText c))
                   (numbered cs) )
   menuLines g LeaveMenu =
     ( t.label LeaveTitle
-    , map (\(i, c) => entry i (canLeave i g.party) (padTo 7 c.name ++ t.label (SexMark c.sex) ++ " " ++ t.className c.cls ++ " " ++ hpText c))
+    , map (\(i, c) => entry i (canLeave i g.party) (padTo (nameLimit + 1) c.name ++ t.label (SexMark c.sex) ++ " " ++ t.className c.cls ++ " " ++ hpText c))
           (numbered g.party) )
   menuLines g (OrderMenu _ sel) =
     ( t.label (OrderTitle (sel >>= \i => map (.name) (memberAt i g.party)))
     , map (\(i, c) =>
-        let s = t.label (RowMark (elem i (frontRow g.party))) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " " ++ hpText c
+        let s = t.label (RowMark (elem i (frontRow g.party))) ++ " " ++ padTo (nameLimit + 1) c.name ++ t.className c.cls ++ " " ++ hpText c
         in if sel == Just i then truncated (withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)) (pickKey i ++ " " ++ s)
            else entry i True s)
         (numbered g.party) )
@@ -620,7 +630,7 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g CasterMenu =
     ( t.casterTitle
     , map (\(i, c) => entry i (canAct c && c.sp > 0 && not (null (spellsFor g i)))
-                             (padTo 7 c.name ++ t.className c.cls ++ " " ++ hpText c ++ " SP" ++ show c.sp))
+                             (padTo (nameLimit + 1) c.name ++ t.className c.cls ++ " " ++ hpText c ++ " SP" ++ show c.sp))
           (numbered g.party) )
   menuLines g (SpellMenu i) =
     ( t.spellsTitle (maybe "?" (.name) (memberAt i g.party))
@@ -673,7 +683,7 @@ parameters (t : Catalog) (cm : ColorMode)
           , column [width (Cells 1)] (replicate (cast (viewH `div` 2)) (styled rule "│"))
           , column [width (Cells (cast panelW))]
               ([topPanel m] ++ map line (status m.game)
-               ++ map (memberLine (chooserOf m.game) (woundedName (flashNow m))) (numbered m.game.party)
+               ++ map (memberLine (nameCols m.game.party) (chooserOf m.game) (woundedName (flashNow m))) (numbered m.game.party)
                -- A smaller party keeps the rows below in place.
                ++ replicate (partyLimit `minus` length m.game.party) (text ""))
           ]

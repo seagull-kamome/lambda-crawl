@@ -141,6 +141,29 @@ splitCols n s = go 0 [] (unpack s)
       if used >= n then (pack (reverse acc), pack (c :: cs))
       else go (used + cast (charWidth c)) (c :: acc) cs
 
+||| The longest name, in columns: 8 wide characters, or 16 narrow ones.
+export
+nameLimit : Int
+nameLimit = 16
+
+||| A name cut to `w` columns, ending in "…" when it is cut; a wide
+||| character that would cross the end goes as well.
+export
+fitName : Int -> String -> String
+fitName w s =
+  if cast (stringWidth s) <= w then s else pack (go (w - 1) (unpack s)) ++ "…"
+  where
+    go : Int -> List Char -> List Char
+    go _ [] = []
+    go room (c :: cs) = let cw = cast (charWidth c) in if cw > room then [] else c :: go (room - cw) cs
+
+||| The columns for names in a panel `panel` wide, when the rest of the
+||| rows take these widths: what the widest leaves, at least 6 and at most
+||| the longest name, the same for every row.
+export
+nameColumns : Int -> List Int -> Int
+nameColumns panel others = max 6 (min nameLimit (panel - foldr max 0 others))
+
 public export
 record Catalog where
   constructor MkCatalog
