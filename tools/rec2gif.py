@@ -87,11 +87,15 @@ for k, ch in enumerate('▁▂▃▄▅▆▇'):
 def render(grid, font):
     img = Image.new('RGB', (COLS * CW, ROWS * CH), BG)
     d = ImageDraw.Draw(img)
+    # All backgrounds first: a wide character's glyph runs into the next
+    # cell, whose background would otherwise paint over its right half.
+    for y, row in enumerate(grid):
+        for x, (ch, f, b) in enumerate(row[:COLS]):
+            if b != BG:
+                d.rectangle([x * CW, y * CH, x * CW + CW - 1, y * CH + CH - 1], fill=b)
     for y, row in enumerate(grid):
         for x, (ch, f, b) in enumerate(row[:COLS]):
             x0, y0 = x * CW, y * CH
-            if b != BG:
-                d.rectangle([x0, y0, x0 + CW - 1, y0 + CH - 1], fill=b)
             if ch in BLOCKS:
                 a, t, c, u = BLOCKS[ch]
                 d.rectangle([x0 + round(a * CW), y0 + round(t * CH),
