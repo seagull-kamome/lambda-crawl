@@ -1698,6 +1698,8 @@ tavernTests =
   , check "who may leave: someone able to act must stay" [False, True]
       (map (\i => canLeave i (kill 1 (take 2 (startingParty names)))) [0, 1])
   , check "HP levels: plain, yellow at half, red at a quarter" [0, 1, 1, 2, 2] (map (\h => hpLevel h 20) [11, 10, 6, 5, 1])
+  , check "notes take the tone of the news they carry" [Harm, Strike, Boon, Glory, Quiet, Plain]
+      (map noteTone [Fallen "a", Slain Slime, Healed "a" 3, Victory 10 5, Bumped, InTown])
   , check "the HP bar fills its share of the columns, one at least while alive" [7, 4, 1, 0]
       (map (\h => hpBar 7 h 16) [16, 9, 1, 0])
   , check "a name is cut by columns, a wide character kept whole" [("ab", "cd"), ("アル", "ド "), ("アル", "ド ")]

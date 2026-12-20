@@ -21,6 +21,102 @@ import TermUI.Width
 
 %default total
 
+||| What kind of news a note is, for its colour in the log.
+public export
+data Tone
+  = Plain
+  | Harm    -- the party suffers
+  | Strike  -- the monsters suffer
+  | Boon    -- the party is healed or helped
+  | Glory   -- rewards: victory, levels, gold and finds
+  | Quiet   -- small things: a bump, a miss
+
+export
+Eq Tone where
+  Plain == Plain = True
+  Harm == Harm = True
+  Strike == Strike = True
+  Boon == Boon = True
+  Glory == Glory = True
+  Quiet == Quiet = True
+  _ == _ = False
+
+export
+Show Tone where
+  show Plain = "Plain"
+  show Harm = "Harm"
+  show Strike = "Strike"
+  show Boon = "Boon"
+  show Glory = "Glory"
+  show Quiet = "Quiet"
+
+export
+noteTone : Note -> Tone
+noteTone (FoeHit _ _ _) = Harm
+noteTone (FoeBolt _ _ _) = Harm
+noteTone (Fallen _) = Harm
+noteTone (Poisoned _) = Harm
+noteTone (Paralyzed _) = Harm
+noteTone (FellAsleep _) = Harm
+noteTone (Silenced _) = Harm
+noteTone (Petrified _) = Harm
+noteTone (Drained _ _) = Harm
+noteTone (Chilled _ _) = Harm
+noteTone (Burned _ _) = Harm
+noteTone (TrapHurt _ _) = Harm
+noteTone (NeedleHurt _ _) = Harm
+noteTone (PoisonAche _) = Harm
+noteTone (AgedByTouch _) = Harm
+noteTone (Withered _ _) = Harm
+noteTone (DiedOfAge _) = Harm
+noteTone (GoneForGood _) = Harm
+noteTone (CurseStruck _ _) = Harm
+noteTone (Collapsed _ _ _) = Harm
+noteTone (Shot _) = Harm
+noteTone (Imprisoned _) = Harm
+noteTone Wiped = Harm
+noteTone ArenaLost = Harm
+noteTone (Hit _ _ _) = Strike
+noteTone (FoeHurt _ _) = Strike
+noteTone (Critical _ _) = Strike
+noteTone (Slain _) = Strike
+noteTone (Slept _ _) = Strike
+noteTone (Weakened _) = Strike
+noteTone DragonSlain = Strike
+noteTone (Healed _ _) = Boon
+noteTone (Cured _) = Boon
+noteTone (Raised _) = Boon
+noteTone (Revived _) = Boon
+noteTone (Treated _) = Boon
+noteTone (Unpetrified _) = Boon
+noteTone (UsedAntidote _) = Boon
+noteTone (UsedHerb _ _) = Boon
+noteTone (UsedPotion _ _) = Boon
+noteTone (SpRestored _ _) = Boon
+noteTone (Resisted _) = Boon
+noteTone (Dodged _) = Boon
+noteTone (Warded _ _) = Boon
+noteTone (PartyWarded _) = Boon
+noteTone PartyHasted = Boon
+noteTone PartyBlessed = Boon
+noteTone Sanctified = Boon
+noteTone (Victory _ _) = Glory
+noteTone (LevelUp _ _) = Glory
+noteTone (Grew _ _) = Glory
+noteTone (FoundGold _) = Glory
+noteTone (FoundItem _) = Glory
+noteTone (QuestDone _ _ _) = Glory
+noteTone (ArenaWon _ _) = Glory
+noteTone (ArenaChampion _) = Glory
+noteTone Triumphed = Glory
+noteTone Bumped = Quiet
+noteTone ThroughDoor = Quiet
+noteTone (Miss _ _) = Quiet
+noteTone (FoeMiss _ _) = Quiet
+noteTone (Fizzled _) = Quiet
+noteTone NothingHere = Quiet
+noteTone _ = Plain
+
 ||| How hurt a living member is: 0 above half HP, 1 at half or below,
 ||| 2 at a quarter or below.
 export

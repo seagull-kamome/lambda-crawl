@@ -172,13 +172,6 @@ camping g = case g.mode of
   _ => False
 
 parameters (t : Catalog) (cm : ColorMode)
-  ||| The newest `n` notes, oldest first, padded with blank lines so the
-  ||| layout does not jump.
-  logLines : Nat -> List Note -> List String
-  logLines n notes =
-    let shown = reverse (List.take n notes)
-    in replicate (n `minus` length shown) "" ++ map t.noteText shown
-
   padTo : Int -> String -> String
   padTo w s = s ++ replicate (cast (max 0 (w - cast (stringWidth s)))) ' '
 
@@ -198,6 +191,25 @@ parameters (t : Catalog) (cm : ColorMode)
 
   line : String -> Node Msg
   line = truncated plain
+
+  ||| The colour of a kind of news in the log.
+  toneStyle : Tone -> Style
+  toneStyle Plain = plain
+  toneStyle Harm = fgColor (adapt cm (RGB 235 80 64)) plain
+  toneStyle Strike = fgColor (adapt cm (RGB 255 236 110)) plain
+  toneStyle Boon = fgColor (adapt cm (RGB 110 210 120)) plain
+  toneStyle Glory = withAttr Bold (fgColor (adapt cm (RGB 240 178 50)) plain)
+  toneStyle Quiet = dim
+
+  noteLine : Note -> Node Msg
+  noteLine n = truncated (toneStyle (noteTone n)) (t.noteText n)
+
+  ||| The newest `n` notes, oldest first, padded with blank lines so the
+  ||| layout does not jump.
+  logLines : Nat -> List Note -> List (Node Msg)
+  logLines n notes =
+    let shown = reverse (List.take n notes)
+    in replicate (n `minus` length shown) (line "") ++ map noteLine shown
 
   statusMarks : Character -> String
   statusMarks c = (if c.poisoned then t.poisonMark else "") ++ (if c.paralyzed then t.paralysisMark else "")
@@ -274,7 +286,7 @@ parameters (t : Catalog) (cm : ColorMode)
         column [height (Cells (cast mapRows))]
           (styled (withAttr Bold plain) (t.roundTitle b.round)
            :: groupRows b
-           ++ map line (logLines (cast mapRows `minus` (1 + length (livingGroups b.groups))) (sinceEncounter (drop m.hidden m.game.notes))))
+           ++ (logLines (cast mapRows `minus` (1 + length (livingGroups b.groups))) (sinceEncounter (drop m.hidden m.game.notes))))
 
   ||| Whether member `i` may cast anything now.
   canCast : Game -> Nat -> Bool
@@ -307,10 +319,10 @@ parameters (t : Catalog) (cm : ColorMode)
       Fighting b =>
         map line (take 2 (orderLines g b ++ ["", ""]))
         ++ maybe [text "", text ""] (battleGuide g) (chooser g.party b)
-      Defeated => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.defeatGuide]
-      Triumph => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.defeatGuide]
-      Raided => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim (t.label RaidGuide)]
-      Exploring => map line (logLines 3 (drop m.hidden g.notes)) ++ [styled dim t.exploreGuide]
+      Defeated => logLines 3 (drop m.hidden g.notes) ++ [styled dim t.defeatGuide]
+      Triumph => logLines 3 (drop m.hidden g.notes) ++ [styled dim t.defeatGuide]
+      Raided => logLines 3 (drop m.hidden g.notes) ++ [styled dim (t.label RaidGuide)]
+      Exploring => logLines 3 (drop m.hidden g.notes) ++ [styled dim t.exploreGuide]
 
   ||| The four rows below; an alert takes the place of the last one.
   bottom : Model -> List (Node Msg)
@@ -558,7 +570,7 @@ parameters (t : Catalog) (cm : ColorMode)
     ( t.label HistoryTitle
     , case g.notes of
         [] => [styled dim (t.label NoHistory)]
-        ns => map (truncated plain . t.noteText) (reverse (take historyRows (drop n ns))) )
+        ns => map noteLine (reverse (take historyRows (drop n ns))) )
   menuLines g HelpMenu = (t.label HelpTitle, map (truncated plain) (lines (t.label HelpText)))
   menuLines g DetailPick = (t.label DetailPickTitle, memberEntries (const True) hpText g)
   menuLines g (Detail i) =
