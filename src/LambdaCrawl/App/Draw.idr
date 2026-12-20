@@ -61,8 +61,7 @@ drawView cm c g fl =
   in for_ (indexed (pairRows (pixelRowsScene bands props pics))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
       putCell c (cast x) (cast y) '▀' (if dark then adaptStyle cm (MkStyle black black 0 0)
-                                       else MkStyle (adaptAt cm x (2 * y) (colorAt lt shadows lit x (2 * y) top))
-                                                    (adaptAt cm x (2 * y + 1) (colorAt lt shadows lit x (2 * y + 1) bottom)) 0 0)
+                                       else MkStyle (pixel lt shadows lit x (2 * y) top) (pixel lt shadows lit x (2 * y + 1) bottom) 0 0)
   where
     -- the shadows fall on the floor and walls, never on a monster
     colorAt : Lighting -> List Shadow -> List (Placed, (Int, Int, Int)) -> Int -> Int -> Surface -> Color
@@ -71,6 +70,11 @@ drawView cm c g fl =
         ((_, rgb) :: _) => flashColor rgb p
         [] => surfaceColorAt lt x y s
     colorAt lt ss lit x y s = if inShadow ss x y then darken 40 (surfaceColorAt lt x y s) else surfaceColorAt lt x y s
+
+    -- a monster's palette colours are flat: dots would only blur its shape
+    pixel : Lighting -> List Shadow -> List (Placed, (Int, Int, Int)) -> Int -> Int -> Surface -> Color
+    pixel lt ss lit x y s@(Paint _) = adapt cm (colorAt lt ss lit x y s)
+    pixel lt ss lit x y s = adaptAt cm x y (colorAt lt ss lit x y s)
 
     black : Color
     black = RGB 0 0 0
