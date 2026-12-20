@@ -185,6 +185,13 @@ parameters (t : Catalog) (cm : ColorMode)
   dim : Style
   dim = fgColor (adapt cm (RGB 120 120 120)) plain
 
+  ||| The HP bar behind a member's name: green, then yellow at half, red at
+  ||| a quarter, all dark enough for the name to read on it.
+  barRGB : Nat -> Color
+  barRGB 0 = RGB 34 84 44
+  barRGB 1 = RGB 100 84 24
+  barRGB _ = RGB 116 34 30
+
   ||| The line between the view and the panel.
   rule : Style
   rule = fgColor (adapt cm (RGB 72 68 62)) plain
@@ -209,15 +216,22 @@ parameters (t : Catalog) (cm : ColorMode)
   memberLine current hurt (i, c) =
     let st0 = if current == Just i then withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)
               else if canAct c then plain else dim
-        st = if hurt == Just c.name then bgColor (adapt cm (RGB 150 32 32)) st0 else st0
-        front = show (S i) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " L" ++ show c.level ++ " "
+        hurtNow = hurt == Just c.name
+        st = if hurtNow then bgColor (adapt cm (RGB 150 32 32)) st0 else st0
+        num = show (S i) ++ " "
+        name = padTo 7 c.name
+        after = t.className c.cls ++ " L" ++ show c.level ++ " "
+        front = num ++ name ++ after
         sp = if casts c then " SP" ++ show c.sp else ""
-        hp = pack [hpGauge c.hp c.maxHp] ++ "HP" ++ show c.hp ++ "/" ++ show c.maxHp
+        hp = "HP" ++ show c.hp ++ "/" ++ show c.maxHp
         rest = statusMarks c ++ sp
+        (filled, empty) = splitCols (hpBar 7 c.hp c.maxHp) name
+        -- the flash of a blow outshines the bar
+        barSt = if hurtNow then st else bgColor (adapt cm (barRGB (hpLevel c.hp c.maxHp))) st
     in if not (alive c) then truncated st (front ++ t.dead) else
        -- A row too wide for the panel would wrap; it is cut, uncoloured.
        if cast (stringWidth (front ++ hp ++ rest)) > panelW then truncated st (front ++ hp ++ rest) else
-       row [] [styled st front, styled (hpStyle st c) hp, styled st rest]
+       row [] [styled st num, styled barSt filled, styled st empty, styled st after, styled (hpStyle st c) hp, styled st rest]
 
   numbered : List a -> List (Nat, a)
   numbered = go 0

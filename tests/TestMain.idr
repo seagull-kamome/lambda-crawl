@@ -1698,7 +1698,10 @@ tavernTests =
   , check "who may leave: someone able to act must stay" [False, True]
       (map (\i => canLeave i (kill 1 (take 2 (startingParty names)))) [0, 1])
   , check "HP levels: plain, yellow at half, red at a quarter" [0, 1, 1, 2, 2] (map (\h => hpLevel h 20) [11, 10, 6, 5, 1])
-  , check "the HP gauge in eighths" (unpack "█▅▁▁") (map (\h => hpGauge h 16) [16, 9, 1, 0])
+  , check "the HP bar fills its share of the columns, one at least while alive" [7, 4, 1, 0]
+      (map (\h => hpBar 7 h 16) [16, 9, 1, 0])
+  , check "a name is cut by columns, a wide character kept whole" [("ab", "cd"), ("アル", "ド "), ("アル", "ド ")]
+      [splitCols 2 "abcd", splitCols 4 "アルド ", splitCols 3 "アルド "]
   , check "the details of a member, and back" ((Nothing, Detail 2), DetailPick, (Nothing, DetailPick))
       (pick start DetailPick 2, back start (Detail 4), pick start DetailPick 7)
   , check "the history scrolls within the messages" [History 1, History 0, History 6, History 0]

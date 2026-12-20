@@ -27,21 +27,23 @@ export
 hpLevel : Int -> Int -> Nat
 hpLevel hp m = if m <= 0 || 4 * hp <= m then 2 else if 2 * hp <= m then 1 else 0
 
-||| One character showing what is left of the HP, in eighths (at least one
-||| eighth while alive).
+||| How many of `w` columns the HP bar fills: the share of HP left, rounded
+||| up, so a living member always shows at least one.
 export
-hpGauge : Int -> Int -> Char
-hpGauge hp m =
-  let e = if m <= 0 then 1 else max 1 (min 8 ((8 * hp + m - 1) `div` m))
-  in case e of
-       1 => '▁'
-       2 => '▂'
-       3 => '▃'
-       4 => '▄'
-       5 => '▅'
-       6 => '▆'
-       7 => '▇'
-       _ => '█'
+hpBar : Int -> Int -> Int -> Int
+hpBar w hp m = if m <= 0 || hp <= 0 then 0 else max 1 (min w ((w * hp + m - 1) `div` m))
+
+||| A string cut after `n` columns; a wide character that starts before the
+||| cut goes to the first part.
+export
+splitCols : Int -> String -> (String, String)
+splitCols n s = go 0 [] (unpack s)
+  where
+    go : Int -> List Char -> List Char -> (String, String)
+    go _ acc [] = (pack (reverse acc), "")
+    go used acc (c :: cs) =
+      if used >= n then (pack (reverse acc), pack (c :: cs))
+      else go (used + cast (charWidth c)) (c :: acc) cs
 
 public export
 record Catalog where
