@@ -3,6 +3,7 @@
 ||| `Render.Theme`; '.' is transparent.
 module LambdaCrawl.Render.Sprite
 
+import Data.List
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Level
 
@@ -632,6 +633,24 @@ spriteAt rows x y =
   case nth (cast ((y - 6) `div` 2)) rows >>= nth (cast ((x - 8) `div` 2)) of
     Just '.' => Nothing
     other => other
+
+||| The picture with a dark rim (`K`) on every clear cell beside the shape,
+||| so a monster stands out from any wall or sky behind it.
+export
+outlined : List (List Char) -> List (List Char)
+outlined rows = map (\(y, row) => map (\(x, c) => if c == '.' && any solid (around x y) then 'K' else c) (number row)) (number rows)
+  where
+    number : List a -> List (Int, a)
+    number xs = zip [0 .. cast (length xs) - 1] xs
+
+    cell : Int -> Int -> Maybe Char
+    cell x y = if x < 0 || y < 0 then Nothing else nth (cast y) rows >>= nth (cast x)
+
+    solid : (Int, Int) -> Bool
+    solid (x, y) = maybe False (/= '.') (cell x y)
+
+    around : Int -> Int -> List (Int, Int)
+    around x y = [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
 
 ||| A monster picture placed in the view: its rows, the top-left pixel and
 ||| the side of the square it fills.

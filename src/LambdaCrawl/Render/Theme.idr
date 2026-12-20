@@ -295,6 +295,7 @@ paintRGB 'R' = (196, 44, 36)
 paintRGB 'O' = (244, 160, 44)
 paintRGB 'B' = (164, 190, 228)
 paintRGB 's' = (150, 150, 160)
+paintRGB 'K' = (26, 18, 34)
 paintRGB _ = (255, 0, 255)
 
 ||| Where a column of the view falls on the panorama around the party,

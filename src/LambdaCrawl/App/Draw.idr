@@ -40,7 +40,7 @@ lighting g = { parity := (g.pos.x + g.pos.y) `mod` 2, heading := headingOf g.fac
 export
 drawView : ColorMode -> Canvas -> Game -> IO ()
 drawView cm c g =
-  let pics = maybe [] (\b => battleLayout (map sprite (standingKinds b.groups))) (inBattle g)
+  let pics = maybe [] (\b => battleLayout (map (outlined . sprite) (standingKinds b.groups))) (inBattle g)
       lv = currentLevel g
       bands = viewBands viewDepth lv g.pos g.facing
       things = mapMaybe (\(d, f) => map (\(pct, pic) => standingAt (not (isOutdoor lv)) pct d pic) (propPicture f)) (propsAhead viewDepth lv g.pos g.facing)

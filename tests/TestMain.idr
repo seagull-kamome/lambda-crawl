@@ -1686,6 +1686,10 @@ tavernTests =
        in all (\p => p.left >= 0 && p.left + p.side <= 48 && p.top + p.side == 38) ps
           && all id (zipWith (\p, q => p.left + p.side <= q.left) ps (drop 1 ps)))
   , check "the front group is drawn biggest" [28, 18] (map (.side) (battleLayout [sprite Slime, sprite Bat]))
+  , check "a picture is rimmed on the clear cells beside it, not across corners" [".K.", "KgK", ".K."]
+      (map pack (outlined (map unpack ["...", ".g.", "..."])))
+  , check "every monster keeps its shape inside the rim" True
+      (all (\k => map (map (\c => if c == 'K' then '.' else c)) (outlined (sprite k)) == sprite k) [Slime, Dragon, Bat, FireGiant])
   , check "notes are counted as they come" 3
       (let g = step Forward ({ facing := West } start) in g.told + 2 `minus` start.told)
   , check "join and leave by number" ((Just (Core (Join 1)), JoinMenu), (Just (Core (Leave 4)), LeaveMenu))
