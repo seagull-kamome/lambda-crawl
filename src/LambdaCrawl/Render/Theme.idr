@@ -52,6 +52,16 @@ rgb (r, g, b) = RGB (byte r) (byte g) (byte b)
 shade : Int -> (Int, Int, Int) -> (Int, Int, Int)
 shade pct (r, g, b) = ((r * pct) `div` 100, (g * pct) `div` 100, (b * pct) `div` 100)
 
+||| The frame round the 3D view, on its outermost pixels: lit along the
+||| top and left, shaded along the bottom and right, as if set into the
+||| screen.
+export
+frameAt : Int -> Int -> Maybe Color
+frameAt x y =
+  if x == viewW - 1 || y == viewH - 1 then Just (rgb (22, 20, 18))
+  else if x == 0 || y == 0 then Just (rgb (100, 92, 80))
+  else Nothing
+
 ||| A colour darkened to `pct` per cent.
 export
 darken : Int -> Color -> Color

@@ -1075,6 +1075,9 @@ configTests =
   , check "a cube colour stays in the cube" 67 (to256 95 135 175)
   , check "TrueColor keeps RGB" (RGB 1 2 3) (adapt TrueColor (RGB 1 2 3))
   , check "a view pixel keeps RGB in TrueColor too" (RGB 1 2 3) (adaptAt TrueColor 3 5 (RGB 1 2 3))
+  , check "the frame is lit on the top and left, shaded on the bottom and right, and only on the edge"
+      (True, True, True, False)
+      (frameAt 0 10 == frameAt 10 0, frameAt 47 10 == frameAt 10 39, frameAt 0 10 /= frameAt 47 10, isJust (frameAt 1 1))
   , check "a grey and a dark colour are not dithered in 256 colours" (1, 1)
       (length (nub (tile (128, 128, 128))), length (nub (tile (44, 36, 28))))
   , check "a faint blue grey stays blue, a faint brown stays brown" (True, True)

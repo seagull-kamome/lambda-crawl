@@ -185,6 +185,10 @@ parameters (t : Catalog) (cm : ColorMode)
   dim : Style
   dim = fgColor (adapt cm (RGB 120 120 120)) plain
 
+  ||| The line between the view and the panel.
+  rule : Style
+  rule = fgColor (adapt cm (RGB 72 68 62)) plain
+
   line : String -> Node Msg
   line = truncated plain
 
@@ -630,9 +634,10 @@ parameters (t : Catalog) (cm : ColorMode)
   view : Model -> Node Msg
   view m =
     column []
-      [ row [gap 1]
+      [ row []
           [ box [width (Cells (cast viewW)), height (Cells (cast (viewH `div` 2)))]
                 [if m.menu == NoMenu then canvas m.view else menuBox m.game m.menu]
+          , column [width (Cells 1)] (replicate (cast (viewH `div` 2)) (styled rule "│"))
           , column [width (Cells (cast panelW))]
               ([topPanel m] ++ map line (status m.game)
                ++ map (memberLine (chooserOf m.game) (woundedName (flashNow m))) (numbered m.game.party)

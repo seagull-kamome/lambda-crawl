@@ -60,8 +60,7 @@ drawView cm c g fl =
       lt = lighting g
   in for_ (indexed (pairRows (pixelRowsScene bands props pics))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
-      putCell c (cast x) (cast y) '▀' (if dark then adaptStyle cm (MkStyle black black 0 0)
-                                       else MkStyle (pixel lt shadows lit x (2 * y) top) (pixel lt shadows lit x (2 * y + 1) bottom) 0 0)
+      putCell c (cast x) (cast y) '▀' (MkStyle (at dark lt shadows lit x (2 * y) top) (at dark lt shadows lit x (2 * y + 1) bottom) 0 0)
   where
     -- the shadows fall on the floor and walls, never on a monster
     colorAt : Lighting -> List Shadow -> List (Placed, (Int, Int, Int)) -> Int -> Int -> Surface -> Color
@@ -75,6 +74,11 @@ drawView cm c g fl =
     pixel : Lighting -> List Shadow -> List (Placed, (Int, Int, Int)) -> Int -> Int -> Surface -> Color
     pixel lt ss lit x y s@(Paint _) = adapt cm (colorAt lt ss lit x y s)
     pixel lt ss lit x y s = adaptAt cm x y (colorAt lt ss lit x y s)
+
+    at : Bool -> Lighting -> List Shadow -> List (Placed, (Int, Int, Int)) -> Int -> Int -> Surface -> Color
+    at dark lt ss lit x y s = case frameAt x y of
+      Just f => adapt cm f
+      Nothing => if dark then adapt cm black else pixel lt ss lit x y s
 
     black : Color
     black = RGB 0 0 0
