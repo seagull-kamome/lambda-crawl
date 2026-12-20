@@ -60,6 +60,9 @@ def write(name, floor, x, y, facing, clock=600):
         elif k == 'clock': l = 'clock %d' % clock
         elif k == 'rate': l = 'rate 0'
         out.append(l)
+        # a save older than the clock (version 15) has no clock line
+        if k == 'day' and not any(b.startswith('clock ') for b in base):
+            out.append('clock %d' % clock)
     open(os.path.join(out_dir, name + '.save'), 'w').write('\n'.join(out))
 
 
