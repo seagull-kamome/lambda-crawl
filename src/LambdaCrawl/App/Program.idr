@@ -425,8 +425,8 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g CampMenu =
     ( t.label (CampTitle g.day)
     , [ entry 0 True (t.label CampItems), entry 1 True (t.label CampSpells), entry 2 True (t.label CampMembers)
-      , entry 3 True (t.label CampQuests), entry 4 True (t.label CampSleep)
-      , entry 5 (any (\c => c.cls == Bishop && alive c) g.party) (t.label CampAppraise), entry 6 True (t.label CampBreak) ] )
+      , entry 3 True (t.label OrderEntry), entry 4 True (t.label CampQuests), entry 5 True (t.label CampSleep)
+      , entry 6 (any (\c => c.cls == Bishop && alive c) g.party) (t.label CampAppraise), entry 7 True (t.label CampBreak) ] )
   menuLines g QuestLog =
     ( t.label QuestLogTitle
     , (case g.quests of
@@ -460,8 +460,8 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g TavernMenu =
     ( t.label (TavernTitle (length g.party) (length g.roster))
     , [ entry 0 True (t.label RecruitEntry), entry 1 True (t.label JoinEntry), entry 2 True (t.label LeaveEntry)
-      , entry 3 True (t.label QuestBoardEntry), entry 4 True (t.label ReportEntry), entry 5 True (t.label ChangeEntry)
-      , entry 6 (any canRetire g.party) (t.label RetireEntry) ] )
+      , entry 3 True (t.label OrderEntry), entry 4 True (t.label QuestBoardEntry), entry 5 True (t.label ReportEntry)
+      , entry 6 True (t.label ChangeEntry), entry 7 (any canRetire g.party) (t.label RetireEntry) ] )
   menuLines g RaceMenu =
     ( t.label RaceTitle
     , map (\(n, r) => entry n True (padTo 10 (t.label (RaceName r)) ++ t.label (AbilitiesLine (raceBase r)))) (numbered allRaces) )
@@ -506,6 +506,13 @@ parameters (t : Catalog) (cm : ColorMode)
     ( t.label LeaveTitle
     , map (\(i, c) => entry i (canLeave i g.party) (padTo 7 c.name ++ t.label (SexMark c.sex) ++ " " ++ t.className c.cls ++ " " ++ hpText c))
           (numbered g.party) )
+  menuLines g (OrderMenu _ sel) =
+    ( t.label (OrderTitle (sel >>= \i => map (.name) (memberAt i g.party)))
+    , map (\(i, c) =>
+        let s = t.label (RowMark (elem i (frontRow g.party))) ++ " " ++ padTo 7 c.name ++ t.className c.cls ++ " " ++ hpText c
+        in if sel == Just i then truncated (withAttr Bold (fgColor (adapt cm (RGB 255 220 90)) plain)) (pickKey i ++ " " ++ s)
+           else entry i True s)
+        (numbered g.party) )
   menuLines g FountainMenu = (t.label FountainTitle, memberEntries (const True) (\c => t.label (SexName c.sex)) g)
   menuLines g CasinoMenu =
     ( t.label (CasinoTitle g.gold)

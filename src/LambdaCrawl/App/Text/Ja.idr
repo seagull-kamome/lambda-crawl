@@ -350,6 +350,11 @@ label (TavernTitle p w) = "酒場  パーティ " ++ show p ++ " 人・控え " 
 label RecruitEntry = "仲間を作る"
 label JoinEntry = "パーティに入れる"
 label LeaveEntry = "パーティから外す"
+label OrderEntry = "隊列（並び順）"
+label (OrderTitle Nothing) = "誰を動かしますか？（前の 3 人が前列）"
+label (OrderTitle (Just n)) = n ++ "をどこへ？（入れ替えます）"
+label (RowMark True) = "前"
+label (RowMark False) = "後"
 label (ClassFull c) = classFull c
 label QuestBoardEntry = "依頼の掲示板"
 label ReportEntry = "依頼を報告する"
@@ -491,7 +496,7 @@ label HistoryTitle = "メッセージ履歴"
 label HistoryGuide = "↑↓ 送る  Esc 閉じる"
 label NoHistory = "（まだ何もない）"
 label HelpTitle = "操作説明"
-label HelpText = "w s ↑↓      前進・後退\na d ←→      左旋回・右旋回\nq e         横移動\nEnter x     調べる・施設に入る\nc           キャンプ（持ち物・呪文・仲間・依頼・野宿）\nm           メッセージ履歴\no           設定\n戦闘中      f 戦う p 防御 c 呪文 i 道具 r 逃げる\n            BS 取り消し  v 仲間の詳細\nEsc         終了"
+label HelpText = "w s ↑↓      前進・後退\na d ←→      左旋回・右旋回\nq e         横移動\nEnter x     調べる・施設に入る\nc           キャンプ（持ち物・呪文・仲間・隊列・依頼・野宿）\nm           メッセージ履歴\no           設定\n戦闘中      f 戦う p 防御 c 呪文 i 道具 r 逃げる\n            BS 取り消し  v 仲間の詳細\nEsc         終了"
 
 export
 placeName : Place -> String

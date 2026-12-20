@@ -46,6 +46,7 @@ data Menu
   | NameEntry Race Abilities Class Sex String  -- typing the new character's name
   | JoinMenu              -- who waiting joins the party
   | LeaveMenu             -- which member goes to wait
+  | OrderMenu Bool (Maybe Nat)  -- the marching order, from the tavern or not, and the member to move
   | ChangeWho             -- which member changes class
   | ChangeTo Nat          -- the class this member takes up
   | History Nat           -- the messages, this many back from the newest
@@ -105,6 +106,7 @@ Eq Menu where
   NameEntry r a c x s == NameEntry q b d y t = r == q && a == b && c == d && x == y && s == t
   JoinMenu == JoinMenu = True
   LeaveMenu == LeaveMenu = True
+  OrderMenu a i == OrderMenu b j = a == b && i == j
   ChangeWho == ChangeWho = True
   ChangeTo a == ChangeTo b = a == b
   History a == History b = a == b
@@ -165,6 +167,7 @@ Show Menu where
   show (NameEntry r a c x s) = "NameEntry " ++ show r ++ " " ++ show a ++ " " ++ show c ++ " " ++ show x ++ " " ++ show s
   show JoinMenu = "JoinMenu"
   show LeaveMenu = "LeaveMenu"
+  show (OrderMenu a i) = "OrderMenu " ++ show a ++ " " ++ show i
   show ChangeWho = "ChangeWho"
   show (ChangeTo i) = "ChangeTo " ++ show i
   show (History n) = "History " ++ show n
@@ -311,10 +314,11 @@ pick g TempleMenu n = (Just (Core (Care n)), TempleMenu)
 pick g CampMenu 0 = (Nothing, ItemMenu)
 pick g CampMenu 1 = (Nothing, CasterMenu)
 pick g CampMenu 2 = (Nothing, DetailPick)
-pick g CampMenu 3 = (Nothing, QuestLog)
-pick g CampMenu 4 = (Just (Core Bivouac), CampMenu)
-pick g CampMenu 5 = (Nothing, BishopMenu)
-pick g CampMenu 6 = (Nothing, NoMenu)
+pick g CampMenu 3 = (Nothing, OrderMenu False Nothing)
+pick g CampMenu 4 = (Nothing, QuestLog)
+pick g CampMenu 5 = (Just (Core Bivouac), CampMenu)
+pick g CampMenu 6 = (Nothing, BishopMenu)
+pick g CampMenu 7 = (Nothing, NoMenu)
 pick g QuestLog _ = (Nothing, QuestLog)
 pick g CampMenu _ = (Nothing, CampMenu)
 pick g ItemMenu n =
@@ -374,10 +378,11 @@ pick g (ItemFoe i it) n =
 pick g TavernMenu 0 = (Nothing, RaceMenu)
 pick g TavernMenu 1 = (Nothing, JoinMenu)
 pick g TavernMenu 2 = (Nothing, LeaveMenu)
-pick g TavernMenu 3 = (Nothing, QuestBoard)
-pick g TavernMenu 4 = (Just (Core ReportQuests), TavernMenu)
-pick g TavernMenu 5 = (Nothing, ChangeWho)
-pick g TavernMenu 6 = (Nothing, RetireWho)
+pick g TavernMenu 3 = (Nothing, OrderMenu True Nothing)
+pick g TavernMenu 4 = (Nothing, QuestBoard)
+pick g TavernMenu 5 = (Just (Core ReportQuests), TavernMenu)
+pick g TavernMenu 6 = (Nothing, ChangeWho)
+pick g TavernMenu 7 = (Nothing, RetireWho)
 pick g QuestBoard n =
   case getAt n (boardOf g) of
     Just q => (Just (Core (TakeQuest q)), QuestBoard)
@@ -404,6 +409,10 @@ pick g (SexMenu r a c) _ = (Nothing, SexMenu r a c)
 pick g (NameEntry r a c x s) _ = (Just (Core (Recruit x (trim s) r a c)), TavernMenu)
 pick g JoinMenu n = (Just (Core (Join n)), JoinMenu)
 pick g LeaveMenu n = (Just (Core (Leave n)), LeaveMenu)
+pick g (OrderMenu t Nothing) n = (Nothing, OrderMenu t (if n < length g.party then Just n else Nothing))
+pick g (OrderMenu t (Just i)) n =
+  if n == i || n >= length g.party then (Nothing, OrderMenu t Nothing)
+  else (Just (Core (Swap i n)), OrderMenu t Nothing)
 pick g ChangeWho n = (Nothing, if n < length g.party then ChangeTo n else ChangeWho)
 pick g (ChangeTo i) n =
   case getAt n allClasses of
@@ -495,6 +504,8 @@ back _ (StatsMenu _ _) = RaceMenu
 back _ (ClassMenu r a) = StatsMenu r a
 back _ JoinMenu = TavernMenu
 back _ LeaveMenu = TavernMenu
+back _ (OrderMenu t (Just _)) = OrderMenu t Nothing
+back _ (OrderMenu t Nothing) = if t then TavernMenu else CampMenu
 back _ ChangeWho = TavernMenu
 back _ (ChangeTo _) = ChangeWho
 back _ RetireWho = TavernMenu

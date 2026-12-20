@@ -36,6 +36,9 @@ data Label
   | RecruitEntry
   | JoinEntry
   | LeaveEntry
+  | OrderEntry
+  | OrderTitle (Maybe String)  -- the member being moved
+  | RowMark Bool                -- in the front row or not
   | ClassTitle
   | RaceTitle
   | QuestBoardEntry
