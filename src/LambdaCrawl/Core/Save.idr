@@ -16,13 +16,14 @@ import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Rng
+import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Spell
 
 %default total
 
 export
 header : String
-header = "lambda-crawl save 15"
+header = "lambda-crawl save 16"
 
 dirCode : Dir -> String
 dirCode North = "N"
@@ -147,6 +148,18 @@ parseDone s =
     [q] => map (\x => (x, 1)) (parseQuest q)
     _ => parseTaken s
 
+parseSeen : String -> Maybe (MonsterKind, Nat, Nat)
+parseSeen s =
+  case forget (split (== ':') s) of
+    [k, m, n] => [| (\a, b, c => (a, b, c)) (find (\x => show x == k) allMonsters) (parseNat m) (parseNat n) |]
+    _ => Nothing
+
+parseTally : String -> Maybe Tally
+parseTally s =
+  case the (Maybe (List Nat)) (traverse parseNat (words s)) of
+    Just [a, b, c, d, e, f, g] => Just (MkTally a b c d e f g)
+    _ => Nothing
+
 parsePicked : String -> Maybe ((Nat, Pos), Nat)
 parsePicked s =
   case forget (split (== ':') s) of
@@ -248,6 +261,8 @@ saveText g = unlines $
   , "banned " ++ show g.banned
   , "pulled " ++ show g.pulledOn
   , "clock " ++ show g.clock
+  , "bestiary " ++ unwords (map (\(k, m, s) => show k ++ ":" ++ show m ++ ":" ++ show s) g.bestiary)
+  , "tally " ++ unwords (map show [g.tally.battles, g.tally.wins, g.tally.fled, g.tally.slain, g.tally.fallen, g.tally.wipes, g.tally.goldWon])
   ] ++ map (("member " ++) . memberCode) g.party
   ++ map (("reserve " ++) . memberCode) g.roster
   ++ concatMap levelLines (numbered g.floors)
@@ -287,7 +302,8 @@ loadText : Dungeon -> String -> Maybe Game
 loadText d text = do
   (h :: rest) <- Just (lines text)
     | [] => Nothing
-  -- Version 14 keeps no time of day;
+  -- Version 15 keeps no monster book and no tallies;
+  -- version 14 keeps no time of day;
   -- version 13 keeps no day of the last pull at Russian roulette;
   -- version 12 keeps no ban from Raul and no raid;
   -- version 9 keeps no shields or helms and no sanctuary;
@@ -296,7 +312,7 @@ loadText d text = do
   -- version 6 has no quests; version 5 also has no races or abilities; version 4 also counts no days;
   -- version 3 also has nobody waiting at the tavern; version 2 also has
   -- no poison or paralysis.
-  if not (elem h [header, "lambda-crawl save 14", "lambda-crawl save 13", "lambda-crawl save 12", "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9", "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
+  if not (elem h [header, "lambda-crawl save 15", "lambda-crawl save 14", "lambda-crawl save 13", "lambda-crawl save 12", "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9", "lambda-crawl save 8", "lambda-crawl save 7", "lambda-crawl save 6", "lambda-crawl save 5", "lambda-crawl save 4", "lambda-crawl save 3", "lambda-crawl save 2"]) then Nothing else Just ()
   let ps = foldl sortLine (MkParts [] [] [] []) rest
       field : String -> Maybe String
       field k = lookup k ps.fields
@@ -324,13 +340,15 @@ loadText d text = do
   banned <- maybe (Just 0) parseNat (field "banned")
   pulled <- maybe (Just 0) parseNat (field "pulled")
   clock <- maybe (Just 480) parseNat (field "clock")
+  bestiary <- maybe (Just []) (traverse parseSeen . words) (field "bestiary")
+  tally <- maybe (Just noTally) parseTally (field "tally")
   if clock >= 1440 then Nothing else Just ()
   party <- traverse parseMember ps.members
   roster <- traverse parseMember ps.reserves
   if null party then Nothing else Just ()
   -- Before version 9 the world was the region at (18, 12) of today's:
   -- cells outside move there, and a party in the town starts at its gate.
-  let wide = elem h [header, "lambda-crawl save 14", "lambda-crawl save 13", "lambda-crawl save 12", "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9"]
+  let wide = elem h [header, "lambda-crawl save 15", "lambda-crawl save 14", "lambda-crawl save 13", "lambda-crawl save 12", "lambda-crawl save 11", "lambda-crawl save 10", "lambda-crawl save 9"]
       moved : (Nat, Pos) -> Maybe (Nat, Pos)
       moved (f, p) =
         if wide then Just (f, p) else
@@ -350,7 +368,7 @@ loadText d text = do
   floors <- traverse fitLevel (zip (ps.maps ++ replicate (length d.floors `minus` length ps.maps) []) d.floors)
   level <- getAt floor floors
   if inside level pos then Just () else Nothing
-  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked home sanctuary 0 [] 0 banned False Nothing 0 0 pulled clock)
+  pure (MkGame d floors floor pos facing steps visited known [] party gold items rng mode rate roster day 0 quests done picked home sanctuary 0 [] 0 banned False Nothing 0 0 pulled clock bestiary tally)
   where
     ||| The world never changes in play, so it always comes from the
     ||| definition: its walls must match its terrain.

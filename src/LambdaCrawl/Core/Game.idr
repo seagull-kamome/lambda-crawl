@@ -17,6 +17,7 @@ import LambdaCrawl.Core.Party
 import public LambdaCrawl.Core.Quest
 import LambdaCrawl.Core.Rng
 import LambdaCrawl.Core.Spell
+import public LambdaCrawl.Core.Tally
 
 %default total
 
@@ -203,13 +204,18 @@ record Game where
   pulledOn : Nat
   ||| The time of day, in minutes from midnight.
   clock : Nat
+  ||| The monsters met and slain, kept through a wipe.
+  bestiary : Bestiary
+  ||| The tallies of the adventure, kept through a wipe.
+  tally : Tally
 
 noteLimit : Nat
 noteLimit = 100
 
 ||| Add notes given oldest first.
 addNotes : List Note -> Game -> Game
-addNotes ns = { notes $= \old => take noteLimit (reverse ns ++ old), told $= (+ length ns) }
+addNotes ns = { notes $= \old => take noteLimit (reverse ns ++ old), told $= (+ length ns)
+               , bestiary $= \b => foldl learn b ns, tally $= \t => foldl tallyNote t ns }
 
 add : Eq a => a -> List a -> List a
 add x xs = if elem x xs then xs else x :: xs
@@ -229,7 +235,7 @@ export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0 0 False Nothing 0 0 0 480
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0 0 False Nothing 0 0 0 480 [] noTally
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -1534,7 +1540,8 @@ restart : Game -> Game
 restart g =
   let (f, p) = gateOf g.dungeon g.home
   in { rng := g.rng, encounterRate := g.encounterRate, party := map again g.party, roster := map again g.roster
-     , home := g.home, floor := f, pos := p, visited := [(f, p)], banned := g.banned }
+     , home := g.home, floor := f, pos := p, visited := [(f, p)], banned := g.banned
+     , bestiary := g.bestiary, tally := g.tally }
        (newGame g.dungeon [] 0)
 
   where

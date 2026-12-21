@@ -1591,6 +1591,18 @@ storyTests =
   , check "nothing to report" [NoQuestDone] (take 1 (step ReportQuests ({ quests := [(RatHunt, 3)] } tavern)).notes)
   , check "quests are saved" (Just ([(RatHunt, 4), (DeepDescent, 0)], [(BoneHunt, 3)]))
       (map (\g => (g.quests, g.questsDone)) (loadText dun (saveText ({ quests := [(RatHunt, 4), (DeepDescent, 0)], questsDone := [(BoneHunt, 3)] } start))))
+  , check "an encounter meets each kind once; each kill counts" [(Slime, 1, 2), (Bat, 1, 0)]
+      (foldl learn [] [Encounter [(Slime, 2), (Bat, 1), (Slime, 1)], Slain Slime, Slain Slime])
+  , check "the tallies count battles, wins, kills, the fallen and the gold" (MkTally 1 1 0 2 1 0 15)
+      (foldl tallyNote noTally [Encounter [(Slime, 1)], Slain Slime, Slain Slime, Fallen "a", Victory 4 10, FoundGold 5])
+  , check "the book tells more at 1, 5 and 10 slain" [0, 1, 1, 2, 2, 3] (map loreLevel [0, 1, 4, 5, 9, 10])
+  , check "the book and the tallies are saved" (Just ([(Bat, 3, 4), (Dragon, 1, 0)], MkTally 1 2 3 4 5 6 7))
+      (map (\g => (g.bestiary, g.tally))
+           (loadText dun (saveText ({ bestiary := [(Bat, 3, 4), (Dragon, 1, 0)], tally := MkTally 1 2 3 4 5 6 7 } start))))
+  , check "a save of version 15 has an empty book" (Just ([], noTally))
+      (map (\g => (g.bestiary, g.tally))
+           (loadText dun (unlines ("lambda-crawl save 15" :: filter (\l => not (isPrefixOf "bestiary " l || isPrefixOf "tally " l))
+                                                              (drop 1 (lines (saveText start)))))))
   , check "a save of version 6 has none" (Just ([], []))
       (map (\g => (g.quests, g.questsDone))
            (loadText dun (unlines ("lambda-crawl save 6" :: filter (\l => not (isPrefixOf "quests " l || isPrefixOf "done " l))
@@ -2112,8 +2124,8 @@ mighty = { party $= map strong }
 ||| header to rewrite is not there, so a missed version bump fails.
 asVersion : Nat -> List String -> Maybe String
 asVersion v ls =
-  if elem "lambda-crawl save 15" ls
-    then Just (unlines (map (\l => if l == "lambda-crawl save 15" then "lambda-crawl save " ++ show v else l) ls))
+  if elem header ls
+    then Just (unlines (map (\l => if l == header then "lambda-crawl save " ++ show v else l) ls))
     else Nothing
 
 ||| The time of day.
