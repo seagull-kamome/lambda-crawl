@@ -22,6 +22,7 @@ import LambdaCrawl.Core.Casino
 import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Level
+import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Rng
@@ -435,8 +436,38 @@ parameters (t : Catalog) (cm : ColorMode)
   menuLines g CampMenu =
     ( t.label (CampTitle g.day)
     , [ entry 0 True (t.label CampItems), entry 1 True (t.label CampSpells), entry 2 True (t.label CampMembers)
-      , entry 3 True (t.label OrderEntry), entry 4 True (t.label CampQuests), entry 5 True (t.label CampSleep)
-      , entry 6 (any (\c => c.cls == Bishop && alive c) g.party) (t.label CampAppraise), entry 7 True (t.label CampBreak) ] )
+      , entry 3 True (t.label OrderEntry), entry 4 True (t.label CampQuests), entry 5 True (t.label CampBook)
+      , entry 6 True (t.label CampSleep)
+      , entry 7 (any (\c => c.cls == Bishop && alive c) g.party) (t.label CampAppraise), entry 8 True (t.label CampBreak) ] )
+  menuLines g BookMenu =
+    let cells = map bookCell (numbered allMonsters)
+        half = cast {to = Nat} ((cast {to = Int} (length cells) + 1) `div` 2)
+    in ( t.label (BookTitle (length g.bestiary) (length allMonsters))
+       , [ truncated plain (t.label (TallyDays g.day g.steps))
+         , truncated plain (t.label (TallyFights g.tally.battles g.tally.wins g.tally.fled))
+         , truncated plain (t.label (TallySlain g.tally.slain g.tally.fallen g.tally.wipes g.tally.goldWon))
+         , text "" ]
+         ++ zipWith (\a, b => row [] [a, b]) (take half cells) (drop half cells) )
+    where
+      -- a kind never met keeps its name hidden and cannot be opened
+      bookCell : (Nat, MonsterKind) -> Node Msg
+      bookCell (i, k) =
+        let (met, slain) = seenOf k g.bestiary
+        in if met == 0 then styled dim (padTo 24 (pickKey i ++ " " ++ t.label BookUnknown))
+           else text (padTo 24 (pickKey i ++ " " ++ padTo 14 (t.monsterName k) ++ show slain))
+  menuLines g (BookPage i) =
+    case getAt i allMonsters of
+      Nothing => ("", [])
+      Just k =>
+        let (met, slain) = seenOf k g.bestiary
+            st = stats k
+            lv = loreLevel slain
+        in ( t.monsterName k
+           , [text (t.label (BookMet met slain)), text ""]
+             ++ (if lv >= 1 then [text (t.label (BookStats (diceText st.hitDice) st.ac st.xp st.gold))] else [])
+             ++ (if lv >= 2 then [text (t.label (BookAttack st.toHit (diceText st.damage) st.speed st.minCount st.maxCount))] else [])
+             ++ (if lv >= 3 then text "" :: map (truncated plain) (lines (t.label (MonsterLore k)))
+                 else [text "", styled dim (t.label (BookHint (loreNext slain `minus` slain)))]) )
   menuLines g QuestLog =
     ( t.label QuestLogTitle
     , (case g.quests of

@@ -106,6 +106,13 @@ stats DeathKnight = MkMonsterStats (MkDice 6 8 4) 17 7 (MkDice 2 8 0) 4 1 2 200 
 stats FireGiant = MkMonsterStats (MkDice 8 8 0) 15 8 (MkDice 3 6 0) 3 1 1 260 150
 stats Dragon = MkMonsterStats (MkDice 12 10 20) 16 8 (MkDice 2 8 0) 5 1 1 1200 500
 
+||| Every kind, from the weakest to the dragon: the order of the monster book.
+export
+allMonsters : List MonsterKind
+allMonsters = [ Slime, GiantRat, Bat, Kobold, Zombie, Skeleton, Ghoul, Watchman, Lizardman, Ogre
+              , CogSpider, Wraith, Mummy, Salamander, Yeti, DarkMage, Troll, TimeWraith, Werewolf
+              , Automaton, Golem, DeathKnight, FireGiant, Dragon ]
+
 ||| The undead: they never sleep, and holy things hurt them more.
 export
 undead : MonsterKind -> Bool

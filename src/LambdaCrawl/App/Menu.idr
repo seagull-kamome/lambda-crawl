@@ -14,6 +14,7 @@ import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Game
 import LambdaCrawl.Core.Casino
 import LambdaCrawl.Core.Gear
+import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Party
 import LambdaCrawl.Core.Spell
 
@@ -76,6 +77,8 @@ data Menu
   | CampMenu              -- items, spells, members, quests and sleep, outside battle
   | QuestBoard            -- the tavern's quests
   | QuestLog              -- the quests taken and done, from the camp
+  | BookMenu              -- the monster book and the tallies, from the camp
+  | BookPage Nat          -- one kind of `allMonsters`
   | GearPick Nat Slot     -- what this member puts in the slot, or takes off
   | OptionsMenu
 
@@ -136,6 +139,8 @@ Eq Menu where
   CampMenu == CampMenu = True
   QuestBoard == QuestBoard = True
   QuestLog == QuestLog = True
+  BookMenu == BookMenu = True
+  BookPage a == BookPage b = a == b
   GearPick a w == GearPick b v = a == b && w == v
   OptionsMenu == OptionsMenu = True
   _ == _ = False
@@ -197,6 +202,8 @@ Show Menu where
   show CampMenu = "CampMenu"
   show QuestBoard = "QuestBoard"
   show QuestLog = "QuestLog"
+  show BookMenu = "BookMenu"
+  show (BookPage n) = "BookPage " ++ show n
   show (GearPick i s) = "GearPick " ++ show i ++ " " ++ show s
   show OptionsMenu = "OptionsMenu"
 
@@ -316,9 +323,15 @@ pick g CampMenu 1 = (Nothing, CasterMenu)
 pick g CampMenu 2 = (Nothing, DetailPick)
 pick g CampMenu 3 = (Nothing, OrderMenu False Nothing)
 pick g CampMenu 4 = (Nothing, QuestLog)
-pick g CampMenu 5 = (Just (Core Bivouac), CampMenu)
-pick g CampMenu 6 = (Nothing, BishopMenu)
-pick g CampMenu 7 = (Nothing, NoMenu)
+pick g CampMenu 5 = (Nothing, BookMenu)
+pick g CampMenu 6 = (Just (Core Bivouac), CampMenu)
+pick g CampMenu 7 = (Nothing, BishopMenu)
+pick g CampMenu 8 = (Nothing, NoMenu)
+pick g BookMenu n =
+  case getAt n allMonsters of
+    Just k => (Nothing, if fst (seenOf k g.bestiary) > 0 then BookPage n else BookMenu)
+    Nothing => (Nothing, BookMenu)
+pick g (BookPage n) _ = (Nothing, BookPage n)
 pick g QuestLog _ = (Nothing, QuestLog)
 pick g CampMenu _ = (Nothing, CampMenu)
 pick g ItemMenu n =
@@ -500,6 +513,8 @@ back _ (Detail _) = DetailPick
 back _ RaceMenu = TavernMenu
 back _ QuestBoard = TavernMenu
 back _ QuestLog = CampMenu
+back _ BookMenu = CampMenu
+back _ (BookPage _) = BookMenu
 back _ (StatsMenu _ _) = RaceMenu
 back _ (ClassMenu r a) = StatsMenu r a
 back _ JoinMenu = TavernMenu
