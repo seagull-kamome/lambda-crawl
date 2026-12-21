@@ -984,8 +984,13 @@ menuTests =
       (pick start InnMenu 0, pick start InnMenu 4, pick start InnMenu 5)
   , check "the temple cares for the member chosen" (Just (Core (Care 3)), TempleMenu) (pick start TempleMenu 3)
   , check "the camp leads to items, spells, members, order, quests, sleep and away"
-      [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Nothing, OrderMenu False Nothing), (Nothing, QuestLog), (Just (Core Bivouac), CampMenu), (Nothing, BishopMenu), (Nothing, NoMenu)]
-      (map (pick start CampMenu) [0, 1, 2, 3, 4, 5, 6, 7])
+      [(Nothing, ItemMenu), (Nothing, CasterMenu), (Nothing, DetailPick), (Nothing, OrderMenu False Nothing), (Nothing, QuestLog), (Nothing, BookMenu), (Just (Core Bivouac), CampMenu), (Nothing, BishopMenu), (Nothing, NoMenu)]
+      (map (pick start CampMenu) [0, 1, 2, 3, 4, 5, 6, 7, 8])
+  , check "the book opens the kinds met, not the others" [BookPage 2, BookMenu, BookMenu]
+      (map (\n => snd (pick ({ bestiary := [(Bat, 1, 0)] } start) BookMenu n)) [2, 0, 30])
+  , check "back from a page is the book, and from the book the camp" [BookMenu, CampMenu]
+      (map (back start) [BookPage 2, BookMenu])
+  , check "the next kills that teach more" [1, 5, 5, 10, 0] (map loreNext [0, 1, 4, 9, 12])
   , check "a long name is cut with an ellipsis, a wide character kept whole"
       ["アルド", "アレクサン…", "アレクサ…", "abcde…"]
       [fitName 6 "アルド", fitName 11 "アレクサンドラ", fitName 10 "アレクサンドラ", fitName 6 "abcdefgh"]

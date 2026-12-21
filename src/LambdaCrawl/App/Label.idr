@@ -6,6 +6,7 @@ import LambdaCrawl.Core.Race
 import LambdaCrawl.Core.Quest
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
+import LambdaCrawl.Core.Monster
 
 %default total
 
@@ -25,6 +26,17 @@ data Label
   | CampItems
   | CampSpells
   | CampMembers
+  | CampBook
+  | BookTitle Nat Nat           -- kinds met, kinds in all
+  | TallyDays Nat Nat           -- days, steps
+  | TallyFights Nat Nat Nat     -- battles, won, fled
+  | TallySlain Nat Nat Nat Nat      -- slain, fallen, wiped, gold won
+  | BookUnknown
+  | BookMet Nat Nat             -- times met, slain
+  | BookStats String Int Nat Nat    -- hit dice, AC, experience, gold
+  | BookAttack Int String Int Nat Nat  -- to hit, damage dice, speed, smallest and largest group
+  | BookHint Nat                -- more to slay before the book tells more
+  | MonsterLore MonsterKind
   | CampSleep
   | CampBreak
   | TakeOff String              -- what is taken off

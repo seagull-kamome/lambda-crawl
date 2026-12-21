@@ -74,3 +74,8 @@ seenOf k b = maybe (0, 0) id (lookup k (map (\(j, m, s) => (j, (m, s))) b))
 export
 loreLevel : Nat -> Nat
 loreLevel s = if s >= 10 then 3 else if s >= 5 then 2 else if s >= 1 then 1 else 0
+
+||| The kills at which the book tells more next; 0 once it tells all.
+export
+loreNext : Nat -> Nat
+loreNext s = if s >= 10 then 0 else if s >= 5 then 10 else if s >= 1 then 5 else 1
