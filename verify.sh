@@ -52,6 +52,13 @@ echo "== tests =="
 "$IDRIS2" --codegen "$CG" --build lambda-crawl-tests.ipkg
 ./build/exec/lambda-crawl-tests
 
+echo "== balance table (a quick run) =="
+# tests/Balance.idr fights every place's monsters with simple orders; a
+# full run is `./build/exec/lambda-crawl-balance 300` (doc/balance.md).
+"$IDRIS2" --codegen "$CG" --build lambda-crawl-balance.ipkg
+./build/exec/lambda-crawl-balance 3 > build/balance.txt
+grep -q '^Dragon ' build/balance.txt
+
 echo "== PTY smoke =="
 # rc2 programs need a UTF-8 locale.  A new game starts inside Linden's
 # gate (10,14), facing north up a street six cells long; there are no

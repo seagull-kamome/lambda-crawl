@@ -71,6 +71,7 @@ Idris 2 と rc2 バックエンド、[termui](https://github.com/stefan-hoeck/id
   治療の呪文、解毒薬（毒のみ）、宿屋の特別室（毒のみ）、寺院で治ります。
 
 ルールの詳細と今後の予定は [`doc/design.md`](doc/design.md) にあります。
+各地の手ごわさを測った表と、それを作る道具は [`doc/balance.md`](doc/balance.md) にあります。
 
 ## 構成
 

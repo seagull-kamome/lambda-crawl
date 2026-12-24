@@ -1,0 +1,6 @@
+package lambda-crawl-balance
+
+sourcedir  = "tests"
+depends    = contrib, rc2base, termui
+main       = Balance
+executable = "lambda-crawl-balance"
