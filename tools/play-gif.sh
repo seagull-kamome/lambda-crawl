@@ -7,7 +7,7 @@
 set -eu
 tools/rec.sh ./build/exec/lambda-crawl build/rec/play 20 \
   w w w w d w w w a w w w w w d w Enter@1800 BSpace@500 \
-  d w w w w w a w w d w w w Enter@1200 w@1500 \
+  d w w w w w a w w d w w w Enter@1200 w w a w@1500 \
   f f p p p c@700 1@4000 \
   f f p p p c@700 1@4500
 python3 tools/rec2gif.py build/rec/play build/rec/play.gif "$1"
