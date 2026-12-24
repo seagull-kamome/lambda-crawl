@@ -467,6 +467,28 @@ lairBattle g =
   in addNotes [DragonRoars, Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)]
        ({ rng := r, mode := Fighting b } g)
 
+||| A dungeon's guardian bars the way until it falls.
+guardianBattle : MonsterKind -> Game -> Game
+guardianBattle k g =
+  let (b, r) = startBattle [k] g.rng
+  in addNotes [GuardianStands k, Encounter (map (\gr => (gr.kind, length gr.hp)) b.groups)]
+       ({ rng := r, mode := Fighting b } g)
+
+||| Both fiends of the Spring have fallen at some time.
+fiendsSlain : Game -> Bool
+fiendsSlain g = snd (seenOf Succubus g.bestiary) > 0 && snd (seenOf Incubus g.bestiary) > 0
+
+||| On a guardian's cell: a battle while it stands; the Spring's keeper
+||| sleeps until both fiends have fallen.  Once slain, a guardian is gone
+||| for good (the monster book keeps the count through saves and wipes).
+guardianHere : Game -> Maybe Game
+guardianHere g =
+  case guardianAt g.dungeon g.floor g.pos of
+    Nothing => Nothing
+    Just k => if snd (seenOf k g.bestiary) > 0 then Nothing
+              else if k == SpringKeeper && not (fiendsSlain g) then Just (addNotes [SpringSealed] g)
+              else Just (guardianBattle k g)
+
 ||| Every portcullis in the list, worked by `f`.
 gates : (Pos -> Dir -> Level -> Level) -> List (Pos, Dir) -> Level -> Level
 gates f gs lv = foldl (\l, (p, d) => f p d l) lv gs
@@ -552,20 +574,7 @@ arrive g =
   if atTown g && has DragonFang g then homecoming g else
   case facilityHere g of
     Just f => addNotes [AtDoor f] g
-    Nothing =>
-      case featureAt (currentLevel g) g.pos of
-        Lair => lairBattle g
-        Spinner => let (n, r) = uniform 4 g.rng
-                   in afterwards ({ rng := r, facing := spin n g.facing } g)
-        Warp => afterwards (carried Warped g)
-        Chute => afterwards (carried FellThrough g)
-        Plate n False => afterwards (stepPlate n g)
-        Shutter => afterwards (shutIn g)
-        TimeRoom => case (checkWipe (ageParty 12 (addNotes [TimeFlows] g))) of
-                      g' => case g'.mode of
-                                Defeated => g'
-                                _ => afterwards g'
-        _ => afterwards g
+    Nothing => fromMaybe (onFeature g) (guardianHere g)
   where
     spin : Nat -> Dir -> Dir
     spin Z d = d
@@ -586,6 +595,22 @@ arrive g =
       in case g'.mode of
            Exploring => maybeEncounter g'
            _ => g'
+
+    onFeature : Game -> Game
+    onFeature g =
+      case featureAt (currentLevel g) g.pos of
+        Lair => lairBattle g
+        Spinner => let (n, r) = uniform 4 g.rng
+                   in afterwards ({ rng := r, facing := spin n g.facing } g)
+        Warp => afterwards (carried Warped g)
+        Chute => afterwards (carried FellThrough g)
+        Plate n False => afterwards (stepPlate n g)
+        Shutter => afterwards (shutIn g)
+        TimeRoom => case (checkWipe (ageParty 12 (addNotes [TimeFlows] g))) of
+                      g' => case g'.mode of
+                                Defeated => g'
+                                _ => afterwards g'
+        _ => afterwards g
 
 ||| Whether every member of the party may pass a door barred to all but
 ||| these: men, women, the young (under a third of the race's lifespan) or
@@ -683,6 +708,16 @@ hunted b g = foldl count g allQuests
                     n => advance q n g
         Nothing => g
 
+||| After a won battle: when it felled the last of the Spring's two fiends
+||| to fall for the first time, the Spring's keeper wakes.
+awaken : Battle -> Game -> Game
+awaken b g =
+  let killed = \k => sum (map (\gr => if gr.kind == k then length gr.hp else 0) b.groups)
+      before = \k => snd (seenOf k g.bestiary) `minus` killed k
+  in if fiendsSlain g && (before Succubus == 0 || before Incubus == 0)
+          && snd (seenOf SpringKeeper g.bestiary) == 0
+       then addNotes [SpringAwakens] g else g
+
 ||| After a round.  While nobody can take an order but someone still
 ||| stands (all asleep), the monsters go on alone, for 20 rounds at most;
 ||| then the sleepers wake.  Sleep and silence end with the battle.
@@ -703,7 +738,7 @@ settle = go 20
                                in go k (p, b2, r2, ns2, out) ({ inventory := bag } g')
            -- the arena pays its purse and nothing else: no experience, gold or hunt
            Won => if g'.arena > 0 then addNotes [RoundWon] ({ mode := Exploring } (calm g'))
-                  else checkWipe (hunted b (slay b (reward b (calm g'))))
+                  else checkWipe (awaken b (hunted b (slay b (reward b (calm g')))))
            Lost => { mode := Defeated } (calm g')
            Fled => { mode := Exploring } (calm g')
 

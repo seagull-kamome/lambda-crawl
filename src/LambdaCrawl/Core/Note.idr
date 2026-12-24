@@ -150,6 +150,9 @@ data Note
   | Bathed String Sex                -- the fountain changed this member into this sex
   | Unsealed                         -- the orb opens the seal
   | DragonRoars                      -- the dragon wakes in its lair
+  | GuardianStands MonsterKind       -- a dungeon's guardian bars the way
+  | SpringSealed                     -- the Spring's guardian sleeps until both fiends fall
+  | SpringAwakens                    -- both fiends have fallen: the guardian wakes
   | NoFleeing                        -- there is no running from the dragon
   | Breath MonsterKind               -- fire over the front row
   | Burned String Int
@@ -331,6 +334,9 @@ Show Note where
   show (Bathed a x) = "Bathed " ++ a ++ " " ++ show x
   show Unsealed = "Unsealed"
   show DragonRoars = "DragonRoars"
+  show (GuardianStands k) = "GuardianStands " ++ show k
+  show SpringSealed = "SpringSealed"
+  show SpringAwakens = "SpringAwakens"
   show NoFleeing = "NoFleeing"
   show (Breath k) = "Breath " ++ show k
   show (Burned a n) = "Burned " ++ a ++ " " ++ show n

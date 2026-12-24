@@ -385,6 +385,26 @@ parameters (t : Catalog) (cm : ColorMode)
                            [0 .. length (groupsStanding g)] (groupsStanding g))
           (inBattle g)
 
+  ||| A page of the monster book: the tallies, then the kinds from number
+  ||| `first` of `allMonsters` in two columns, then the way to the other page.
+  bookLines : Game -> Nat -> List MonsterKind -> String -> (String, List (Node Msg))
+  bookLines g first kinds turn =
+    let cells = map bookCell (numbered kinds) ++ [text (padTo 24 (pickKey (length kinds) ++ " " ++ turn))]
+        half = cast {to = Nat} ((cast {to = Int} (length cells) + 1) `div` 2)
+    in ( t.label (BookTitle (length g.bestiary) (length allMonsters))
+       , [ truncated plain (t.label (TallyDays g.day g.steps))
+         , truncated plain (t.label (TallyFights g.tally.battles g.tally.wins g.tally.fled))
+         , truncated plain (t.label (TallySlain g.tally.slain g.tally.fallen g.tally.wipes g.tally.goldWon))
+         , text "" ]
+         ++ zipWith (\a, b => row [] [a, b]) (take half cells) (drop half cells ++ [text ""]) )
+    where
+      -- a kind never met keeps its name hidden and cannot be opened
+      bookCell : (Nat, MonsterKind) -> Node Msg
+      bookCell (i, k) =
+        let (met, slain) = seenOf k g.bestiary
+        in if met == 0 then styled dim (padTo 24 (pickKey i ++ " " ++ t.label BookUnknown))
+           else text (padTo 24 (pickKey i ++ " " ++ padTo 14 (t.monsterName k) ++ show slain))
+
   menuLines : Game -> Menu -> (String, List (Node Msg))
   menuLines g NoMenu = ("", [])
   menuLines g InnMenu =
@@ -450,29 +470,16 @@ parameters (t : Catalog) (cm : ColorMode)
       , entry 3 True (t.label OrderEntry), entry 4 True (t.label CampQuests), entry 5 True (t.label CampBook)
       , entry 6 True (t.label CampSleep)
       , entry 7 (any (\c => c.cls == Bishop && alive c) g.party) (t.label CampAppraise), entry 8 True (t.label CampBreak) ] )
-  menuLines g BookMenu =
-    let cells = map bookCell (numbered allMonsters)
-        half = cast {to = Nat} ((cast {to = Int} (length cells) + 1) `div` 2)
-    in ( t.label (BookTitle (length g.bestiary) (length allMonsters))
-       , [ truncated plain (t.label (TallyDays g.day g.steps))
-         , truncated plain (t.label (TallyFights g.tally.battles g.tally.wins g.tally.fled))
-         , truncated plain (t.label (TallySlain g.tally.slain g.tally.fallen g.tally.wipes g.tally.goldWon))
-         , text "" ]
-         ++ zipWith (\a, b => row [] [a, b]) (take half cells) (drop half cells) )
-    where
-      -- a kind never met keeps its name hidden and cannot be opened
-      bookCell : (Nat, MonsterKind) -> Node Msg
-      bookCell (i, k) =
-        let (met, slain) = seenOf k g.bestiary
-        in if met == 0 then styled dim (padTo 24 (pickKey i ++ " " ++ t.label BookUnknown))
-           else text (padTo 24 (pickKey i ++ " " ++ padTo 14 (t.monsterName k) ++ show slain))
+  menuLines g BookMenu = bookLines g 0 (take bookPageSize allMonsters) (t.label BookNext)
+  menuLines g BookMore = bookLines g bookPageSize (drop bookPageSize allMonsters) (t.label BookPrev)
   menuLines g (BookPage i) =
     case getAt i allMonsters of
       Nothing => ("", [])
       Just k =>
         let (met, slain) = seenOf k g.bestiary
             st = stats k
-            lv = loreLevel slain
+            -- a guardian falls once, and that tells all
+            lv = if guardian k && slain > 0 then 3 else loreLevel slain
         in ( t.monsterName k
            , [text (t.label (BookMet met slain)), text ""]
              ++ (if lv >= 1 then [text (t.label (BookStats (diceText st.hitDice) st.ac st.xp st.gold))] else [])
@@ -780,7 +787,8 @@ menuKey (Press KEscape _) = Just Close
 menuKey (Press KBackspace _) = Just Back
 menuKey (Press (KChar c) _) =
   if c >= '1' && c <= '9' then Just (Pick (cast (ord c - ord '1')))
-  else if c >= 'a' && c <= 'z' then Just (Pick (cast (ord c - ord 'a' + 9))) else Nothing
+  else if c >= 'a' && c <= 'z' then Just (Pick (cast (ord c - ord 'a' + 9)))
+  else if c >= 'A' && c <= 'Z' then Just (Pick (cast (ord c - ord 'A' + 35))) else Nothing
 menuKey _ = Nothing
 
 isHistory : Menu -> Bool

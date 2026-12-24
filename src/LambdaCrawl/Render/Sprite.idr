@@ -589,6 +589,10 @@ propPicture DownStairs = Just (100, map unpack downRows)
 propPicture UpStairs = Just (100, map unpack upRows)
 propPicture _ = Nothing
 
+||| A picture with some palette characters swapped.
+recolour : List (Char, Char) -> String -> String
+recolour swaps = pack . map (\c => maybe c id (lookup c swaps)) . unpack
+
 export
 sprite : MonsterKind -> List (List Char)
 sprite k = map unpack (rows k)
@@ -618,6 +622,22 @@ sprite k = map unpack (rows k)
     rows Golem = golem
     rows DeathKnight = deathKnight
     rows FireGiant = fireGiant
+    -- the two fiends of the Spring: the dark mage's shape, robed in
+    -- crimson and in steel
+    rows Succubus = map (recolour [('V', 'R'), ('v', 'r')]) darkMage
+    rows Incubus = map (recolour [('V', 's'), ('v', 'B')]) darkMage
+    -- a guardian looks like the kind it is a greater one of
+    rows RatKing = giantRat
+    rows DrownedCaptain = zombie
+    rows Pharaoh = mummy
+    rows LizardKing = lizardman
+    rows YetiKing = yeti
+    rows IronColossus = golem
+    rows SpringKeeper = timeWraith
+    rows FrostKnight = deathKnight
+    rows Archmage = darkMage
+    rows FlameKing = fireGiant
+
 
 nth : Nat -> List a -> Maybe a
 nth _ [] = Nothing

@@ -16,6 +16,7 @@ import LambdaCrawl.Core.Gear
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
+import LambdaCrawl.Core.Race
 import LambdaCrawl.Core.Rng
 import LambdaCrawl.Core.Spell
 
@@ -239,11 +240,11 @@ say n = { log $= (++ [n]) }
 kindOf : Nat -> RoundState -> MonsterKind
 kindOf j st = maybe Slime (.kind) (getAt j st.pack)
 
-||| Undead and the dragon do not sleep.
+||| Undead, the dragon and the guardians do not sleep.
 export
 sleepy : MonsterKind -> Bool
 sleepy Dragon = False
-sleepy k = not (undead k)
+sleepy k = not (guardian k || undead k)
 
 isAsleep : (Nat, Nat) -> List Group -> Bool
 isAsleep (j, k) gs = maybe False (\gr => elem k gr.asleep) (getAt j gs)
@@ -290,7 +291,7 @@ melee j c st =
       in if d20 + attackBonus c + blessing + (if isAsleep f st'.pack then 4 else 0) >= ac
             then let (dmg, g2) = roll (damageDice c) g1
                      dmg' = max 1 (dmg + holy)
-                     (deadly, g3) = if c.cls == Ninja && not (elem k [Dragon, Golem, DeathKnight])
+                     (deadly, g3) = if c.cls == Ninja && not (elem k [Dragon, Golem, DeathKnight] || guardian k)
                                       then chance (min 30 (2 * c.level)) 100 g2 else (False, g2)
                  in if deadly then woundFoe f 10000 (say (Critical c.name k) ({ gen := g3 } st'))
                     else woundFoe f dmg' (say (Hit c.name k dmg') ({ gen := g3 } st'))
@@ -460,7 +461,7 @@ unlessLucky c hurt st =
 ||| level (no luck helps there).
 afflict : MonsterKind -> Nat -> RoundState -> RoundState
 afflict k t st =
-  case (k, memberAt t st.crew) of
+  case (baseKind k, memberAt t st.crew) of
     (GiantRat, Just c) => befall 4 c c.poisoned True (Poisoned c.name) ({ poisoned := True })
     (Lizardman, Just c) => befall 3 c c.poisoned True (Poisoned c.name) ({ poisoned := True })
     (Zombie, Just c) => befall 4 c c.paralyzed True (Paralyzed c.name) ({ paralyzed := True })
@@ -487,10 +488,10 @@ afflict k t st =
 targets : List Character -> List Nat
 targets cs = filter (\i => maybe False present (memberAt i cs)) (frontRow cs)
 
-||| An ordinary attack on the front row, its damage times `x`.  A blow
-||| that lands wakes a sleeper.
-foeStrike : Int -> MonsterKind -> RoundState -> RoundState
-foeStrike x k st =
+||| An ordinary attack on the front row, its damage multiplied by `times`
+||| of the member hit.  A blow that lands wakes a sleeper.
+foeStrikeBy : (Character -> Int) -> MonsterKind -> RoundState -> RoundState
+foeStrikeBy times k st =
   let (target, g0) = pick (targets st.crew) st.gen
   in case target >>= \t => map (\c => (t, c)) (memberAt t st.crew) of
        Nothing => { gen := g0 } st
@@ -500,12 +501,16 @@ foeStrike x k st =
              (d20, g1) = roll (MkDice 1 20 0) g0
          in if d20 + (stats k).toHit >= ac
                then let (dmg, g2) = roll (stats k).damage g1
-                        dmg' = max 1 dmg * x
+                        dmg' = max 1 dmg * times c
                         hp' = max 0 (c.hp - dmg')
                         st1 = say (FoeHit k c.name dmg')
                                 ({ gen := g2, crew $= updateAt t ({ hp := hp', asleep := False }) } st0)
                     in if hp' == 0 then say (Fallen c.name) st1 else afflict k t st1
                else say (FoeMiss k c.name) ({ gen := g1 } st0)
+
+||| An ordinary attack on the front row, its damage times `x`.
+foeStrike : Int -> MonsterKind -> RoundState -> RoundState
+foeStrike x = foeStrikeBy (const x)
 
 foeAttack : MonsterKind -> RoundState -> RoundState
 foeAttack = foeStrike 1
@@ -581,28 +586,39 @@ silence k st =
        Nothing => bolt k st0
        Just (t, c) => unlessLucky c (say (Silenced c.name) ({ crew $= updateAt t ({ silenced := True }) } st0)) st0
 
-foeTurn : MonsterKind -> RoundState -> RoundState
-foeTurn Salamander = orAttack 1 3 (breathe Salamander (MkDice 2 4 0)) Salamander
-foeTurn Dragon = \st => let st1 = once st in if null (targets st1.crew) then st1 else once st1
-  where
-    -- The dragon acts twice a round: each time a blow or, one time in
-    -- three, its breath.  The second waits for someone still standing.
-    once : RoundState -> RoundState
-    once = orAttack 1 3 (breathe Dragon (MkDice 2 8 0)) Dragon
-foeTurn FireGiant = orAttack 1 3 (breathe FireGiant (MkDice 3 6 0)) FireGiant
-foeTurn Yeti = orAttack 1 3 (breatheWith (ColdBreath Yeti) Chilled (MkDice 2 6 0)) Yeti
-foeTurn Golem = orAttack 1 4 (gaze Golem) Golem
-foeTurn DeathKnight = orAttack 1 5 (\st => foeStrike 2 DeathKnight (say (DeadlyBlow DeathKnight) st)) DeathKnight
-foeTurn DarkMage = orAttack 1 2 spell DarkMage
+||| One action of the monster `k`, in the way of the kind `b` (its own, or
+||| for a guardian the kind it is a greater one of).
+actAs : MonsterKind -> MonsterKind -> RoundState -> RoundState
+actAs Salamander k = orAttack 1 3 (breathe k (MkDice 2 4 0)) k
+actAs Dragon k = orAttack 1 3 (breathe k (MkDice 2 8 0)) k
+actAs FireGiant k = orAttack 1 3 (breathe k (MkDice 3 6 0)) k
+actAs Yeti k = orAttack 1 3 (breatheWith (ColdBreath k) Chilled (MkDice 2 6 0)) k
+actAs Golem k = orAttack 1 4 (gaze k) k
+actAs DeathKnight k = orAttack 1 5 (\st => foeStrike 2 k (say (DeadlyBlow k) st)) k
+actAs DarkMage k = orAttack 1 2 spell k
   where
     spell : RoundState -> RoundState
     spell st = let (n, g) = uniform 3 st.gen
                    st' : RoundState = { gen := g } st
                in case n of
-                    0 => sleepMist DarkMage st'
-                    1 => silence DarkMage st'
-                    _ => bolt DarkMage st'
-foeTurn k = foeAttack k
+                    0 => sleepMist k st'
+                    1 => silence k st'
+                    _ => bolt k st'
+-- the succubus strikes men three times as hard, the incubus women
+actAs Succubus k = foeStrikeBy (\c => if c.sex == Male then 3 else 1) k
+actAs Incubus k = foeStrikeBy (\c => if c.sex == Female then 3 else 1) k
+actAs _ k = foeAttack k
+
+||| A monster's turn.  The dragon and the guardians act twice a round; the
+||| second action waits for someone still standing in front.
+foeTurn : MonsterKind -> RoundState -> RoundState
+foeTurn k =
+  if k == Dragon || guardian k
+     then \st => let st1 = once st in if null (targets st1.crew) then st1 else once st1
+     else once
+  where
+    once : RoundState -> RoundState
+    once = actAs (baseKind k) k
 
 setHp : List Int -> Group -> Group
 setHp hs gr = { hp := hs } gr

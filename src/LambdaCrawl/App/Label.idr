@@ -32,6 +32,8 @@ data Label
   | TallyFights Nat Nat Nat     -- battles, won, fled
   | TallySlain Nat Nat Nat Nat      -- slain, fallen, wiped, gold won
   | BookUnknown
+  | BookNext                    -- to the book's second page
+  | BookPrev                    -- back to its first
   | BookMet Nat Nat             -- times met, slain
   | BookStats String Int Nat Nat    -- hit dice, AC, experience, gold
   | BookAttack Int String Int Nat Nat  -- to hit, damage dice, speed, smallest and largest group
