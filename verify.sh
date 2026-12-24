@@ -85,12 +85,13 @@ expect "$log" '壁にぶつかった' "bump message after walking into a wall"
 # replaces '北' in the status line.
 expect "$log" '東' "facing east after turning right"
 expect "$log" '迷宮を後にした' "clean exit"
-# Leave the town, meet the slimes, then fight with the front row and
-# parry with the back row until they are beaten.  The x after each round
-# does nothing but skip the round's notes coming one at a time.
+# Leave the town, walk past the two calm steps by the gate (north, then
+# east twice), meet the slimes, then fight with the front row and parry
+# with the back row until they are beaten.  The x after each round does
+# nothing but skip the round's notes coming one at a time.
 blog=build/smoke-battle.typescript
-SMOKE_ARGS="--lang ja" smoke "$blog" 20 $'\r' w fffppp x fffppp x fffppp x fffppp x
-expect "$blog" '体現れた' "encounter on the first step"
+SMOKE_ARGS="--lang ja" smoke "$blog" 20 $'\r' w d w w fffppp x fffppp x fffppp x fffppp x
+expect "$blog" '体現れた' "encounter past the gate"
 expect "$blog" 'の行動は' "asks for orders"
 expect "$blog" '勝利' "the battle is won"
 expect "$blog" '迷宮を後にした' "clean exit after a battle"

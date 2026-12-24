@@ -62,9 +62,10 @@ dun = case dungeon of
 names : List String
 names = ["アルド", "ベルカ", "ゴウ", "シオン", "ミラ", "ネロ"]
 
-||| At the entrance of the labyrinth, B1, facing north, with no encounters.
+||| At the entrance of the labyrinth, B1, facing north, with no encounters
+||| and an empty purse, so the gold a test sees is what it earned.
 start : Game
-start = { notes := [], encounterRate := 0, floor := 0, pos := MkPos 0 8, facing := North, visited := [(0, MkPos 0 8)] }
+start = { notes := [], encounterRate := 0, floor := 0, pos := MkPos 0 8, facing := North, visited := [(0, MkPos 0 8)], gold := 0 }
           (newGame dun names 1)
 
 ||| On the town's cell.
@@ -423,6 +424,14 @@ groupTests =
       (wonAll (\s => untilWon 5 (fighting (MkBattle [MkGroup Slime [1] [], MkGroup Slime [1] []] [] 1 [] noBoons)
                                           ({ rng := fromSeed s } start)))
               (\g => g.gold == 6))
+  , check "a new party sets out with 200 gold" 200 (newGame dun names 1).gold
+  , check "no monster waits within two steps of a way into town" (True, True)
+      (let ways = mapMaybe (\((f, q), (t, _)) => if isJust (townOf dun t) then Just (f, q) else Nothing) dun.links
+       in (not (null ways), all (\(f, q) => nearTown ({ floor := f, pos := q } start)) ways))
+  , check "the monsters come back farther out" False (nearTown start)
+  , check "a step out of town never meets monsters" True
+      (let ways = mapMaybe (\((f, q), (t, _)) => if isJust (townOf dun t) && isNothing (townOf dun f) then Just (f, q) else Nothing) dun.links
+       in all (\s => all (\(f, q) => isNothing (inBattle (step Forward ({ floor := f, pos := q, encounterRate := 1, rng := fromSeed s } start)))) ways) seeds)
   , check "some encounters bring more than one group" True
       (any (\s => case inBattle (step Forward ({ encounterRate := 1, rng := fromSeed s } start)) of
                     Just b => length b.groups > 1
