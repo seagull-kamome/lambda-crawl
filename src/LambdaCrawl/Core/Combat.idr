@@ -583,7 +583,12 @@ silence k st =
 
 foeTurn : MonsterKind -> RoundState -> RoundState
 foeTurn Salamander = orAttack 1 3 (breathe Salamander (MkDice 2 4 0)) Salamander
-foeTurn Dragon = orAttack 1 3 (breathe Dragon (MkDice 2 8 0)) Dragon
+foeTurn Dragon = \st => let st1 = once st in if null (targets st1.crew) then st1 else once st1
+  where
+    -- The dragon acts twice a round: each time a blow or, one time in
+    -- three, its breath.  The second waits for someone still standing.
+    once : RoundState -> RoundState
+    once = orAttack 1 3 (breathe Dragon (MkDice 2 8 0)) Dragon
 foeTurn FireGiant = orAttack 1 3 (breathe FireGiant (MkDice 3 6 0)) FireGiant
 foeTurn Yeti = orAttack 1 3 (breatheWith (ColdBreath Yeti) Chilled (MkDice 2 6 0)) Yeti
 foeTurn Golem = orAttack 1 4 (gaze Golem) Golem
