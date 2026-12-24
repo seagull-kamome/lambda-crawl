@@ -18,10 +18,12 @@ import LambdaCrawl.Core.Game
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Gear
+import LambdaCrawl.Core.Geometry
 import LambdaCrawl.Core.Maps
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Party
+import LambdaCrawl.Core.Race
 import LambdaCrawl.Core.Rng
 import LambdaCrawl.Core.Spell
 import System
@@ -190,6 +192,33 @@ sites d = concat (zipWith place [0 .. length d.places] d.places)
     place f (Town _) = []
     place f (Depth s n) = (show s ++ " B" ++ show (S n), monstersOn d f) :: zonesOn f
 
+||| The guardians, each with the level a party is likely to have when it
+||| reaches that dungeon's deepest floor.
+guardianFights : List (String, MonsterKind, Nat)
+guardianFights = map (\(s, _, _, k) => (show k, k, arrival s)) guardianPosts
+  where
+    arrival : Site -> Nat
+    arrival Sewer = 2
+    arrival Wreck = 3
+    arrival Shrine = 3
+    arrival Tomb = 4
+    arrival IceCave = 5
+    arrival Mine = 5
+    arrival Spring = 6
+    arrival FrostKeep = 7
+    arrival Castle = 7
+    arrival _ = 8
+
+||| The party made all men, all women, or left as it is (mixed).
+withSex : Maybe Sex -> List Character -> List Character
+withSex Nothing ps = ps
+withSex (Just x) ps = map ({ sex := x }) ps
+
+winRate : Nat -> List MonsterKind -> List Character -> Game -> String
+winRate n table party g0 =
+  let (s, _) = foldl (\acc, _ => once table party acc) (zero, g0) [1 .. n]
+  in pct s.wins s.battles ++ "%"
+
 main : IO ()
 main = do
   args <- getArgs
@@ -207,6 +236,21 @@ main = do
                   (t, _) = foldl (\(acc, g), _ => let (k, g') = streak table party g in (acc + k, g')) (Z, { rng := r } g0) [1 .. 100]
               in "L" ++ show lv ++ " " ++ fixed1 (cast t) 100) [1, 2, 3, 4, 5, 6, 8, 10, 12]
         putStrLn (pad 22 name ++ joinBy "  " cells)
+      putStrLn ""
+      putStrLn "guardians: win % with the Linden kit at the level of arrival (L) and around it"
+      for_ guardianFights $ \(name, k, lv) => do
+        let cells = map (\l =>
+              let (party, r) = partyAt l Linden1 (fromSeed (cast (l * 131 + length name)))
+              in "L" ++ show l ++ " " ++ winRate n [k] party ({ rng := r } g0))
+              [lv `minus` 1, lv, lv + 1, lv + 2]
+        putStrLn (pad 22 name ++ "arrive L" ++ show lv ++ "   " ++ joinBy "  " cells)
+      putStrLn ""
+      putStrLn "the Spring by the party's make-up (Linden kit): mixed / all men / all women"
+      for_ [("Succubus", [Succubus]), ("Incubus", [Incubus]), ("Spring B1", fromMaybe [] (lookup "Spring B1" (sites d))), ("Spring B2", fromMaybe [] (lookup "Spring B2" (sites d))), ("SpringKeeper", [SpringKeeper])] $ \(name, table) =>
+        for_ [4, 6, 8] $ \lv => do
+          let (party, r) = partyAt lv Linden1 (fromSeed (cast (lv * 17 + length name)))
+              cells = map (\x => winRate n table (withSex x party) ({ rng := r } g0)) [Nothing, Just Male, Just Female]
+          putStrLn (pad 22 name ++ "L" ++ pad 4 (show lv) ++ joinBy " / " cells)
       putStrLn ""
       for_ (sites d ++ [("Dragon", [Dragon])]) $ \(name, table) =>
         for_ [Bare, Linden1, Shops] $ \k =>

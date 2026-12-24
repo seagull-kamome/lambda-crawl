@@ -78,6 +78,7 @@ data Menu
   | QuestBoard            -- the tavern's quests
   | QuestLog              -- the quests taken and done, from the camp
   | BookMenu              -- the monster book and the tallies, from the camp
+  | BookMore              -- the monster book's second page
   | BookPage Nat          -- one kind of `allMonsters`
   | GearPick Nat Slot     -- what this member puts in the slot, or takes off
   | OptionsMenu
@@ -140,6 +141,7 @@ Eq Menu where
   QuestBoard == QuestBoard = True
   QuestLog == QuestLog = True
   BookMenu == BookMenu = True
+  BookMore == BookMore = True
   BookPage a == BookPage b = a == b
   GearPick a w == GearPick b v = a == b && w == v
   OptionsMenu == OptionsMenu = True
@@ -203,6 +205,7 @@ Show Menu where
   show QuestBoard = "QuestBoard"
   show QuestLog = "QuestLog"
   show BookMenu = "BookMenu"
+  show BookMore = "BookMore"
   show (BookPage n) = "BookPage " ++ show n
   show (GearPick i s) = "GearPick " ++ show i ++ " " ++ show s
   show OptionsMenu = "OptionsMenu"
@@ -300,6 +303,11 @@ pointsLeft g r a = cast g.bonus - spent r a
 castCommand : Game -> Nat -> Spell -> Maybe Nat -> Action
 castCommand g i s t = Core (if fighting g then Give (Cast s t) else CastOutside i s t)
 
+||| The kinds on the monster book's first page; the rest are on the second.
+export
+bookPageSize : Nat
+bookPageSize = 22
+
 ||| choose entry `n` (0-based) of the menu: maybe an action,
 ||| and the menu to show next.
 export
@@ -328,9 +336,15 @@ pick g CampMenu 6 = (Just (Core Bivouac), CampMenu)
 pick g CampMenu 7 = (Nothing, BishopMenu)
 pick g CampMenu 8 = (Nothing, NoMenu)
 pick g BookMenu n =
-  case getAt n allMonsters of
+  if n == bookPageSize then (Nothing, BookMore) else
+  case getAt n (take bookPageSize allMonsters) of
     Just k => (Nothing, if fst (seenOf k g.bestiary) > 0 then BookPage n else BookMenu)
     Nothing => (Nothing, BookMenu)
+pick g BookMore n =
+  if n == (length allMonsters `minus` bookPageSize) then (Nothing, BookMenu) else
+  case getAt (bookPageSize + n) allMonsters of
+    Just k => (Nothing, if fst (seenOf k g.bestiary) > 0 then BookPage (bookPageSize + n) else BookMore)
+    Nothing => (Nothing, BookMore)
 pick g (BookPage n) _ = (Nothing, BookPage n)
 pick g QuestLog _ = (Nothing, QuestLog)
 pick g CampMenu _ = (Nothing, CampMenu)
@@ -514,7 +528,8 @@ back _ RaceMenu = TavernMenu
 back _ QuestBoard = TavernMenu
 back _ QuestLog = CampMenu
 back _ BookMenu = CampMenu
-back _ (BookPage _) = BookMenu
+back _ BookMore = CampMenu
+back _ (BookPage i) = if i >= bookPageSize then BookMore else BookMenu
 back _ (StatsMenu _ _) = RaceMenu
 back _ (ClassMenu r a) = StatsMenu r a
 back _ JoinMenu = TavernMenu
@@ -583,10 +598,13 @@ erase (RouletteNumber s t) =
     cs => RouletteNumber s (pack (reverse (drop 1 (reverse cs))))
 erase m = m
 
-||| The key of the n-th entry (0-based) of a menu: 1 to 9, then a to z.
+||| The key of the n-th entry (0-based) of a menu: 1 to 9, then a to z,
+||| then A to Z (the monster book has more than 35 kinds).
 export
 pickKey : Nat -> String
-pickKey n = if n < 9 then show (S n) else pack [chr (ord 'a' + cast n - 9)]
+pickKey n = if n < 9 then show (S n)
+             else if n < 35 then pack [chr (ord 'a' + cast n - 9)]
+             else pack [chr (ord 'A' + cast n - 35)]
 
 ||| The rows the message history shows at once.
 export

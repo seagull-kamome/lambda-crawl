@@ -57,8 +57,8 @@ idris2-rc2 --codegen rc2 --build lambda-crawl-balance.ipkg
 | Volcano B1 | Salamander, Ogre, Troll | 62% / 52.5 | 94% / 18.8 | 100% / 6.7 | 100% / 2.0 | 76 | 37 |
 | Volcano B2 | Salamander, FireGiant, Troll | 36% / 73.6 | 88% / 28.7 | 100% / 10.6 | 100% / 5.1 | 56 | 25 |
 | Volcano B3 | FireGiant, Salamander, DarkMage | 44% / 66.1 | 89% / 26.1 | 100% / 10.0 | 100% / 5.1 | 80 | 49 |
-| Spring B1 | Lizardman, Mummy, TimeWraith | 76% / 39.5 | 98% / 14.0 | 100% / 4.6 | 100% / 0.3 | 133 | 67 |
-| Spring B2 | Mummy, TimeWraith, DarkMage | 79% / 34.7 | 97% / 11.7 | 100% / 4.9 | 100% / 0.2 | 158 | 94 |
+| Spring B1 | Lizardman, Mummy, TimeWraith, Succubus, Incubus | 64% / 51.2 | 94% / 20.6 | 100% / 7.7 | 100% / 2.0 | 114 | 54 |
+| Spring B2 | Mummy, TimeWraith, DarkMage, Succubus, Incubus | 67% / 46.9 | 97% / 18.2 | 100% / 7.4 | 100% / 2.2 | 129 | 70 |
 | Manor B1 | CogSpider, Automaton, Golem | 66% / 44.0 | 96% / 12.0 | 98% / 8.3 | 100% / 1.7 | 129 | 57 |
 | Manor B2 | Automaton, CogSpider, DarkMage | 69% / 45.6 | 99% / 12.1 | 100% / 6.5 | 100% / 1.2 | 139 | 76 |
 | Manor B3 | Automaton, Golem, DeathKnight | 55% / 53.1 | 92% / 17.4 | 98% / 11.4 | 100% / 2.1 | 102 | 52 |
@@ -79,13 +79,9 @@ Sewer B2              L1 8.0  L2 15.5  L3 19.8  L4 22.0  L5 27.0  L6 27.5  L8 28
 FrostKeep B3          L1 0.4  L2 1.1  L3 2.4  L4 4.1  L5 4.8  L6 6.6  L8 16.6  L10 23.2  L12 25.5
 Castle B3             L1 1.4  L2 2.1  L3 3.5  L4 5.3  L5 7.8  L6 10.9  L8 15.2  L10 20.9  L12 22.4
 Volcano B2            L1 0.4  L2 1.2  L3 2.4  L4 2.3  L5 5.4  L6 4.7  L8 8.6  L10 18.1  L12 20.7
+Spring B1             L1 1.5  L2 2.5  L3 2.8  L4 5.4  L5 7.9  L6 9.9  L8 17.5  L10 24.8  L12 26.3
+Spring B2             L1 1.1  L2 2.5  L3 3.7  L4 6.0  L5 9.9  L6 10.4  L8 18.8  L10 24.6  L12 26.6
 Dragon                L1 0.0  L2 0.0  L3 0.0  L4 0.0  L5 0.1  L6 0.1  L8 0.5  L10 0.6  L12 1.6
-Labyrinth B1          bare    1   99   0     0.1    9.7      35         15          [Slime, GiantRat, Kobold, Skeleton]
-Labyrinth B1          bare    2   100  0     0.0    6.2      35         14          [Slime, GiantRat, Kobold, Skeleton]
-Labyrinth B1          bare    3   100  0     0.0    3.3      37         15          [Slime, GiantRat, Kobold, Skeleton]
-Labyrinth B1          bare    4   100  0     0.0    1.3      36         15          [Slime, GiantRat, Kobold, Skeleton]
-Labyrinth B1          bare    5   100  0     0.0    0.8      35         15          [Slime, GiantRat, Kobold, Skeleton]
-Labyrinth B1          bare    6   100  0     0.0    0.1      34         14          [Slime, GiantRat, Kobold, Skeleton]
 ```
 
 表の魔竜の行は、下の「調整」のあとの値です。
@@ -116,3 +112,47 @@ Labyrinth B1          bare    6   100  0     0.0    0.1      34         14      
 | 店の最上（後） | 23% | 40% | 55% | 93% | 100% | 100% |
 
 地下 5 階に着くレベル 6〜8 で、勝てるが油断すると負ける戦いになります。レベル 8 でも 1 戦で HP の 4 割が減ります。
+
+### 番人（M33）
+
+各ダンジョンの最下層の番人を、たどり着くころのレベル（arrive）とその前後で、リンデンの装備で 300 回ずつ戦わせた勝率です。
+着くころに 6〜9 割勝て、レベルが 2 つ上がれば 9 割 5 分以上勝てる強さに合わせました。番人は 1 ラウンドに 2 回動きます。
+
+```
+RatKing               arrive L2   L1 35%  L2 90%  L3 100%  L4 100%
+DrownedCaptain        arrive L3   L2 58%  L3 83%  L4 92%  L5 95%
+Pharaoh               arrive L4   L3 71%  L4 74%  L5 92%  L6 99%
+LizardKing            arrive L3   L2 28%  L3 85%  L4 94%  L5 100%
+YetiKing              arrive L5   L4 33%  L5 84%  L6 85%  L7 100%
+IronColossus          arrive L5   L4 66%  L5 76%  L6 87%  L7 95%
+SpringKeeper          arrive L6   L5 41%  L6 82%  L7 97%  L8 100%
+FrostKnight           arrive L7   L6 26%  L7 66%  L8 99%  L9 99%
+Archmage              arrive L7   L6 19%  L7 73%  L8 96%  L9 100%
+FlameKing             arrive L8   L7 53%  L8 78%  L9 98%  L10 100%
+```
+
+### 泉の洞窟とパーティの男女（M33）
+
+サキュバスは男の仲間に、インキュバスは女の仲間に 3 倍の傷を負わせます。リンデンの装備で、
+男女まぜた今の編成（男 3・女 3）、全員男、全員女に変えて 300 回ずつ戦わせた勝率です。
+どの編成でもレベル 4 から 1 戦ではまず負けず、男だけ・女だけのパーティでも番人に挑む条件
+（二体とも倒す）で詰むことはありません。二体が加わって、泉の洞窟で休まずに戦える数は
+レベル 6 で 17 戦ほどから 10 戦ほどに減りました。
+
+```
+Succubus              L4   100% / 100% / 100%
+Succubus              L6   100% / 100% / 100%
+Succubus              L8   100% / 100% / 100%
+Incubus               L4   100% / 100% / 100%
+Incubus               L6   100% / 100% / 100%
+Incubus               L8   100% / 100% / 100%
+Spring B1             L4   100% / 100% / 100%
+Spring B1             L6   100% / 100% / 100%
+Spring B1             L8   100% / 100% / 100%
+Spring B2             L4   100% / 100% / 100%
+Spring B2             L6   100% / 100% / 100%
+Spring B2             L8   100% / 100% / 100%
+SpringKeeper          L4   11% / 11% / 11%
+SpringKeeper          L6   79% / 79% / 79%
+SpringKeeper          L8   100% / 100% / 100%
+```

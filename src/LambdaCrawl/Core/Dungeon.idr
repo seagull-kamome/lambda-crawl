@@ -380,6 +380,26 @@ export
 monstersOn : Dungeon -> Nat -> List MonsterKind
 monstersOn d f = maybe [Slime] id (getAt f d.monsters)
 
+||| The guardian of each dungeon's deepest floor: the dungeon, the floor
+||| (from 0), the cell it stands on and its kind.  Each stands before the
+||| floor's treasure or on the way to it.
+public export
+guardianPosts : List (Site, Nat, Pos, MonsterKind)
+guardianPosts =
+  [ (Sewer, 1, MkPos 0 1, RatKing), (Wreck, 1, MkPos 1 0, DrownedCaptain)
+  , (Tomb, 1, MkPos 5 6, Pharaoh), (Shrine, 1, MkPos 6 8, LizardKing)
+  , (IceCave, 1, MkPos 10 7, YetiKing), (Mine, 1, MkPos 10 1, IronColossus)
+  , (Spring, 1, MkPos 12 2, SpringKeeper), (FrostKeep, 2, MkPos 6 8, FrostKnight)
+  , (Castle, 2, MkPos 6 6, Archmage), (Volcano, 2, MkPos 6 3, FlameKing) ]
+
+||| The guardian standing on this cell of this map, if any.
+export
+guardianAt : Dungeon -> Nat -> Pos -> Maybe MonsterKind
+guardianAt d f p =
+  case getAt f d.places of
+    Just (Depth s n) => map (\(_, _, _, k) => k) (find (\(s', n', q, _) => s' == s && n' == n && q == p) guardianPosts)
+    _ => Nothing
+
 ||| The monsters that roam this cell.
 export
 monstersAt : Dungeon -> Nat -> Pos -> List MonsterKind

@@ -33,6 +33,7 @@ import TermUI.Len
 import TermUI.Width
 import LambdaCrawl.Core.Save
 import LambdaCrawl.Core.Monster
+import LambdaCrawl.Core.Race
 import LambdaCrawl.Render.Sprite
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
@@ -1161,6 +1162,29 @@ roundNotesOf (_, _, _, ns, _) = ns
 foesOnly : List Group -> Bits64 -> (List Character, Battle, Rng, List Note, Outcome)
 foesOnly gs s = fightRound start.party (MkBattle gs (replicate 6 Parry) 1 [] noBoons) (fromSeed s)
 
+||| The map of a dungeon's floor (from 0), if it has one.
+floorOf : Site -> Nat -> Maybe Nat
+floorOf s n = lookup (Depth s n) (zip dun.places [0 .. length dun.places])
+
+isSpring : Nat -> Bool
+isSpring f = maybe False (\p => p == Depth Spring 0 || p == Depth Spring 1) (getAt f dun.places)
+
+||| A step onto the guardian's cell, from the open cell beside it.
+guardianStep : MonsterKind -> Game -> Game
+guardianStep k g =
+  case find (\(_, _, _, k') => k' == k) guardianPosts of
+    Nothing => g
+    Just (s, n, p, _) =>
+      let f = fromMaybe 0 (floorOf s n)
+          (beside, d) = fromMaybe (p, North) (find (\(q, d) => passable f q d) (around p))
+      in step Forward ({ floor := f, pos := beside, facing := d, mode := Exploring, notes := [] } g)
+  where
+    around : Pos -> List (Pos, Dir)
+    around p = [(MkPos p.x (p.y + 1), North), (MkPos p.x (p.y - 1), South), (MkPos (p.x - 1) p.y, East), (MkPos (p.x + 1) p.y, West)]
+    passable : Nat -> Pos -> Dir -> Bool
+    passable f q d = let g' = step Forward ({ floor := f, pos := q, facing := d, mode := Exploring, notes := [] } g)
+                 in g'.pos /= q
+
 ||| The same with a party nobody can fell in one round.
 toughFoesOnly : List Group -> Bits64 -> (List Character, Battle, Rng, List Note, Outcome)
 toughFoesOnly gs s = fightRound (map ({ hp := 999, maxHp := 999 }) start.party) (MkBattle gs (replicate 6 Parry) 1 [] noBoons) (fromSeed s)
@@ -1650,6 +1674,50 @@ storyTests =
       (foldl learn [] [Encounter [(Slime, 2), (Bat, 1), (Slime, 1)], Slain Slime, Slain Slime])
   , check "the tallies count battles, wins, kills, the fallen and the gold" (MkTally 1 1 0 2 1 0 15)
       (foldl tallyNote noTally [Encounter [(Slime, 1)], Slain Slime, Slain Slime, Fallen "a", Victory 4 10, FoundGold 5])
+  , check "ten guardians, each on a dungeon's deepest floor" (10, True)
+      (length guardianPosts, all (\(s, n, _, _) => isJust (floorOf s n) && isNothing (floorOf s (S n))) guardianPosts)
+  , check "a guardian bars the way on its cell" True
+      (let g = guardianStep RatKing start in elem (GuardianStands RatKing) g.notes && map (map (.kind)) (map (.groups) (inBattle g)) == Just [RatKing])
+  , check "a slain guardian is gone for good" False
+      (isJust (inBattle (guardianStep RatKing ({ bestiary := [(RatKing, 1, 1)] } start))))
+  , check "the Spring's keeper sleeps until both fiends fall" (True, False, False)
+      (let g0 = guardianStep SpringKeeper start
+           g1 = guardianStep SpringKeeper ({ bestiary := [(Succubus, 1, 1)] } start)
+       in (elem SpringSealed g0.notes, isJust (inBattle g0), isJust (inBattle g1)))
+  , check "with both fiends slain the keeper fights" True
+      (isJust (inBattle (guardianStep SpringKeeper ({ bestiary := [(Succubus, 2, 1), (Incubus, 1, 1)] } start))))
+  , check "the second fiend's fall wakes the keeper" (True, True)
+      (wonAll (\s => untilWon 10 (fighting (MkBattle [MkGroup Incubus [1] []] [] 1 [] noBoons)
+                                   ({ rng := fromSeed s, bestiary := [(Succubus, 1, 1)] } start)))
+              (\g => elem SpringAwakens g.notes))
+  , check "and only that once" (True, True)
+      (wonAll (\s => untilWon 10 (fighting (MkBattle [MkGroup Incubus [1] []] [] 1 [] noBoons)
+                                   ({ rng := fromSeed s, bestiary := [(Succubus, 1, 1), (Incubus, 1, 1)] } start)))
+              (\g => not (elem SpringAwakens g.notes)))
+  , check "the fiends roam only the Spring" True
+      (all (\(f, ks) => (elem Succubus ks || elem Incubus ks) == isSpring f) (zip [0 .. length dun.monsters] dun.monsters))
+  , check "a succubus strikes men three times as hard, an incubus women" (True, True, True)
+      (let hits : MonsterKind -> List (String, Int)
+           hits = \k => concatMap (\s => mapMaybe (\n => case n of { FoeHit _ a d => Just (a, d); _ => Nothing })
+                                                 (roundNotes (toughFoesOnly [MkGroup k [90, 90, 90] []] s))) seeds
+           men = map (.name) (filter (\c => c.sex == Male) start.party)
+           ofMen : (String, Int) -> Bool
+           ofMen = \h => elem (fst h) men
+           tripled : (String, Int) -> Bool
+           tripled = \h => snd h `mod` 3 == 0 && snd h >= 3
+       in ( not (null (hits Succubus))
+          , all (\h => if ofMen h then tripled h else snd h <= 16) (hits Succubus)
+          , all (\h => if ofMen h then snd h <= 16 else tripled h) (hits Incubus) ))
+  , check "the fiends slain are kept by the save" (Just [(Succubus, 2, 1), (Incubus, 1, 1), (SpringKeeper, 1, 1)])
+      (map (.bestiary) (loadText dun (saveText ({ bestiary := [(Succubus, 2, 1), (Incubus, 1, 1), (SpringKeeper, 1, 1)] } start))))
+  , check "every new kind has a picture and a name in each language" True
+      (all (\k => not (null (sprite k)) && (catalog English).monsterName k /= "" && (catalog Japanese).monsterName k /= ""
+                  && length (sprite k) == length (sprite Slime))
+           ([Succubus, Incubus] ++ map (\(_, _, _, k) => k) guardianPosts))
+  , check "guardians and the dragon do not sleep; the undead ones stay undead" (False, False, True, True)
+      (sleepy RatKing, sleepy Dragon, undead Pharaoh, sleepy Succubus)
+  , check "the book tells all of a guardian once it falls" True
+      (all (\(_, _, _, k) => guardian k) guardianPosts)
   , check "the book tells more at 1, 5 and 10 slain" [0, 1, 1, 2, 2, 3] (map loreLevel [0, 1, 4, 5, 9, 10])
   , check "the book and the tallies are saved" (Just ([(Bat, 3, 4), (Dragon, 1, 0)], MkTally 1 2 3 4 5 6 7))
       (map (\g => (g.bestiary, g.tally))
