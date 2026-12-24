@@ -212,6 +212,17 @@ parameters (t : Catalog) (cm : ColorMode)
     let shown = reverse (List.take n notes)
     in replicate (n `minus` length shown) (line "") ++ map noteLine shown
 
+  ||| The newest notes, each wrapped to the panel's width, filling `n`
+||| rows: oldest first and padded with blank lines so the layout does not
+||| jump.  When the oldest note does not fit whole, its first lines go.
+  wrappedLog : Nat -> List Note -> List (Node Msg)
+  wrappedLog n notes =
+    let rowsOf : Note -> List (Tone, String)
+        rowsOf note = reverse (map (\l => (noteTone note, l)) (wrapCells panelW (t.noteText note)))
+        shown = reverse (List.take n (concatMap rowsOf notes))
+    in replicate (n `minus` length shown) (line "")
+       ++ map (\(tone, l) => truncated (toneStyle tone) l) shown
+
   statusMarks : Character -> String
   statusMarks c = (if c.poisoned then t.poisonMark else "") ++ (if c.paralyzed then t.paralysisMark else "")
                   ++ (if c.asleep then t.label SleepMark else "") ++ (if c.silenced then t.label SilenceMark else "")
@@ -297,7 +308,7 @@ parameters (t : Catalog) (cm : ColorMode)
         column [height (Cells (cast mapRows))]
           (styled (withAttr Bold plain) (t.roundTitle b.round)
            :: groupRows b
-           ++ (logLines (cast mapRows `minus` (1 + length (livingGroups b.groups))) (sinceEncounter (drop m.hidden m.game.notes))))
+           ++ (wrappedLog (cast mapRows `minus` (1 + length (livingGroups b.groups))) (sinceEncounter (drop m.hidden m.game.notes))))
 
   ||| Whether member `i` may cast anything now.
   canCast : Game -> Nat -> Bool

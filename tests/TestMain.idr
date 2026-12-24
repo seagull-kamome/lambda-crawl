@@ -29,6 +29,8 @@ import LambdaCrawl.Core.Spell
 import LambdaCrawl.Core.World
 import LambdaCrawl.Render.Theme
 import TermUI.Style
+import TermUI.Len
+import TermUI.Width
 import LambdaCrawl.Core.Save
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Render.Sprite
@@ -1115,6 +1117,25 @@ configTests =
       (all (\c => length (filter (< 232) (nub (tile c))) <= 1) [(112, 124, 148), (176, 140, 100), (120, 96, 72), (150, 150, 120)])
   , check "each catalogue names six members" (6, 6) (length en.partyNames, length ja.partyNames)
   , check "each catalogue speaks its language" ("You bump into a wall.", "壁にぶつかった。") (en.noteText Bumped, ja.noteText Bumped)
+  , check "a Japanese blow says it is damage"
+      ("ベルカがスライムに 3 のダメージ", "スライムがベルカに 1 のダメージ", "スライムに 5 のダメージ")
+      (ja.noteText (Hit "ベルカ" Slime 3), ja.noteText (FoeHit Slime "ベルカ" 1), ja.noteText (FoeHurt Slime 5))
+  , check "a short log line is not wrapped" ["Slime hits Belka for 1"]
+      (wrapCells 31 "Slime hits Belka for 1")
+  , check "an English log line wraps at a space" ["Aldo hits Giant Rat for 12 and", " more"]
+      (wrapCells 31 "Aldo hits Giant Rat for 12 and more")
+  , check "a long Japanese log line wraps to the panel and keeps every character"
+      (True, "アルフォンシーヌがスライムに12のダメージ")
+      (let ls = wrapCells 31 (ja.noteText (Hit "アルフォンシーヌ" Slime 12))
+       in (length ls == 2 && all (\l => cast (stringWidth l) <= the Int 31) ls,
+           pack (filter (/= ' ') (unpack (concat ls)))))
+  , check "a wrapped line does not start with a closing mark"
+      True
+      (all (\l => not (isPrefixOf " 、" l || isPrefixOf " 。" l || isPrefixOf " っ" l))
+           (wrapCells 10 "あいうえおかきくけ、こさしすせそ。たちつてと"))
+  , check "every wrapped line fits" True
+      (all (\l => cast (stringWidth l) <= the Int 12)
+           (wrapCells 12 "時の亡者がアルフォンシーヌとシャルロッテに 120 のダメージ"))
   ]
 
 ||| A game with something of every kind a save keeps.
