@@ -16,6 +16,10 @@ import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Note
 import LambdaCrawl.Core.Spell
 import LambdaCrawl.Render.Theme
+import Data.List
+import Data.Fin
+import Data.String
+import TermUI.Kinsoku
 import TermUI.Len
 import TermUI.Width
 
@@ -325,6 +329,46 @@ export
 catalog : Lang -> Catalog
 catalog English = en
 catalog Japanese = ja
+
+||| A line of the log cut into lines at most `w` columns wide, the later
+||| ones indented by one column.  A line breaks at its last space that
+||| fits; with no space it breaks between characters, keeping the kinsoku
+||| rules (no "、" or "っ" at the start of a line, no "「" at the end).
+export
+wrapCells : Int -> String -> List String
+wrapCells w s = go (length (unpack s)) "" (unpack s)
+  where
+    cellsOf : List Char -> Int
+    cellsOf cs = cast (stringWidth (pack cs))
+
+    -- The longest prefix of `cs` that fits in `room` columns.
+    fit : Int -> List Char -> Nat
+    fit room cs = go' 0 0 cs
+      where
+        go' : Nat -> Int -> List Char -> Nat
+        go' n _ [] = n
+        go' n used (c :: rest) =
+          let used' = used + cast (stringWidth (pack [c]))
+          in if used' > room then n else go' (S n) used' rest
+
+    lastSpace : List Char -> Maybe Nat
+    lastSpace cs = map (\i => length cs `minus` S (finToNat i)) (findIndex (== ' ') (reverse cs))
+
+    -- `fuel` bounds the lines: every line takes at least one character.
+    go : Nat -> String -> List Char -> List String
+    go Z indent cs = [indent ++ pack cs]
+    go (S fuel) indent cs =
+      let room = w - cast (length indent)
+      in if room <= 0 || cellsOf cs <= room then [indent ++ pack cs] else
+         let n = fit room cs
+             headCs = take n cs
+             cut = case lastSpace headCs of
+                     Just i => if i > 0 then i else holdBack n cs
+                     Nothing => holdBack n cs
+             cut' = if cut == 0 then max 1 n else cut
+             line = pack (take cut' cs)
+             rest = dropWhile (== ' ') (drop cut' cs)
+         in (indent ++ trim line) :: (if null rest then [] else go fuel " " rest)
 
 ||| Words joined by spaces into lines at most `w` columns wide; a word wider
 ||| than a line gets a line of its own.
