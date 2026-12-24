@@ -104,7 +104,7 @@ stats Mummy = MkMonsterStats (MkDice 4 8 0) 12 5 (MkDice 1 10 0) 1 1 3 80 40
 stats Golem = MkMonsterStats (MkDice 6 8 0) 16 6 (MkDice 2 6 0) 1 1 1 140 60
 stats DeathKnight = MkMonsterStats (MkDice 6 8 4) 17 7 (MkDice 2 8 0) 4 1 2 200 120
 stats FireGiant = MkMonsterStats (MkDice 8 8 0) 15 8 (MkDice 3 6 0) 3 1 1 260 150
-stats Dragon = MkMonsterStats (MkDice 12 10 20) 16 8 (MkDice 2 8 0) 5 1 1 1200 500
+stats Dragon = MkMonsterStats (MkDice 24 10 40) 16 8 (MkDice 2 8 0) 5 1 1 1200 500
 
 ||| Every kind, from the weakest to the dragon: the order of the monster book.
 export

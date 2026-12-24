@@ -1131,6 +1131,21 @@ roundNotesOf (_, _, _, ns, _) = ns
 foesOnly : List Group -> Bits64 -> (List Character, Battle, Rng, List Note, Outcome)
 foesOnly gs s = fightRound start.party (MkBattle gs (replicate 6 Parry) 1 [] noBoons) (fromSeed s)
 
+||| The same with a party nobody can fell in one round.
+toughFoesOnly : List Group -> Bits64 -> (List Character, Battle, Rng, List Note, Outcome)
+toughFoesOnly gs s = fightRound (map ({ hp := 999, maxHp := 999 }) start.party) (MkBattle gs (replicate 6 Parry) 1 [] noBoons) (fromSeed s)
+
+||| A note that starts a monster's action: a breath, a blow or a miss.
+dragonActs : Note -> Bool
+dragonActs (Breath Dragon) = True
+dragonActs (FoeHit Dragon _ _) = True
+dragonActs (FoeMiss Dragon _) = True
+dragonActs _ = False
+
+isFallen : Note -> Bool
+isFallen (Fallen _) = True
+isFallen _ = False
+
 roundNotes : (List Character, Battle, Rng, List Note, Outcome) -> List Note
 roundNotes (_, _, _, ns, _) = ns
 
@@ -1190,7 +1205,12 @@ deepTests =
   , check "the fire burns only the front row" True
       (all (\s => all (\n => case n of
                                Burned a _ => elem a (take 3 names)
-                               _ => True) (roundNotes (foesOnly [MkGroup Dragon [90] []] s))) seeds)
+                               _ => True) (roundNotes (toughFoesOnly [MkGroup Dragon [90] []] s))) seeds)
+  , check "the dragon acts twice a round" True
+      (all (\s => length (filter dragonActs (roundNotes (toughFoesOnly [MkGroup Dragon [90] []] s))) == 2) seeds)
+  , check "the dragon's second turn waits for someone standing" True
+      (all (\s => let ns = roundNotes (fightRound (map ({ hp := 1 }) (take 1 start.party)) (MkBattle [MkGroup Dragon [90] []] [Parry] 1 [] noBoons) (fromSeed s))
+                  in not (any dragonActs (drop 1 (dropWhile (not . isFallen) ns)))) seeds)
   , check "a dark mage casts at the back row too" True
       (any (\s => any (\n => case n of
                                FoeBolt _ a _ => elem a (drop 3 names)
