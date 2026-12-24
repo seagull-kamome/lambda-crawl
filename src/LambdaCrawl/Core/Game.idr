@@ -231,11 +231,17 @@ currentLevel g = maybe emptyLevel id (memberAt g.floor g.floors)
 updateLevel : (Level -> Level) -> Game -> Game
 updateLevel f g = { floors $= updateAt g.floor f } g
 
+||| The purse a new party sets out with: enough for a weapon or two, or a
+||| few potions, at Linden's shop.
+export
+startingGold : Nat
+startingGold = 200
+
 export
 newGame : Dungeon -> (names : List String) -> Bits64 -> Game
 newGame d names seed =
   let (f, p, dir) = d.start
-  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) 0 [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0 0 False Nothing 0 0 0 480 [] noTally
+  in MkGame d d.floors f p dir 0 [(f, p)] [] [Story 2, Story 1, Story 0] (startingParty names) startingGold [] (fromSeed seed) Exploring 12 [] 1 0 [] [] [] Linden 0 0 [] 0 0 False Nothing 0 0 0 480 [] noTally
 
 ||| Anywhere in the town, where no monster roams.
 export
@@ -394,10 +400,21 @@ export
 nightKinds : List MonsterKind -> List MonsterKind
 nightKinds base = if any (\k => (stats k).xp >= 50) base then [Ghoul, Werewolf] else [Ghoul]
 
+||| Within two steps of a way into a town (its gate on the world map, or
+||| the stairs up from the town's own dungeon): monsters keep away there,
+||| so a party that steps out has a moment and can always get back.
+export
+nearTown : Game -> Bool
+nearTown g = any near g.dungeon.links
+  where
+    near : ((Nat, Pos), (Nat, Pos)) -> Bool
+    near ((f, p), (t, _)) = f == g.floor && isJust (townOf g.dungeon t)
+                            && abs (p.x - g.pos.x) + abs (p.y - g.pos.y) <= 2
+
 ||| After a step: perhaps a group of monsters is waiting.
 maybeEncounter : Game -> Game
 maybeEncounter g =
-  if g.encounterRate == 0 || atTown g then g else
+  if g.encounterRate == 0 || atTown g || nearTown g then g else
   let rate = if nightOut g then max 1 (halve g.encounterRate) else g.encounterRate
       (meet, g1) = chance 1 (if g.sanctuary > 0 then 2 * rate else rate) g.rng
   in if not meet then { rng := g1 } g else
