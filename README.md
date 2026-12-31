@@ -1,6 +1,6 @@
 # lambda-crawl
 
-Idris 2 と rc2 バックエンド、[termui](https://github.com/stefan-hoeck/idris2-termui)
+Idris 2 と rc2 バックエンド、[termui](https://github.com/seagull-kamome/Idris2-rc2/tree/master/libs/termui)
 で作る、Wizardry や Might and Magic 風の一人称 3D ダンジョン探索ゲームです。
 
 現在は M33「番人と泉の夢魔」まで実装しています。出発の町リンデンから、74×50 マスの外の世界（草原、森、湖、砂漠、雪原、湿地、山地）を街道づたいに旅し、8 つの町を巡りながら、古の迷宮と砂の神殿を行き来します。古の迷宮の地下 3 階で古の宝珠を見つけ、それで地下 4 階の封印を解き、地下 5 階の巣に棲む魔竜を倒して、竜の牙を町へ持ち帰るとクリアです。
