@@ -922,9 +922,126 @@ keyMsg m i =
            Raided => maybe (map Act (raidKey i)) (Just . Open) (lookMenu i)
            _ => maybe (map Act (defeatKey i)) (Just . Open) (lookMenu i)
 
+||| The text of a row: one line of text, or a row of them side by side, as
+||| the battle guide is.
+textOf : Node Msg -> Maybe String
+textOf (Text _ _ s) = Just s
+textOf (Box _ cs) = concat <$> traverse textOf cs
+textOf _ = Nothing
+
+||| The key a guide or an entry names in its word `w`: a single character,
+||| or Enter, BS or Esc.
+keyNamed : String -> Maybe Key
+keyNamed "Enter" = Just KEnter
+keyNamed "BS" = Just KBackspace
+keyNamed "Esc" = Just KEscape
+keyNamed w = case unpack w of
+  [c] => if ord c > 32 && ord c < 127 then Just (KChar c) else Nothing
+  _ => Nothing
+
+||| The key named where a row of text is clicked, at column `x`: the key that
+||| starts the word clicked ("cキャンプ"), the word itself ("f", "Enter"), or
+||| the key just before it ("f 戦う" clicked on "戦う").  A word like "w/s"
+||| names two keys and none is taken.
+export
+keyAt : Int -> String -> Maybe Key
+keyAt x s = go Nothing 0 (words' (unpack s))
+  where
+    -- The words of the row with their widths in cells; the spaces count as
+    -- words too, so the columns add up.
+    words' : List Char -> List (List Char)
+    words' [] = []
+    words' cs@(c :: _) =
+      let sp = c == ' '
+          (w, rest) = span (\d => (d == ' ') == sp) cs
+      in w :: words' rest
+
+    cells : List Char -> Int
+    cells cs = cast (sum (map (cast {to = Integer} . charWidth) cs))
+
+    ascii : Char -> Bool
+    ascii c = ord c < 128
+
+    keyOf : Maybe (List Char) -> List Char -> Maybe Key
+    keyOf prev w =
+      let lead = takeWhile ascii w
+      in if not (null lead) && length lead < length w then keyNamed (pack lead)
+         else keyNamed (pack w) <|> (prev >>= keyNamed . pack)
+
+    go : Maybe (List Char) -> Int -> List (List Char) -> Maybe Key
+    go _ _ [] = Nothing
+    go prev at (w :: ws) =
+      let next = at + cells w
+      in if x < next then (if all (== ' ') w then (if length w == 1 then prev >>= keyNamed . pack else Nothing) else keyOf prev w)
+         else go (if all (== ' ') w then prev else Just w) next ws
+
+||| What a click or a turn of the wheel does: the same as the key it points
+||| at.  Below the view, the key that the guide or the log names where it is
+||| clicked; in a menu, the key of the entry clicked; in the view while
+||| exploring, a step (the middle) or a turn (the left and right quarters).
+mouseMsg : Model -> MouseEvent -> Maybe Msg
+mouseMsg m e =
+  if tooSmall m || typing m.menu then Nothing else
+  case (e.button, e.action) of
+    (WheelUp, _) => if isHistory m.menu then Just (Scroll 3) else Nothing
+    (WheelDown, _) => if isHistory m.menu then Just (Scroll (-3)) else Nothing
+    (LeftButton, ButtonDown) => clicked >>= \k => keyMsg m (Press k noMods)
+    _ => Nothing
+  where
+    x, y, vw, vr : Int
+    x = lenInt e.column
+    y = lenInt e.row
+    vw = lenInt m.view.canvasWidth
+    vr = lenInt m.view.canvasHeight
+
+    firstKey : String -> Maybe Key
+    firstKey s = case words s of
+      (w :: _) => keyNamed w
+      [] => Nothing
+
+    guideOf : Menu -> Maybe String
+    guideOf menu =
+      case menuBox m.text m.colorMode m m.game menu of
+        Box _ cs => last' cs >>= textOf
+        _ => Nothing
+
+    -- In the menu box: the title, a blank row, the entries (in two columns
+    -- when `menuBox` puts them so), a blank row and the guide.  An entry is
+    -- chosen wherever its row is clicked; the guide names a key per word.
+    inMenu : Maybe Key
+    inMenu =
+      let (_, entries) = menuLines m.text m.colorMode m.game m.menu
+          rs = menuRows m.text m.colorMode vr
+          split = length entries > rs && twoColumns m.text m.colorMode m.menu
+          body = if split then rs else length entries
+          r = cast {to = Nat} (y - 2)
+          col = if split && x >= vw `div` 2 then 1 else 0
+      in if y < 2 then Nothing
+         else if r < body then getAt (r + col * rs) entries >>= textOf >>= firstKey
+         else if r == body + 1 then guideOf m.menu >>= keyAt x
+         else Nothing
+
+    inView : Maybe Key
+    inView =
+      case m.game.mode of
+        Exploring =>
+          if x < vw `div` 4 then Just (KChar 'a')
+          else if x >= vw - vw `div` 4 then Just (KChar 'd')
+          else if y >= vr - vr `div` 4 then Just (KChar 's')
+          else Just (KChar 'w')
+        _ => Nothing
+
+    clicked : Maybe Key
+    clicked =
+      if m.hidden > 0 then Just KEnter
+      else if y >= vr then getAt (cast (y - vr)) (bottom m.text m.colorMode m) >>= textOf >>= keyAt x
+      else if x >= vw then Nothing
+      else if m.menu /= NoMenu then (if isHistory m.menu then Nothing else inMenu)
+      else inView
+
 export
 subs : Model -> List (Sub Msg)
-subs m = [OnInput (keyMsg m), OnResize (\c, r => Resized (cast c) (cast r))]
+subs m = [OnInput (keyMsg m), OnMouse (mouseMsg m), OnResize (\c, r => Resized (cast c) (cast r))]
 
 export
 program : Model -> Program Model Msg

@@ -38,6 +38,8 @@ import LambdaCrawl.Render.Sprite
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
 import LambdaCrawl.App.Model
+import LambdaCrawl.App.Program
+import TermUI.Input
 import System
 import System.File
 
@@ -72,6 +74,14 @@ names = ["アルド", "ベルカ", "ゴウ", "シオン", "ミラ", "ネロ"]
 everyOther : List a -> List a
 everyOther (x :: _ :: xs) = x :: everyOther xs
 everyOther xs = xs
+
+||| A key, as the guides write it.
+keyName : Key -> String
+keyName (KChar c) = singleton c
+keyName KEnter = "Enter"
+keyName KBackspace = "BS"
+keyName KEscape = "Esc"
+keyName _ = "?key"
 
 start : Game
 start = { notes := [], encounterRate := 0, floor := 0, pos := MkPos 0 8, facing := North, visited := [(0, MkPos 0 8)], gold := 0 }
@@ -230,6 +240,14 @@ viewTests =
       (viewBands viewDepth level (MkPos 0 8) East)
   , check "view size" (cast viewH, replicate (cast viewH) (cast viewW))
           (length (asciiView baseView []), map length (asciiView baseView []))
+  , check "a click on a guide names the key of the word clicked"
+          [Just "f", Just "f", Just "f", Nothing, Just "p", Just "BS", Just "?"]
+          (map (\x => map keyName (keyAt x "f 戦う  p 防御  c 呪文  i 道具  r 逃げる  BS 取消  ? 操作説明")) [0, 1, 3, 6, 10, 42, 51])
+  , check "a key run into its label is found, two keys at once are not"
+          [Nothing, Just "Enter", Just "c", Just "m"]
+          (map (\x => map keyName (keyAt x "w/s前後 a/d旋回 Enter調べる・入る cキャンプ m履歴 ?操作説明")) [1, 20, 36, 45])
+  , check "in English a word of the label points back at its key" [Just "c", Just "Enter", Nothing]
+          (map (\x => map keyName (keyAt x "wasd move Enter look/enter c camp m log ? keys")) [29, 18, 2])
   , check "the smallest terminal gets the base view" (MkViewSize 48 40, 11) (screenFor 80 24)
   , check "a larger terminal gets a larger view, as wide as its height allows" (MkViewSize 86 72, 27) (screenFor 120 40)
   , check "a wide but low terminal keeps the view's shape" (MkViewSize 67 56) (fst (screenFor 200 32))
