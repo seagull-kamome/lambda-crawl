@@ -39,26 +39,30 @@ lighting g = { parity := (g.pos.x + g.pos.y) `mod` 2, heading := headingOf g.fac
                               Depth s _ => Just s
                               _ => Nothing))
 
+||| The view drawn on `c`, which is `sz.w` x `sz.h / 2` cells.  The
+||| colours of surfaces are taken at the base pixel each pixel falls on,
+||| so the sky, its clouds and the speckles keep their places at any size;
+||| the dither and the shadows go by the pixel itself.
 export
-drawView : ColorMode -> Canvas -> Game -> Maybe Flash -> IO ()
-drawView cm c g fl =
+drawView : ColorMode -> ViewSize -> Canvas -> Game -> Maybe Flash -> IO ()
+drawView cm sz c g fl =
   let kinds = maybe [] (\b => standingKinds b.groups) (inBattle g)
-      pics = battleLayout (map (outlined . sprite) kinds)
+      pics = battleLayoutIn sz (map (outlined . sprite) kinds)
       shadows = mapMaybe shadowOf pics
       lit = case fl of
               Just (Struck k rgb) => map (\p => (p, rgb)) (map snd (filter ((== k) . fst) (zip kinds pics)))
               _ => []
       lv = currentLevel g
       bands = viewBands viewDepth lv g.pos g.facing
-      things = mapMaybe (\(d, f) => map (\(pct, pic) => standingAt (not (isOutdoor lv)) pct d pic) (propPicture f)) (propsAhead viewDepth lv g.pos g.facing)
+      things = mapMaybe (\(d, f) => map (\(pct, pic) => standingAt sz (not (isOutdoor lv)) pct d pic) (propPicture f)) (propsAhead viewDepth lv g.pos g.facing)
       gates = [p | ((f, p), _) <- g.dungeon.links, f == g.floor]
-      trees = map (\(d, side) => maybe (standingAt False 90 d treePicture) (\left => besideAt left d treePicture) side)
+      trees = map (\(d, side) => maybe (standingAt sz False 90 d treePicture) (\left => besideAt sz left d treePicture) side)
                   (treesAhead viewDepth gates lv g.pos g.facing)
       props = sortBy (\a, b => compare a.dist b.dist) (things ++ trees)
       -- the dark hides the corridor, not the monsters met in it
       dark = maybe (inDarkness g) (const False) (inBattle g)
       lt = lighting g
-  in for_ (indexed (pairRows (pixelRowsScene bands props pics))) $ \(y, row) =>
+  in for_ (indexed (pairRows (pixelRowsScene sz bands props pics))) $ \(y, row) =>
     for_ (indexed row) $ \(x, (top, bottom)) =>
       putCell c (cast x) (cast y) '▀' (MkStyle (at dark lt shadows lit x (2 * y) top) (at dark lt shadows lit x (2 * y + 1) bottom) 0 0)
   where
@@ -67,8 +71,10 @@ drawView cm c g fl =
     colorAt lt ss lit x y s@(Paint p) =
       case filter (\(q, _) => isJust (placedAt q x y)) lit of
         ((_, rgb) :: _) => flashColor rgb p
-        [] => surfaceColorAt lt x y s
-    colorAt lt ss lit x y s = if inShadow ss x y then darken 40 (surfaceColorAt lt x y s) else surfaceColorAt lt x y s
+        [] => surfaceColorAt lt (baseX sz x) (baseY sz y) s
+    colorAt lt ss lit x y s =
+      let c = surfaceColorAt lt (baseX sz x) (baseY sz y) s
+      in if inShadow ss x y then darken 40 c else c
 
     -- a monster's palette colours are flat: dots would only blur its shape
     pixel : Lighting -> List Shadow -> List (Placed, (Int, Int, Int)) -> Int -> Int -> Surface -> Color
@@ -76,7 +82,7 @@ drawView cm c g fl =
     pixel lt ss lit x y s = adaptAt cm x y (colorAt lt ss lit x y s)
 
     at : Bool -> Lighting -> List Shadow -> List (Placed, (Int, Int, Int)) -> Int -> Int -> Surface -> Color
-    at dark lt ss lit x y s = case frameAt x y of
+    at dark lt ss lit x y s = case frameAtIn sz x y of
       Just f => adapt cm f
       Nothing => if dark then adapt cm black else pixel lt ss lit x y s
 
@@ -93,11 +99,11 @@ roleStyle MapFloor = fgColor (RGB 80 80 80) plain
 roleStyle MapPlayer = withAttr Bold (fgColor (RGB 255 220 90) plain)
 
 export
-drawAutomap : ColorMode -> Canvas -> Game -> IO ()
-drawAutomap cm c g = do
+drawAutomap : ColorMode -> Int -> Canvas -> Game -> IO ()
+drawAutomap cm rows c g = do
   clear c plain
-  for_ (automap g) $ \(x, y, ch, role) => putCell c (cast x) (cast y) ch (adaptStyle cm (roleStyle role))
+  for_ (automapIn rows g) $ \(x, y, ch, role) => putCell c (cast x) (cast y) ch (adaptStyle cm (roleStyle role))
 
 export
-drawAll : ColorMode -> Canvas -> Canvas -> Game -> Maybe Flash -> IO ()
-drawAll cm v m g fl = drawView cm v g fl >> drawAutomap cm m g
+drawAll : ColorMode -> ViewSize -> Int -> Canvas -> Canvas -> Game -> Maybe Flash -> IO ()
+drawAll cm sz rows v m g fl = drawView cm sz v g fl >> drawAutomap cm rows m g

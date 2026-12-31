@@ -27,13 +27,18 @@ radiusX, radiusY : Int
 radiusX = 3
 radiusY = 2
 
+||| The rows of a window reaching `ry` cells north and south.
+public export
+rowsFor : Int -> Int
+rowsFor ry = 2 * (2 * ry + 1) + 1
+
 public export
 mapCols : Int
 mapCols = 4 * (2 * radiusX + 1) + 1
 
 public export
 mapRows : Int
-mapRows = 2 * (2 * radiusY + 1) + 1
+mapRows = rowsFor radiusY
 
 public export
 MapCell : Type
@@ -160,13 +165,13 @@ outdoorCell g p i j =
                       _ => two (groundGlyph ground) MapFloor
          in if p == g.pos then base ++ [(x + 1, j, arrow g.facing, MapPlayer)] else base
 
-outdoorMap : Game -> List MapCell
-outdoorMap g =
-  concatMap cell [ (i, j) | j <- upTo (2 * outdoorRadiusY + 1), i <- upTo (2 * outdoorRadiusX + 1) ]
+outdoorMap : Int -> Game -> List MapCell
+outdoorMap ry g =
+  concatMap cell [ (i, j) | j <- upTo (2 * ry + 1), i <- upTo (2 * outdoorRadiusX + 1) ]
   where
     cell : (Int, Int) -> List MapCell
     cell (i, j) =
-      let p = MkPos (g.pos.x + i - outdoorRadiusX) (g.pos.y + j - outdoorRadiusY)
+      let p = MkPos (g.pos.x + i - outdoorRadiusX) (g.pos.y + j - ry)
       in if seenOutdoors g p then outdoorCell g p i j else []
 
 ||| The characters of one visited indoor cell at window position (i, j).
@@ -183,13 +188,24 @@ indoorCell g p i j =
      ++ horizontal cx (cy - 1) (e North) ++ horizontal cx (cy + 1) (e South)
      ++ vertical (cx - 2) cy (e West) ++ vertical (cx + 2) cy (e East)
 
+||| The automap in a window of `rows` rows (at least `mapRows`): the more
+||| rows, the farther north and south it reaches.  Indoors a cell takes two
+||| rows, outdoors one.
 export
-automap : Game -> List MapCell
-automap g =
-  if isOutdoor (currentLevel g) then outdoorMap g else
-  concatMap cell [ (i, j) | j <- upTo (2 * radiusY + 1), i <- upTo (2 * radiusX + 1) ]
+automapIn : Int -> Game -> List MapCell
+automapIn rows g =
+  if isOutdoor (currentLevel g) then outdoorMap (max outdoorRadiusY ((rows - 1) `div` 2)) g else
+  concatMap cell [ (i, j) | j <- upTo (2 * ry + 1), i <- upTo (2 * radiusX + 1) ]
   where
+    ry : Int
+    ry = max radiusY ((rows - 3) `div` 4)
+
     cell : (Int, Int) -> List MapCell
     cell (i, j) =
-      let p = MkPos (g.pos.x + i - radiusX) (g.pos.y + j - radiusY)
+      let p = MkPos (g.pos.x + i - radiusX) (g.pos.y + j - ry)
       in if elem (g.floor, p) g.visited then indoorCell g p i j else []
+
+||| The automap in its smallest window, `mapCols` x `mapRows`.
+export
+automap : Game -> List MapCell
+automap = automapIn mapRows

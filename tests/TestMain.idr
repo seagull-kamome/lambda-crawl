@@ -37,6 +37,7 @@ import LambdaCrawl.Core.Race
 import LambdaCrawl.Render.Sprite
 import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Raster
+import LambdaCrawl.App.Model
 import System
 import System.File
 
@@ -67,6 +68,11 @@ names = ["アルド", "ベルカ", "ゴウ", "シオン", "ミラ", "ネロ"]
 
 ||| At the entrance of the labyrinth, B1, facing north, with no encounters
 ||| and an empty purse, so the gold a test sees is what it earned.
+||| Every other element, from the first.
+everyOther : List a -> List a
+everyOther (x :: _ :: xs) = x :: everyOther xs
+everyOther xs = xs
+
 start : Game
 start = { notes := [], encounterRate := 0, floor := 0, pos := MkPos 0 8, facing := North, visited := [(0, MkPos 0 8)], gold := 0 }
           (newGame dun names 1)
@@ -192,7 +198,7 @@ falling _ = True
 frontCourses : Nat -> List Int
 frontCourses n =
   let bands = replicate n (rockBand Open Wall Wall Wall Wall) ++ [rockBand Wall Wall Wall Wall Wall]
-      column = map (\row => maybe Void id (getAt 24 row)) (pixelRows bands)
+      column = map (\row => maybe Void id (getAt 24 row)) (pixelRows baseView bands)
   in nub (mapMaybe course column)
   where
     course : Surface -> Maybe Int
@@ -223,9 +229,33 @@ viewTests =
       , rockBand Open Wall Wall Open Wall ]
       (viewBands viewDepth level (MkPos 0 8) East)
   , check "view size" (cast viewH, replicate (cast viewH) (cast viewW))
-          (length (asciiView []), map length (asciiView []))
+          (length (asciiView baseView []), map length (asciiView baseView []))
+  , check "the smallest terminal gets the base view" (MkViewSize 48 40, 11) (screenFor 80 24)
+  , check "a larger terminal gets a larger view, as wide as its height allows" (MkViewSize 86 72, 27) (screenFor 120 40)
+  , check "a wide but low terminal keeps the view's shape" (MkViewSize 67 56) (fst (screenFor 200 32))
+  , check "a terminal smaller than the smallest still gets the base view" (MkViewSize 48 40) (fst (screenFor 70 20))
+  , check "a larger view is drawn at its size" (72, replicate 72 86)
+          (let p = asciiView (MkViewSize 86 72) [] in (length p, map length p))
+  , check "and is as symmetric as the base view"
+          True (let p = asciiView (MkViewSize 86 72) (replicate 4 (rockBand Open Wall Wall Wall Wall))
+                in map (pack . reverse . unpack) p == p)
+  , check "a larger view draws each row of the base view at its scaled place"
+          (let p = asciiView baseView (replicate 4 (rockBand Open Wall Wall Wall Wall))
+           in map (\y => getAt 24 (unpack (fromMaybe "" (getAt y p)))) [0, 10, 20, 30, 39])
+          (let p = asciiView (MkViewSize 96 80) (replicate 4 (rockBand Open Wall Wall Wall Wall))
+           in map (\y => getAt 48 (unpack (fromMaybe "" (getAt y p)))) [0, 20, 40, 60, 79])
+  , check "base and scaled coordinates round-trip at the base size" [0, 17, 47]
+          (map (\x => baseX baseView (scaleX baseView x)) [0, 17, 47])
+  , check "the frame follows the size of the view"
+          (Nothing, True, True) (frameAtIn (MkViewSize 86 72) 47 39, isJust (frameAtIn (MkViewSize 86 72) 85 10), isJust (frameAtIn (MkViewSize 86 72) 10 71))
+  , check "monsters are placed at the base layout scaled" [(16, 12, 64)]
+          (map (\p => (p.left, p.top, p.side)) (battleLayoutIn (MkViewSize 96 80) [sprite Slime]))
+  , check "a taller automap reaches farther north and south" (True, True)
+          (let q = MkPos start.pos.x (start.pos.y - 4)
+               g = { visited $= ((start.floor, q) ::) } start
+           in (length (automapIn 27 g) > length (automap g), length (automapIn 11 g) == length (automap g)))
   , check "picture is left-right symmetric in a closed corridor"
-          True (let p = asciiView (replicate 4 (rockBand Open Wall Wall Wall Wall))
+          True (let p = asciiView baseView (replicate 4 (rockBand Open Wall Wall Wall Wall))
                 in map (pack . reverse . unpack) p == p)
   , check "a chest two cells ahead is drawn in band 2" [(2, Chest)]
           (propsAhead 4 (strip ["+-+-+-+-+", "|. . $ .|", "+-+-+-+-+"]) (MkPos 0 0) East)
@@ -238,8 +268,8 @@ viewTests =
   , check "a thing shows only in front of what is behind it" (True, True, True)
       (let bands = [rockBand Open Wall Wall Wall Wall, rockBand Wall Wall Wall Wall Wall]
            block = replicate 16 (replicate 16 'b')
-           far = pixelRowsScene bands [MkStanding (MkPlaced block 0 0 48) 40 True] []
-           near = pixelRowsScene bands [MkStanding (MkPlaced block 0 0 48) 4 True] []
+           far = pixelRowsScene baseView bands [MkStanding (MkPlaced block 0 0 48) 40 True] []
+           near = pixelRowsScene baseView bands [MkStanding (MkPlaced block 0 0 48) 4 True] []
            at = \rows, x, y => maybe Void id (getAt y rows >>= getAt x)
        in (isSide (at far 2 20), isFront (at far 24 20), isProp (at near 24 20)))
   , check "torches hang on every other cell, fixed to the walls" ([True, False, True, False], [False, True, False, True])
@@ -1929,7 +1959,7 @@ goldenOn lv file p d pic = do
   pure $ case r of
     Left e => MkResult ("golden " ++ file) False ("cannot read " ++ path ++ ": " ++ show e)
     Right s =>
-      let actual = asciiViewWith (viewBands viewDepth lv p d) pic
+      let actual = asciiViewWith baseView (viewBands viewDepth lv p d) pic
       in MkResult ("golden " ++ file) (lines s == actual)
                   ("picture differs; actual:\n" ++ unlines actual)
 
@@ -2819,6 +2849,7 @@ ailmentTests =
   , check "Mare and Karst sell the gold needle" True
       (elem GoldNeedle (shopStock Mare) && elem GoldNeedle (shopStock Karst) && not (elem GoldNeedle (shopStock Linden)))
   ]
+
 
 main : IO ()
 main = do

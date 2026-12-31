@@ -56,11 +56,16 @@ shade pct (r, g, b) = ((r * pct) `div` 100, (g * pct) `div` 100, (b * pct) `div`
 ||| top and left, shaded along the bottom and right, as if set into the
 ||| screen.
 export
-frameAt : Int -> Int -> Maybe Color
-frameAt x y =
-  if x == viewW - 1 || y == viewH - 1 then Just (rgb (22, 20, 18))
+frameAtIn : ViewSize -> Int -> Int -> Maybe Color
+frameAtIn sz x y =
+  if x == sz.w - 1 || y == sz.h - 1 then Just (rgb (22, 20, 18))
   else if x == 0 || y == 0 then Just (rgb (100, 92, 80))
   else Nothing
+
+||| The frame at the base size.
+export
+frameAt : Int -> Int -> Maybe Color
+frameAt = frameAtIn baseView
 
 ||| A colour darkened to `pct` per cent.
 export
