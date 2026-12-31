@@ -15,6 +15,7 @@ import LambdaCrawl.App.Draw
 import LambdaCrawl.App.Menu
 import LambdaCrawl.App.Model
 import LambdaCrawl.App.Text
+import TermUI.Canvas
 import LambdaCrawl.Core.Combat
 import LambdaCrawl.Core.Dungeon
 import LambdaCrawl.Core.Game
@@ -32,6 +33,7 @@ import LambdaCrawl.Render.Automap
 import LambdaCrawl.Render.Flash
 import LambdaCrawl.Render.Raster
 import LambdaCrawl.Render.Theme
+import TermUI.Canvas
 import TermUI.Input
 import TermUI.Len
 import TermUI.Node
@@ -58,7 +60,7 @@ inView m = case flashNow m of
 ||| Redraw the canvases and, outside battle, save the game.
 redraw : Model -> Cmd Msg
 redraw m = Perform $ do
-  drawAll m.colorMode m.view m.automap m.game (flashNow m)
+  drawAll m.colorMode (viewSizeOf m) (topRows m) m.view m.automap m.game (flashNow m)
   case m.game.mode of
     Fighting _ => pure Redrawn
     _ => either Failed (const Redrawn) <$> writeAtomic m.savePath (saveText m.game)
@@ -82,7 +84,7 @@ flashDelay = 120
 
 ||| Redraw the canvases only, as a flash comes and goes.
 repaint : Model -> Cmd Msg
-repaint m = Perform (drawAll m.colorMode m.view m.automap m.game (flashNow m) >> pure Redrawn)
+repaint m = Perform (drawAll m.colorMode (viewSizeOf m) (topRows m) m.view m.automap m.game (flashNow m) >> pure Redrawn)
 
 ||| Light up what the newest note shown strikes, with the command that
 ||| ends the flash.
@@ -119,8 +121,17 @@ toggleColor m =
       s = setColor (Just cm) m.settings
       m' : Model = { settings := s, colorMode := cm } m
   in (m', Perform $ do
-        drawAll cm m'.view m'.automap m'.game Nothing
+        drawAll cm (viewSizeOf m') (topRows m') m'.view m'.automap m'.game Nothing
         either Failed (const Redrawn) <$> writeSettings m.configPath s)
+
+||| New canvases for a terminal of `cols` x `rows`, drawn.
+resize : Int -> Int -> Model -> Cmd Msg
+resize cols rows m = Perform $ do
+  let (sz, top) = screenFor cols rows
+  v <- newCanvas (cast sz.w) (cast (sz.h `div` 2))
+  a <- newCanvas (cast mapCols) (cast top)
+  drawAll m.colorMode sz top v a m.game (flashNow m)
+  pure (Canvases v a)
 
 update' : Msg -> Model -> (Model, Cmd Msg)
 update' (Act c) m = act c m
@@ -156,10 +167,21 @@ update' (Pick n) m =
        Just (Core c) => act c m'
        Just ToggleLang => toggleLang m'
        Just ToggleColor => toggleColor m'
+update' (Resized c r) m =
+  let m' : Model = { cols := c, rows := r } m
+  in if fst (screenFor c r) == viewSizeOf m && snd (screenFor c r) == topRows m
+       then (m', NoCmd) else (m', resize c r m')
+update' (Canvases v a) m =
+  -- Canvases made for a size the terminal has since left are dropped.
+  let (sz, top) = screenFor m.cols m.rows
+  in if MkViewSize (lenInt v.canvasWidth) (2 * lenInt v.canvasHeight) == sz && lenInt a.canvasHeight == top
+       then ({ view := v, automap := a } m, NoCmd) else (m, NoCmd)
 
 ||| A key press clears the alert.
 export
 update : Msg -> Model -> (Model, Cmd Msg)
+update (Resized c r) m = update' (Resized c r) m
+update (Canvases v a) m = update' (Canvases v a) m
 update Redrawn m = update' Redrawn m
 update (Reveal n) m = update' (Reveal n) m
 update (Unflash n) m = update' (Unflash n) m
@@ -301,14 +323,14 @@ parameters (t : Catalog) (cm : ColorMode)
   topPanel m =
     case inBattle m.game of
       Nothing => case m.game.mode of
-        Triumph => column [width (Cells (cast mapCols)), height (Cells (cast mapRows))]
+        Triumph => column [width (Cells (cast mapCols)), height (Cells m.automap.canvasHeight)]
                      (map (\n => text (t.label (EpilogueLine n))) [0 .. 10])
-        _ => box [width (Cells (cast mapCols)), height (Cells (cast mapRows))] [canvas m.automap]
+        _ => box [width (Cells (cast mapCols)), height (Cells m.automap.canvasHeight)] [canvas m.automap]
       Just b =>
-        column [height (Cells (cast mapRows))]
+        column [height (Cells m.automap.canvasHeight)]
           (styled (withAttr Bold plain) (t.roundTitle b.round)
            :: groupRows b
-           ++ (wrappedLog (cast mapRows `minus` (1 + length (livingGroups b.groups))) (sinceEncounter (drop m.hidden m.game.notes))))
+           ++ (wrappedLog (cast (topRows m) `minus` (1 + length (livingGroups b.groups))) (sinceEncounter (drop m.hidden m.game.notes))))
 
   ||| Whether member `i` may cast anything now.
   canCast : Game -> Nat -> Bool
@@ -697,8 +719,9 @@ parameters (t : Catalog) (cm : ColorMode)
 
   ||| The lines a menu box has for entries, below the title and above
   ||| the guide.
-  menuRows : Nat
-  menuRows = cast (viewH `div` 2 - 4)
+  ||| The rows of a list in the menu box, which is `rows` high.
+  menuRows : Int -> Nat
+  menuRows rows = cast (rows - 4)
 
   twoColumns : Menu -> Bool
   twoColumns ItemMenu = True
@@ -706,8 +729,8 @@ parameters (t : Catalog) (cm : ColorMode)
   twoColumns (SpellMenu _) = True
   twoColumns _ = False
 
-  menuBox : Game -> Menu -> Node Msg
-  menuBox g menu =
+  menuBox : Model -> Game -> Menu -> Node Msg
+  menuBox m g menu =
     let (title, entries) = menuLines g menu
         guide = case menu of
                   NameEntry _ _ _ _ _ => t.label NameGuide
@@ -717,19 +740,30 @@ parameters (t : Catalog) (cm : ColorMode)
                   History _ => t.label HistoryGuide
                   _ => t.menuGuide
         -- Long lists of things carried, and of spells, go into two columns to fit the box.
-        body = if length entries > menuRows && twoColumns menu
-                 then [row [] [column [width (Cells (cast (viewW `div` 2)))] (take menuRows entries), column [] (drop menuRows entries)]]
+        rs = menuRows (lenInt m.view.canvasHeight)
+        body = if length entries > rs && twoColumns menu
+                 then [row [] [column [width (Cells (cast (m.view.canvasWidth `div` 2)))] (take rs entries), column [] (drop rs entries)]]
                  else entries
     in column [] ([styled (withAttr Bold plain) title, text ""] ++ body ++ [text "", styled dim guide])
+
+  ||| What shows in a terminal too small for the screen: how small it is
+  ||| and how large it must be.
+  tooSmallNote : Model -> Node Msg
+  tooSmallNote m =
+    column []
+      [ styled (withAttr Bold plain) (t.label WidenTerminal)
+      , text (t.terminalSize m.cols m.rows minCols minRows) ]
 
   export
   view : Model -> Node Msg
   view m =
+    if tooSmall m then tooSmallNote m else
+    let vr = cast {to = Nat} (lenInt m.view.canvasHeight) in
     column []
       [ row []
-          [ box [width (Cells (cast viewW)), height (Cells (cast (viewH `div` 2)))]
-                [if m.menu == NoMenu then canvas m.view else menuBox m.game m.menu]
-          , column [width (Cells 1)] (replicate (cast (viewH `div` 2)) (styled rule "│"))
+          [ box [width (Cells m.view.canvasWidth), height (Cells m.view.canvasHeight)]
+                [if m.menu == NoMenu then canvas m.view else menuBox m m.game m.menu]
+          , column [width (Cells 1)] (replicate vr (styled rule "│"))
           , column [width (Cells (cast panelW))]
               ([topPanel m] ++ map line (status m.game)
                ++ map (memberLine (nameCols m.game.party) (chooserOf m.game) (woundedName (flashNow m))) (numbered m.game.party)
@@ -890,7 +924,7 @@ keyMsg m i =
 
 export
 subs : Model -> List (Sub Msg)
-subs m = [OnInput (keyMsg m)]
+subs m = [OnInput (keyMsg m), OnResize (\c, r => Resized (cast c) (cast r))]
 
 export
 program : Model -> Program Model Msg

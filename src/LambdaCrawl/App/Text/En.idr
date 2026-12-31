@@ -537,6 +537,7 @@ label DetailGuide = "BS back  Esc close"
 label HistoryTitle = "Messages"
 label HistoryGuide = "Up/Down scroll  Esc close"
 label NoHistory = "(nothing yet)"
+label WidenTerminal = "Please widen the terminal."
 label HelpTitle = "Keys"
 label HelpText = "w s Up Down  forward, back\na d L R      turn\nq e          step aside\nEnter x      look, go in\nc            camp (items, spells, members, order, quests, book, sleep)\nm            messages\no            options\nin battle    f fight p parry c cast i items r run\n             BS take back  v details\nEsc          quit"
 
@@ -952,6 +953,11 @@ writeFailed e = "Could not write: " ++ e
 export
 noTerminal : String -> String
 noTerminal e = "Could not open the terminal: " ++ e
+
+||| The size of a terminal too small for the screen, and the size it needs.
+export
+terminalSize : (cols, rows, minCols, minRows : Int) -> String
+terminalSize c r mc mr = "It is " ++ show c ++ " x " ++ show r ++ "; the game needs " ++ show mc ++ " x " ++ show mr ++ " or more."
 
 export
 langName : String

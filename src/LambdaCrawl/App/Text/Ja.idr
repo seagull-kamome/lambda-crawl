@@ -555,6 +555,7 @@ label DetailGuide = "BS 戻る  Esc 閉じる"
 label HistoryTitle = "メッセージ履歴"
 label HistoryGuide = "↑↓ 送る  Esc 閉じる"
 label NoHistory = "（まだ何もない）"
+label WidenTerminal = "端末を広げてください。"
 label HelpTitle = "操作説明"
 label HelpText = "w s ↑↓      前進・後退\na d ←→      左旋回・右旋回\nq e         横移動\nEnter x     調べる・施設に入る\nc           キャンプ（持ち物・呪文・仲間・隊列・依頼・図鑑・野宿）\nm           メッセージ履歴\no           設定\n戦闘中      f 戦う p 防御 c 呪文 i 道具 r 逃げる\n            BS 取り消し  v 仲間の詳細\nEsc         終了"
 
@@ -970,6 +971,11 @@ writeFailed e = "書き込めませんでした: " ++ e
 export
 noTerminal : String -> String
 noTerminal e = "端末を開けませんでした: " ++ e
+
+||| The size of a terminal too small for the screen, and the size it needs.
+export
+terminalSize : (cols, rows, minCols, minRows : Int) -> String
+terminalSize c r mc mr = "いまは " ++ show c ++ " x " ++ show r ++ " です。" ++ show mc ++ " x " ++ show mr ++ " 以上が必要です。"
 
 export
 langName : String

@@ -59,11 +59,13 @@ main = do
       (g, alert) <- case resume d fresh saved of
                       Just g => pure (g, Nothing)
                       Nothing => moveAside sp >> pure (fresh, Just t.saveUnreadable)
-      v <- newCanvas (cast viewW) (cast (viewH `div` 2))
-      m <- newCanvas (cast mapCols) (cast mapRows)
+      -- The smallest screen; the terminal's own size comes as the program starts.
+      let (sz, top) = screenFor minCols minRows
+      v <- newCanvas (cast sz.w) (cast (sz.h `div` 2))
+      m <- newCanvas (cast mapCols) (cast top)
       cm <- maybe detectColor pure (opts.color <|> settings.color)
-      drawAll cm v m g Nothing
-      r <- runProgram (program (MkModel g v m NoMenu t lang settings cm cfg sp alert 0 0 False 0))
+      drawAll cm sz top v m g Nothing
+      r <- runProgram (program (MkModel g v m NoMenu t lang settings cm cfg sp alert 0 0 False 0 minCols minRows))
       case r of
         Left e => putStrLn (t.noTerminal (show e))
         Right _ => putStrLn t.farewell

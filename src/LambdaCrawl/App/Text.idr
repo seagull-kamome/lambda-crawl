@@ -220,6 +220,7 @@ record Catalog where
   colorName : ColorMode -> String
   writeFailed : String -> String
   noTerminal : String -> String
+  terminalSize : (cols, rows, minCols, minRows : Int) -> String
 
 export
 en : Catalog
@@ -272,6 +273,7 @@ en = MkCatalog
   En.colorName
   En.writeFailed
   En.noTerminal
+  En.terminalSize
 
 export
 ja : Catalog
@@ -324,6 +326,7 @@ ja = MkCatalog
   Ja.colorName
   Ja.writeFailed
   Ja.noTerminal
+  Ja.terminalSize
 
 export
 catalog : Lang -> Catalog

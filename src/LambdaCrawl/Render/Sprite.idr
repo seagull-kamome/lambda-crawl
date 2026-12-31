@@ -6,6 +6,7 @@ module LambdaCrawl.Render.Sprite
 import Data.List
 import LambdaCrawl.Core.Monster
 import LambdaCrawl.Core.Level
+import LambdaCrawl.Render.Size
 
 %default total
 
@@ -747,3 +748,11 @@ battleLayout [a] = [MkPlaced a 8 6 32]
 battleLayout [a, b] = [MkPlaced a 1 10 28, MkPlaced b 29 20 18]
 battleLayout (a :: b :: c :: _) = [MkPlaced a 1 18 20, MkPlaced b 22 25 13, MkPlaced c 35 25 13]
 battleLayout [] = []
+
+||| The same places in a view of size `sz`: the base layout scaled.
+export
+battleLayoutIn : ViewSize -> List (List (List Char)) -> List Placed
+battleLayoutIn sz pics = map scale (battleLayout pics)
+  where
+    scale : Placed -> Placed
+    scale p = { left := scaleX sz p.left, top := scaleY sz p.top, side := scaleY sz p.side } p

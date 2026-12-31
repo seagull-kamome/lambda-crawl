@@ -159,5 +159,6 @@ data Label
   | HistoryTitle
   | HistoryGuide
   | NoHistory
+  | WidenTerminal                 -- the terminal is too small for the screen
   | HelpTitle
   | HelpText                      -- the key list, a line per key

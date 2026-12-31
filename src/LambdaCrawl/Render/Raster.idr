@@ -16,6 +16,7 @@ import Data.List
 import LambdaCrawl.Core.Level
 import LambdaCrawl.Core.View
 import LambdaCrawl.Render.Sprite
+import public LambdaCrawl.Render.Size
 
 %default total
 
@@ -32,19 +33,19 @@ public export
 viewDepth : Nat
 viewDepth = 4
 
-boundX : Nat -> Int
-boundX 0 = 0
-boundX 1 = 8
-boundX 2 = 14
-boundX 3 = 18
-boundX _ = 21
+baseBoundX : Nat -> Int
+baseBoundX 0 = 0
+baseBoundX 1 = 8
+baseBoundX 2 = 14
+baseBoundX 3 = 18
+baseBoundX _ = 21
 
-boundY : Nat -> Int
-boundY 0 = 0
-boundY 1 = 7
-boundY 2 = 12
-boundY 3 = 15
-boundY _ = 17
+baseBoundY : Nat -> Int
+baseBoundY 0 = 0
+baseBoundY 1 = 7
+baseBoundY 2 = 12
+baseBoundY 3 = 15
+baseBoundY _ = 17
 
 ||| Which part of a wall a pixel is on.  `Rim` outlines the wall.
 public export
@@ -126,37 +127,6 @@ across lo hi p = clamp64 (((p - lo) * 64) `div` (hi - lo + 1))
 perPixel : Int -> Int
 perPixel n = if n <= 1 then 64 else max 1 (64 `div` n)
 
-||| The far edge of band `d` on the screen; beyond the last band the
-||| ground runs on to the horizon.
-nextY : Nat -> Int
-nextY d = if boundY (S d) > boundY d then boundY (S d) else horizon
-
-||| The spot of a floor or ceiling pixel at (x, y) in band `d`: how far it
-||| lies from the row, and where across the cells it falls.
-groundSpot : Nat -> Int -> Int -> Spot
-groundSpot d x y =
-  let yy = if y < horizon then y else viewH - 1 - y
-      y0 = boundY d
-      span = nextY d - y0
-      f = if span <= 0 then 0 else ((yy - y0) * 16) `div` span
-      x0 = boundX d
-      xl = x0 + ((boundX (S d) - x0) * f) `div` 16
-      w = viewW - 2 * xl
-      dist = 16 * cast d + f
-  in MkSpot (wrap64 (((x - xl) * 64) `div` (if w <= 0 then 1 else w))) (wrap64 (dist * 4)) dist
-            (perPixel w) (perPixel span)
-
-||| What is overhead in band `d`: the ceiling, or the sky outdoors.
-overhead : Band -> Nat -> Int -> Int -> Surface
-overhead b d x y = if b.outdoor then Sky else Ceil d (groundSpot d x y)
-
-ceilOrFloor : Band -> Nat -> Int -> Int -> Surface
-ceilOrFloor b d x y = if y < horizon then overhead b d x y else Floor d b.ground (groundSpot d x y)
-
-||| A low barrier, such as deep water, shows only below the horizon.
-wallOr : Band -> Nat -> Barrier -> Int -> Int -> Surface -> Surface
-wallOr b d k x y s = if low k && y < horizon then overhead b d x y else s
-
 ||| The spot of a pixel on a wall facing the party, filling `l..r` x `t..b`
 ||| at the far edge of band `d`.
 frontSpot : Nat -> (l, t, r, b : Int) -> Int -> Int -> Spot
@@ -173,65 +143,6 @@ facingPart e l t r b x y =
                 && y >= t + h `div` 4
           then panel e
           else Face
-
-||| A pixel left of rectangle `d + 1`, at column `mx` (the right half is
-||| mirrored onto the left before it gets here).
-sidePixel : Band -> Nat -> (side, farOfNeighbour : Edge) -> (sideWall, farWall : Barrier)
-            -> (x, mx, y : Int) -> Surface
-sidePixel b d side far sk fk x mx y =
-  let x0 = boundX d
-      x1 = boundX (S d)
-      y0 = boundY d
-      y1 = boundY (S d)
-  in case side of
-       Open =>
-         if far /= Open && y >= y1 && y <= viewH - 1 - y1
-            then let l = x1 - (viewW - 2 * x1)
-                     r = x1 - 1
-                     spot = frontSpot d l y1 r (viewH - 1 - y1) mx y
-                     spot' = if x == mx then spot else { u $= (63 -) } spot
-                 in wallOr b d fk x y (Front d fk (facingPart far l y1 r (viewH - 1 - y1) mx y) spot')
-            else ceilOrFloor b d x y
-       _ =>
-         let top = y0 + ((mx - x0) * (y1 - y0)) `div` (x1 - x0)
-             bot = viewH - 1 - top
-             bw = x1 - x0
-             spot = MkSpot (across x0 (x1 - 1) mx) (across top bot y) (16 * cast d + ((mx - x0) * 16) `div` bw)
-                           (perPixel bw) (perPixel (bot - top + 1))
-         in if y < top || y > bot
-               then ceilOrFloor b d x y
-               else wallOr b d sk x y $
-                 if y == top || y == bot || mx == x0 || mx == x1 - 1
-                 then Side d sk Rim spot
-                 else if isDoor side && mx >= x0 + bw `div` 4
-                         && mx <= x1 - 1 - bw `div` 4
-                         && y >= top + (bot - top) `div` 4
-                   then Side d sk (panel side) spot
-                   else Side d sk Face spot
-
-||| The surface at pixel (x, y).
-export
-surfaceAt : List Band -> Int -> Int -> Surface
-surfaceAt bands x y = go 0 Nothing bands
-  where
-    ||| Beyond the last band: darkness indoors, the horizon outdoors.
-    go : Nat -> Maybe Band -> List Band -> Surface
-    go d (Just b) [] = if b.outdoor then ceilOrFloor b d x y else Void
-    go _ Nothing [] = Void
-    go d _ (b :: rest) =
-      let x1 = boundX (S d)
-          y1 = boundY (S d)
-          r1 = viewW - 1 - x1
-          b1 = viewH - 1 - y1
-      in if x >= x1 && x <= r1 && y >= y1 && y <= b1
-            then case b.front of
-                   Open => go (S d) (Just b) rest
-                   e => wallOr b d b.frontWall x y (Front d b.frontWall (facingPart e x1 y1 r1 b1 x y) (frontSpot d x1 y1 r1 b1 x y))
-            else if x < x1
-              then sidePixel b d b.left b.leftFront b.leftWall b.leftFrontWall x x y
-              else if x > r1
-                then sidePixel b d b.right b.rightFront b.rightWall b.rightFrontWall x (viewW - 1 - x) y
-                else ceilOrFloor b d x y
 
 natsBelow : Nat -> List Nat
 natsBelow Z = []
@@ -260,33 +171,6 @@ record Standing where
   dist : Int
   inside : Bool
 
-||| A thing on the floor of the cell in band `d`, in the middle of it,
-||| `pct` percent of the cell wide.
-export
-standingAt : Bool -> Int -> Nat -> List (List Char) -> Standing
-standingAt inside pct d rows =
-  let xm = (boundX d + boundX (S d)) `div` 2
-      ym = (boundY d + boundY (S d)) `div` 2
-      side = ((viewW - 2 * xm) * pct) `div` 100
-      floorRow = viewH - 1 - ym
-  in MkStanding (MkPlaced rows (viewW `div` 2 - side `div` 2) (floorRow - (side * 15) `div` 16) side)
-                (16 * cast d + 8) inside
-
-||| A tree in the cell beside the one in band `d`, on the left or right.
-export
-besideAt : Bool -> Nat -> List (List Char) -> Standing
-besideAt left d rows =
-  let xm = (boundX d + boundX (S d)) `div` 2
-      ym = (boundY d + boundY (S d)) `div` 2
-      w = viewW - 2 * xm
-      side = (w * 9) `div` 10
-      -- nearer the road than the middle of the cell beside, so the trunk of
-      -- the nearest tree stays on the screen
-      reach = (w * 7) `div` 10
-      cx = if left then viewW `div` 2 - reach else viewW `div` 2 + reach
-      floorRow = viewH - 1 - ym
-  in MkStanding (MkPlaced rows (cx - side `div` 2) (floorRow - (side * 14) `div` 16) side) (16 * cast d + 8) False
-
 ||| How far away a surface is; the sky and the dark beyond are farthest.
 distOf : Surface -> Int
 distOf (Ceil _ s) = s.dist
@@ -296,45 +180,6 @@ distOf (Side _ _ _ s) = s.dist
 distOf (Prop _ _ d) = d
 distOf (Paint _) = 0
 distOf _ = 100000
-
-||| All pixels, top row first.  Monster pictures cover everything, the
-||| first covering a pixel winning; a standing thing (nearest first) only
-||| shows where it is nearer than the surface behind it.
-export
-pixelRowsScene : List Band -> List Standing -> List Placed -> List (List Surface)
-pixelRowsScene bands props pics =
-  map (\y => map (\x => pixel x y) (upTo viewW)) (upTo viewH)
-  where
-    paintAt : List Placed -> Int -> Int -> Maybe Char
-    paintAt [] _ _ = Nothing
-    paintAt (p :: ps) x y = case placedAt p x y of
-                              Just c => Just c
-                              Nothing => paintAt ps x y
-
-    propAt : List Standing -> Int -> Int -> Surface -> Surface
-    propAt [] _ _ s = s
-    propAt (p :: ps) x y s = case placedAt p.placed x y of
-                               Just c => if p.dist < distOf s then Prop c p.inside p.dist else propAt ps x y s
-                               Nothing => propAt ps x y s
-
-    pixel : Int -> Int -> Surface
-    pixel x y = case paintAt pics x y of
-                  Just c => Paint c
-                  Nothing => propAt props x y (surfaceAt bands x y)
-
-||| All pixels with monster pictures over the walls.
-export
-pixelRowsPlaced : List Band -> List Placed -> List (List Surface)
-pixelRowsPlaced bands pics = pixelRowsScene bands [] pics
-
-||| All pixels with at most one picture, in the middle.
-export
-pixelRowsWith : List Band -> Maybe (List (List Char)) -> List (List Surface)
-pixelRowsWith bands pic = pixelRowsPlaced bands (maybe [] (\p => battleLayout [p]) pic)
-
-export
-pixelRows : List Band -> List (List Surface)
-pixelRows bands = pixelRowsWith bands Nothing
 
 ||| Pair each row with the one below it: a terminal cell shows two pixels,
 ||| the upper as the foreground of '▀' and the lower as its background.
@@ -390,10 +235,178 @@ surfaceChar Void = ' '
 surfaceChar (Paint c) = c
 surfaceChar (Prop c _ _) = c
 
-export
-asciiViewWith : List Band -> Maybe (List (List Char)) -> List String
-asciiViewWith bands pic = map (pack . map surfaceChar) (pixelRowsWith bands pic)
+-- Everything below draws at the size `sz`: the base geometry scaled.
+parameters (sz : ViewSize)
+  boundX : Nat -> Int
+  boundX d = scaleX sz (baseBoundX d)
 
-export
-asciiView : List Band -> List String
-asciiView bands = asciiViewWith bands Nothing
+  boundY : Nat -> Int
+  boundY d = scaleY sz (baseBoundY d)
+
+  ||| The row of the horizon at this size.
+  hor : Int
+  hor = sz.h `div` 2
+
+  ||| The far edge of band `d` on the screen; beyond the last band the
+  ||| ground runs on to the hor.
+  nextY : Nat -> Int
+  nextY d = if boundY (S d) > boundY d then boundY (S d) else hor
+
+  ||| The spot of a floor or ceiling pixel at (x, y) in band `d`: how far it
+  ||| lies from the row, and where across the cells it falls.
+  groundSpot : Nat -> Int -> Int -> Spot
+  groundSpot d x y =
+    let yy = if y < hor then y else sz.h - 1 - y
+        y0 = boundY d
+        span = nextY d - y0
+        f = if span <= 0 then 0 else ((yy - y0) * 16) `div` span
+        x0 = boundX d
+        xl = x0 + ((boundX (S d) - x0) * f) `div` 16
+        w = sz.w - 2 * xl
+        dist = 16 * cast d + f
+    in MkSpot (wrap64 (((x - xl) * 64) `div` (if w <= 0 then 1 else w))) (wrap64 (dist * 4)) dist
+              (perPixel w) (perPixel span)
+
+  ||| What is overhead in band `d`: the ceiling, or the sky outdoors.
+  overhead : Band -> Nat -> Int -> Int -> Surface
+  overhead b d x y = if b.outdoor then Sky else Ceil d (groundSpot d x y)
+
+  ceilOrFloor : Band -> Nat -> Int -> Int -> Surface
+  ceilOrFloor b d x y = if y < hor then overhead b d x y else Floor d b.ground (groundSpot d x y)
+
+  ||| A low barrier, such as deep water, shows only below the hor.
+  wallOr : Band -> Nat -> Barrier -> Int -> Int -> Surface -> Surface
+  wallOr b d k x y s = if low k && y < hor then overhead b d x y else s
+
+  ||| A pixel left of rectangle `d + 1`, at column `mx` (the right half is
+  ||| mirrored onto the left before it gets here).
+  sidePixel : Band -> Nat -> (side, farOfNeighbour : Edge) -> (sideWall, farWall : Barrier)
+              -> (x, mx, y : Int) -> Surface
+  sidePixel b d side far sk fk x mx y =
+    let x0 = boundX d
+        x1 = boundX (S d)
+        y0 = boundY d
+        y1 = boundY (S d)
+    in case side of
+         Open =>
+           if far /= Open && y >= y1 && y <= sz.h - 1 - y1
+              then let l = x1 - (sz.w - 2 * x1)
+                       r = x1 - 1
+                       spot = frontSpot d l y1 r (sz.h - 1 - y1) mx y
+                       spot' = if x == mx then spot else { u $= (63 -) } spot
+                   in wallOr b d fk x y (Front d fk (facingPart far l y1 r (sz.h - 1 - y1) mx y) spot')
+              else ceilOrFloor b d x y
+         _ =>
+           let top = y0 + ((mx - x0) * (y1 - y0)) `div` (x1 - x0)
+               bot = sz.h - 1 - top
+               bw = x1 - x0
+               spot = MkSpot (across x0 (x1 - 1) mx) (across top bot y) (16 * cast d + ((mx - x0) * 16) `div` bw)
+                             (perPixel bw) (perPixel (bot - top + 1))
+           in if y < top || y > bot
+                 then ceilOrFloor b d x y
+                 else wallOr b d sk x y $
+                   if y == top || y == bot || mx == x0 || mx == x1 - 1
+                   then Side d sk Rim spot
+                   else if isDoor side && mx >= x0 + bw `div` 4
+                           && mx <= x1 - 1 - bw `div` 4
+                           && y >= top + (bot - top) `div` 4
+                     then Side d sk (panel side) spot
+                     else Side d sk Face spot
+
+  ||| The surface at pixel (x, y).
+  export
+  surfaceAt : List Band -> Int -> Int -> Surface
+  surfaceAt bands x y = go 0 Nothing bands
+    where
+      ||| Beyond the last band: darkness indoors, the hor outdoors.
+      go : Nat -> Maybe Band -> List Band -> Surface
+      go d (Just b) [] = if b.outdoor then ceilOrFloor b d x y else Void
+      go _ Nothing [] = Void
+      go d _ (b :: rest) =
+        let x1 = boundX (S d)
+            y1 = boundY (S d)
+            r1 = sz.w - 1 - x1
+            b1 = sz.h - 1 - y1
+        in if x >= x1 && x <= r1 && y >= y1 && y <= b1
+              then case b.front of
+                     Open => go (S d) (Just b) rest
+                     e => wallOr b d b.frontWall x y (Front d b.frontWall (facingPart e x1 y1 r1 b1 x y) (frontSpot d x1 y1 r1 b1 x y))
+              else if x < x1
+                then sidePixel b d b.left b.leftFront b.leftWall b.leftFrontWall x x y
+                else if x > r1
+                  then sidePixel b d b.right b.rightFront b.rightWall b.rightFrontWall x (sz.w - 1 - x) y
+                  else ceilOrFloor b d x y
+
+  ||| A thing on the floor of the cell in band `d`, in the middle of it,
+  ||| `pct` percent of the cell wide.
+  export
+  standingAt : Bool -> Int -> Nat -> List (List Char) -> Standing
+  standingAt inside pct d rows =
+    let xm = (boundX d + boundX (S d)) `div` 2
+        ym = (boundY d + boundY (S d)) `div` 2
+        side = ((sz.w - 2 * xm) * pct) `div` 100
+        floorRow = sz.h - 1 - ym
+    in MkStanding (MkPlaced rows (sz.w `div` 2 - side `div` 2) (floorRow - (side * 15) `div` 16) side)
+                  (16 * cast d + 8) inside
+
+  ||| A tree in the cell beside the one in band `d`, on the left or right.
+  export
+  besideAt : Bool -> Nat -> List (List Char) -> Standing
+  besideAt left d rows =
+    let xm = (boundX d + boundX (S d)) `div` 2
+        ym = (boundY d + boundY (S d)) `div` 2
+        w = sz.w - 2 * xm
+        side = (w * 9) `div` 10
+        -- nearer the road than the middle of the cell beside, so the trunk of
+        -- the nearest tree stays on the screen
+        reach = (w * 7) `div` 10
+        cx = if left then sz.w `div` 2 - reach else sz.w `div` 2 + reach
+        floorRow = sz.h - 1 - ym
+    in MkStanding (MkPlaced rows (cx - side `div` 2) (floorRow - (side * 14) `div` 16) side) (16 * cast d + 8) False
+
+  ||| All pixels, top row first.  Monster pictures cover everything, the
+  ||| first covering a pixel winning; a standing thing (nearest first) only
+  ||| shows where it is nearer than the surface behind it.
+  export
+  pixelRowsScene : List Band -> List Standing -> List Placed -> List (List Surface)
+  pixelRowsScene bands props pics =
+    map (\y => map (\x => pixel x y) (upTo sz.w)) (upTo sz.h)
+    where
+      paintAt : List Placed -> Int -> Int -> Maybe Char
+      paintAt [] _ _ = Nothing
+      paintAt (p :: ps) x y = case placedAt p x y of
+                                Just c => Just c
+                                Nothing => paintAt ps x y
+
+      propAt : List Standing -> Int -> Int -> Surface -> Surface
+      propAt [] _ _ s = s
+      propAt (p :: ps) x y s = case placedAt p.placed x y of
+                                 Just c => if p.dist < distOf s then Prop c p.inside p.dist else propAt ps x y s
+                                 Nothing => propAt ps x y s
+
+      pixel : Int -> Int -> Surface
+      pixel x y = case paintAt pics x y of
+                    Just c => Paint c
+                    Nothing => propAt props x y (surfaceAt bands x y)
+
+  ||| All pixels with monster pictures over the walls.
+  export
+  pixelRowsPlaced : List Band -> List Placed -> List (List Surface)
+  pixelRowsPlaced bands pics = pixelRowsScene bands [] pics
+
+  ||| All pixels with at most one picture, in the middle.
+  export
+  pixelRowsWith : List Band -> Maybe (List (List Char)) -> List (List Surface)
+  pixelRowsWith bands pic = pixelRowsPlaced bands (maybe [] (\p => battleLayoutIn sz [p]) pic)
+
+  export
+  pixelRows : List Band -> List (List Surface)
+  pixelRows bands = pixelRowsWith bands Nothing
+
+  export
+  asciiViewWith : List Band -> Maybe (List (List Char)) -> List String
+  asciiViewWith bands pic = map (pack . map surfaceChar) (pixelRowsWith bands pic)
+
+  export
+  asciiView : List Band -> List String
+  asciiView bands = asciiViewWith bands Nothing
